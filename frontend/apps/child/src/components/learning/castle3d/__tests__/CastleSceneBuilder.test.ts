@@ -10,6 +10,7 @@ import {
   buildBrick,
   calcBrickCount,
   getTowerCenter,
+  getCastleBounds,
 } from '../CastleSceneBuilder'
 
 const mockFloor: CastleFloor = {
@@ -132,6 +133,19 @@ describe('CastleSceneBuilder', () => {
       }
       const scene = buildCastleScene(multi)
       expect(scene.towers.size).toBe(2)
+    })
+
+    it('lays out many towers as a compact grid instead of one long row', () => {
+      const towers = Array.from({ length: 21 }, (_, index) => ({
+        ...mockTower,
+        subject: `subject-${index}`,
+      }))
+      const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
+      const bounds = getCastleBounds(scene)
+
+      expect(bounds.size.x).toBeLessThan(30)
+      expect(bounds.size.z).toBeLessThan(30)
+      expect(bounds.size.y).toBe(2)
     })
   })
 

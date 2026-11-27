@@ -31,6 +31,7 @@ const MAX_BRICKS_PER_FLOOR = 8
 
 /** Tower spacing in panorama view. */
 const TOWER_SPACING = 4
+const TOWER_ROW_SPACING = 5
 
 /** Floor height in 3D units. */
 const FLOOR_HEIGHT = 2
@@ -62,13 +63,19 @@ export function buildCastleScene(castle: CastleIndex): CastleScene {
   const windows: Mesh[] = []
   const windowSubjects = new Map<Mesh, string>()
 
-  // Layout towers in a row
-  const totalWidth = (castle.towers.length - 1) * TOWER_SPACING
+  // Keep the skyline compact on phones: a single row of 21 towers is ~83
+  // world units wide and forces the framing camera past its far plane.
+  const columns = Math.max(1, Math.ceil(Math.sqrt(castle.towers.length)))
+  const totalWidth = (Math.min(columns, castle.towers.length) - 1) * TOWER_SPACING
   const startX = -totalWidth / 2
 
   castle.towers.forEach((tower, index) => {
-    const x = startX + index * TOWER_SPACING
+    const row = Math.floor(index / columns)
+    const column = index % columns
+    const x = startX + column * TOWER_SPACING
+    const z = (row - (Math.ceil(castle.towers.length / columns) - 1) / 2) * TOWER_ROW_SPACING
     const towerGroup = buildTower(tower, x)
+    towerGroup.position.z = z
     root.add(towerGroup)
     towers.set(tower.subject, towerGroup)
 
