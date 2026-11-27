@@ -2,7 +2,8 @@
  * T9 ocean labels — canvas-texture sprites that stay legible above fog/water.
  *
  * Sprites never attenuate, never depth-test/write, and draw after the scene's
- * fog/water; `update(camera)` keeps nearer labels above farther ones.
+ * fog/water; `update(camera)` keeps nearer labels above farther ones and hides
+ * pills that fall outside the phone viewport or collide with a nearer label.
  */
 import type { CanvasTexture, PerspectiveCamera, Sprite, SpriteMaterial, Vector3 } from 'three'
 
@@ -21,14 +22,22 @@ export interface OceanLabelSet {
   dispose(): void
 }
 
+export interface ScreenLabel {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  priority: number
+}
+
 const TEXTURE_WIDTH = 256
 const TEXTURE_HEIGHT = 72
 const LABEL_BASE_RENDER_ORDER = 20
 /** Clears the island top (y = 0.08) and fog disc (y = 0.26). */
 const LABEL_HEIGHT_OFFSET = 1.2
 const LABEL_FONT = '600 32px system-ui, sans-serif'
-/** Screen-space divisor for `sizeAttenuation: false` sprites: 256/1000 keeps
- *  labels readable without covering the scene (including on phones). */
+/** Screen-space divisor for `sizeAttenuation: false` sprites. */
 const LABEL_SCALE_DIVISOR = 1000
 const PILL_PADDING = 16
 const PILL_RADIUS = 18
@@ -86,6 +95,50 @@ export function sortLabelsByCameraDistance(
   })
 }
 
+/** Convert NDC sprite scale to a conservative pixel footprint. */
+export function projectedSpriteSize(
+  spriteScale: number,
+  projectionScale: number,
+  viewportSize: number,
+): number {
+  return (spriteScale * projectionScale * viewportSize) / 2
+}
+
+/**
+ * Keep only labels that fit in the viewport and do not collide. Smaller
+ * `priority` wins; the caller derives it from camera distance, so the nearest
+ * island label stays visible when several pills compete for one spot.
+ */
+export function resolveVisibleLabels(
+  labels: ScreenLabel[],
+  viewportWidth: number,
+  viewportHeight: number,
+): Set<string> {
+  const visible = new Set<string>()
+  const placed: ScreenLabel[] = []
+  const sorted = [...labels].sort((a, b) => a.priority - b.priority)
+  for (const label of sorted) {
+    const halfWidth = label.width / 2
+    const halfHeight = label.height / 2
+    if (
+      label.x - halfWidth < 0 ||
+      label.x + halfWidth > viewportWidth ||
+      label.y - halfHeight < 0 ||
+      label.y + halfHeight > viewportHeight
+    ) {
+      continue
+    }
+    const collides = placed.some((other) =>
+      Math.abs(label.x - other.x) < (label.width + other.width) / 2 + 4 &&
+      Math.abs(label.y - other.y) < (label.height + other.height) / 2 + 4,
+    )
+    if (collides) continue
+    visible.add(label.id)
+    placed.push(label)
+  }
+  return visible
+}
+
 /** Build one sprite per node, sharing textures/materials for identical text. */
 export function createOceanLabels(
   THREE: typeof import('three'),
@@ -136,7 +189,38 @@ export function createOceanLabels(
     sprites: labels,
     update(camera: PerspectiveCamera): void {
       if (disposed) return
-      sortLabelsByCameraDistance(labels, camera).forEach((sprite, index) => {
+      const viewportWidth = window.innerWidth || 390
+      const viewportHeight = window.innerHeight || 844
+      // `Sprite.scale` with sizeAttenuation:false is an NDC size. Convert it
+      // through the active projection so L0/L1 zoom levels get real pixel sizes.
+      const projectionScaleY = camera.projectionMatrix.elements[5] || 1
+      const projectionScaleX = projectionScaleY / camera.aspect
+      const spriteWidth = projectedSpriteSize(
+        TEXTURE_WIDTH / LABEL_SCALE_DIVISOR,
+        projectionScaleX,
+        viewportWidth,
+      )
+      const spriteHeight = projectedSpriteSize(
+        TEXTURE_HEIGHT / LABEL_SCALE_DIVISOR,
+        projectionScaleY,
+        viewportHeight,
+      )
+
+      const sorted = sortLabelsByCameraDistance(labels, camera)
+      const screenLabels = sorted.map((sprite, priority) => {
+        const projected = sprite.position.clone().project(camera)
+        return {
+          id: String(sprite.id),
+          x: (projected.x * 0.5 + 0.5) * viewportWidth,
+          y: (-projected.y * 0.5 + 0.5) * viewportHeight,
+          width: spriteWidth,
+          height: spriteHeight,
+          priority,
+        }
+      })
+      const visibleIds = resolveVisibleLabels(screenLabels, viewportWidth, viewportHeight)
+      sorted.forEach((sprite, index) => {
+        sprite.visible = visibleIds.has(String(sprite.id))
         sprite.renderOrder = LABEL_BASE_RENDER_ORDER + index
       })
     },
