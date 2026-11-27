@@ -17,6 +17,18 @@ vi.mock('@/api/learning', () => ({
 const cameraSpies = vi.hoisted(() => ({
   resetCamera: vi.fn(() => Promise.resolve()),
   diveTo: vi.fn(() => Promise.resolve()),
+  getNodeById: vi.fn((id: string) => ({
+    id,
+    x: 0,
+    z: 0,
+    worldRadius: 1,
+  })),
+  getActiveCluster: vi.fn(() => ({
+    id: 'active-cluster',
+    x: 0,
+    z: 0,
+    worldRadius: 1,
+  })),
 }))
 
 vi.mock('@/components/learning/ocean3d/KnowledgeOcean3D.vue', () => ({
@@ -326,7 +338,7 @@ describe('LearningOcean3DPage', () => {
     })
     await wrapper.vm.$nextTick()
     expect(ocean.props('selectedSubject')).toBe('mathematics')
-    expect(cameraSpies.diveTo).toHaveBeenCalledWith('mathematics')
+    expect(cameraSpies.diveTo).toHaveBeenCalledWith({ id: 'active-cluster', x: 0, z: 0, worldRadius: 1 })
 
     ocean.vm.$emit('oceanNavigation', {
       id: 'fractions',

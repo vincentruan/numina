@@ -99,7 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -291,7 +291,10 @@ function applySubject(subject: string): void {
   selectedSubject.value = subject
   selectedDomain.value = ''
   selectedTopicLevel.value = false
-  void oceanRef.value?.diveTo(subject)
+  void nextTick(() => {
+    const cluster = oceanRef.value?.getActiveCluster()
+    if (cluster) void oceanRef.value?.diveTo(cluster)
+  })
 }
 
 function applyDomain(subject: string, domain: string): void {
@@ -431,7 +434,7 @@ onBeforeUnmount(() => {
 
 .ocean3d-zoom-out {
   position: absolute;
-  bottom: 16px;
+  bottom: 72px;
   left: 16px;
   z-index: 2;
 }

@@ -451,17 +451,31 @@ defineExpose({
   resetCamera: async (): Promise<void> => {
     await cameraController?.reset()
   },
-  /** Frame a subject or domain node by id. */
-  diveTo: async (id: string): Promise<void> => {
+  /** Resolve a node id in the currently visible L0/L1 scene. */
+  getNodeById: (id: string): OceanNodeRef | null => {
     const node = activeNodes.value.find((candidate) => candidate.id === id)
-    if (!node) return
-    const ref: OceanNodeRef = {
+    if (!node) return null
+    return {
       id: node.id,
       x: node.x,
       z: node.z,
       worldRadius: node.worldRadius,
     }
-    await cameraController?.diveTo(ref)
+  },
+  /** Return the centroid of the current active scene for level framing. */
+  getActiveCluster: (): OceanNodeRef | null => {
+    const nodes = activeNodes.value
+    if (nodes.length === 0) return null
+    const x = nodes.reduce((sum, node) => sum + node.x, 0) / nodes.length
+    const z = nodes.reduce((sum, node) => sum + node.z, 0) / nodes.length
+    const worldRadius = Math.max(
+      ...nodes.map((node) => Math.hypot(node.x - x, node.z - z) + node.worldRadius),
+    )
+    return { id: props.selectedSubject || 'active-cluster', x, z, worldRadius }
+  },
+  /** Frame the active L0/L1 node. */
+  diveTo: async (node: OceanNodeRef): Promise<void> => {
+    await cameraController?.diveTo(node)
   },
 })
 </script>
