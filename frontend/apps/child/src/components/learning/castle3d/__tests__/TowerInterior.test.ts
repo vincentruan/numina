@@ -1,6 +1,8 @@
 /**
  * TowerInterior tests — floors, bricks, windows, a11y.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
@@ -78,12 +80,39 @@ describe('TowerInterior', () => {
     expect(wrapper.text()).toContain('10')
   })
 
-  it('renders bricks only for floors with progress', () => {
-    const wrapper = mountInterior()
-    const bricks = wrapper.findAll('.tower-floor__brick')
-    // fractions has progress (6/10 → 5 bricks), geometry has none (0 bricks)
-    expect(bricks.length).toBeGreaterThan(0)
-    expect(bricks.length).toBeLessThanOrEqual(8)
+  it('renders mastered bricks when known, and hides bricks when mastery is unknown', () => {
+    const trackedTower: CastleTower = {
+      ...tower,
+      floors: [
+        { domain: 'Fractions', mastered_count: 4, learning_count: 2, review_due_count: 1, total_count: 10 },
+      ],
+    }
+    const wrapper = mount(TowerInterior, {
+      props: { tower: trackedTower, windows: [] },
+      global: { plugins: [makeI18n()] },
+    })
+    expect(wrapper.findAll('.tower-floor__brick').length).toBe(3)
+
+    const unknownTower: CastleTower = {
+      ...tower,
+      floors: [
+        { domain: 'Fractions', mastered_count: 0, learning_count: 9, review_due_count: 0, total_count: 10 },
+      ],
+    }
+    const unknownWrapper = mount(TowerInterior, {
+      props: { tower: unknownTower, windows: [] },
+      global: { plugins: [makeI18n()] },
+    })
+    expect(unknownWrapper.findAll('.tower-floor__brick').length).toBe(0)
+  })
+
+  it('keeps the last floor clear of the fixed child tab bar', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/learning/castle3d/TowerInterior.vue'),
+      'utf8',
+    )
+    const rule = source.match(/\.tower-interior\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toContain('padding-bottom')
   })
 
   it('marks decayed floor with the decayed class', () => {

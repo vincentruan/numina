@@ -78,7 +78,7 @@ describe('CastleTowerOverlay', () => {
     })
   })
 
-  it('matches the 120x44 collision box with bounded, ellipsized CSS', () => {
+  it('matches the 120x44 collision box with full names on two lines', () => {
     const wrapper = mountOverlay([{ ...label, name: '超长学科名称'.repeat(6) }])
     const button = wrapper.get('[data-test="castle-tower-label"]')
     const name = button.get('.castle-tower-label__name')
@@ -100,7 +100,9 @@ describe('CastleTowerOverlay', () => {
     expect(pillRule).toContain('max-width: 160px')
     expect(pillRule).toContain('overflow: hidden')
     expect(pillRule).toContain('transform: translate(-50%, -100%)')
-    expect(nameRule).toContain('text-overflow: ellipsis')
-
+    expect(nameRule).toContain('white-space: normal')
+    expect(nameRule).toContain('-webkit-line-clamp: 2')
+    expect(nameRule).not.toContain('text-overflow: ellipsis')
+    expect(pillRule).toContain('line-height: 1.15')
   })
 })

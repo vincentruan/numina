@@ -76,8 +76,8 @@ const emit = defineEmits<{
   background: var(--color-surface-card);
   color: var(--color-ink);
   font: inherit;
-  font-size: 13px;
-  line-height: 1.2;
+  font-size: 12px;
+  line-height: 1.15;
   overflow: hidden;
   cursor: pointer;
   pointer-events: auto;
@@ -95,9 +95,13 @@ const emit = defineEmits<{
 
 .castle-tower-label__name {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 11px;
 }
 
 .castle-tower-label__count {
