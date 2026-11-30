@@ -85,6 +85,9 @@
       <div v-if="layer === 'panorama'" class="castle3d-hud">
         <h1 class="castle3d-hud__title">{{ t('learning.castle3d.title') }}</h1>
         <p class="castle3d-hud__subtitle">{{ t('learning.castle3d.subtitle') }}</p>
+        <p class="castle3d-hud__legend" data-test="castle3d-legend">
+          {{ t('learning.castle3d.legend') }}
+        </p>
         <p v-if="streakDays > 0" class="castle3d-hud__streak">
           <span aria-hidden="true">🔥</span>
           {{ t('learning.castle.decoStreak', { days: streakDays }) }}
@@ -243,6 +246,12 @@ onBeforeUnmount(() => {
 .castle3d-hud__subtitle {
   margin: 4px 0 0;
   font-size: 13px;
+  color: var(--color-muted);
+}
+
+.castle3d-hud__legend {
+  margin: 4px 0 0;
+  font-size: 12px;
   color: var(--color-muted);
 }
 

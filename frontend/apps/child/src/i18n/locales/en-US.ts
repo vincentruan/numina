@@ -458,6 +458,7 @@ export default {
       entryTitle: 'My Knowledge Castle',
       entryCta: 'Take a look →',
       towers: '{mastered}/{total}',
+      a11yLabel: 'Knowledge castle map',
       towerA11y: '{subject} tower, {mastered} of {total} mastered',
       floorA11y: '{domain} floor, {mastered} of {total} mastered',
       windowReview: 'Review due',
@@ -475,6 +476,7 @@ export default {
     castle3d: {
       title: '3D Knowledge Castle',
       subtitle: 'Orbit around your castle',
+      legend: 'Each floor is a domain; each brick is a topic you learned',
       fallback: 'Your device does not support 3D — switching to standard view',
       loading: 'Loading...',
       back: 'Back',

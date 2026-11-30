@@ -459,6 +459,7 @@ export default {
       entryTitle: '我的知识城堡',
       entryCta: '进去看看 →',
       towers: '{mastered}/{total}',
+      a11yLabel: '知识城堡地图',
       towerA11y: '{subject}塔，已掌握 {mastered} 个，共 {total} 个',
       floorA11y: '{domain}楼层，已掌握 {mastered} 个，共 {total} 个',
       windowReview: '复习到期',
@@ -476,6 +477,7 @@ export default {
     castle3d: {
       title: '3D 知识城堡',
       subtitle: '环绕查看你的城堡',
+      legend: '每层是一个领域，每块砖都是学会的知识点',
       fallback: '你的设备不支持 3D，切换到普通视图',
       loading: '加载中...',
       back: '返回',
