@@ -29,7 +29,7 @@
       <header class="ocean3d-hud">
         <h1 class="ocean3d-hud__title">{{ t('learning.ocean3d.title') }}</h1>
         <p class="ocean3d-hud__subtitle">{{ t('learning.ocean3d.subtitle') }}</p>
-        <p class="ocean3d-hud__hint">{{ t('learning.ocean.zoomHint') }}</p>
+        <p v-if="!selectedSubject" class="ocean3d-hud__hint">{{ t('learning.ocean.zoomHint') }}</p>
         <p
           v-if="levelLabel"
           class="ocean3d-hud__level"
@@ -40,18 +40,16 @@
         </p>
         <div class="ocean3d-hud__progress">
           <p class="ocean3d-hud__mastery" data-test="ocean3d-mastery">{{ masterySummary }}</p>
-          <div class="ocean3d-hud__legend">
-            <span>{{ t('learning.ocean3d.legendFog') }}</span>
-            <span>{{ t('learning.ocean3d.legendRing') }}</span>
-          </div>
+          <p class="ocean3d-hud__legend">{{ t('learning.ocean3d.legendCompact') }}</p>
           <button
             v-if="nextTopic"
             type="button"
             class="ocean3d-hud__next"
             data-test="ocean3d-next"
+            :aria-label="t('learning.ocean3d.next', { name: nextTopic.label })"
             @click="onNextTopic"
           >
-            {{ t('learning.ocean3d.next', { name: nextTopic.label }) }}
+            {{ t('learning.ocean3d.nextShort') }}
           </button>
           <p v-else class="ocean3d-hud__all-mastered">{{ t('learning.ocean3d.allMastered') }}</p>
         </div>
@@ -484,10 +482,6 @@ onBeforeUnmount(() => {
 }
 
 .ocean3d-hud__legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 12px;
   margin: 4px 0 0;
   color: var(--color-muted);
   font-size: 11px;
@@ -558,9 +552,10 @@ onBeforeUnmount(() => {
 
 .ocean3d-zoom-out {
   position: absolute;
-  bottom: 72px;
-  left: 16px;
+  bottom: 88px;
+  left: 50%;
   z-index: 2;
+  transform: translateX(-50%);
 }
 
 .ocean3d-message {

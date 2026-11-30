@@ -352,14 +352,30 @@ describe('LearningOcean3DPage', () => {
   it('shows a legend and a next topic button', async () => {
     const { wrapper, router } = await mountPage()
     await settled(wrapper)
-    expect(wrapper.text()).toContain('雾越淡，掌握越多')
-    expect(wrapper.text()).toContain('金色圆环表示已掌握的比例')
+    expect(wrapper.text()).toContain('雾越淡，掌握越多 · 金环是已掌握')
     const next = wrapper.get('[data-test="ocean3d-next"]')
-    expect(next.text()).toContain('继续学习')
+    expect(next.text()).not.toContain('继续学习：')
+    expect(next.attributes('aria-label')).toContain('继续学习：小数')
     await next.trigger('click')
     await vi.waitFor(() => {
       expect(router.currentRoute.value.path).toMatch(/\/learning\/topic\//)
     })
+  })
+
+  it('labels bricks as progress in the castle legend so counts remain the source of truth', () => {
+    expect(zhCN.learning.castle3d.legend).not.toContain('每块砖都是学会的知识点')
+    expect(zhCN.learning.castle3d.legend).toContain('进度')
+  })
+
+  it('centers the L1 return action above the fixed child tab bar', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/pages/learning/LearningOcean3DPage.vue'),
+      'utf8',
+    )
+    const rules = [...source.matchAll(/\.ocean3d-zoom-out\s*\{([^}]*)\}/g)].map((m) => m[1]).join('\n')
+    expect(rules).toContain('left: 50%')
+    expect(rules).toContain('transform: translateX(-50%)')
+    expect(rules).toContain('bottom: 88px')
   })
 
   it('shows the current level in the HUD in both locales', async () => {
