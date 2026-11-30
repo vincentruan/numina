@@ -43,6 +43,7 @@ const emit = defineEmits<{
 }
 
 .ocean-node-label {
+  box-sizing: border-box;
   position: absolute;
   display: flex;
   align-items: center;

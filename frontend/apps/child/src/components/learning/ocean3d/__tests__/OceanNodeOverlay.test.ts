@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import OceanNodeOverlay from '../OceanNodeOverlay.vue'
@@ -44,5 +46,13 @@ describe('OceanNodeOverlay', () => {
     const button = wrapper.get('[data-test="ocean-overlay-label"]')
     expect(button.attributes('style')).toContain('120px')
     expect(wrapper.get('.ocean-node-overlay').attributes('aria-label')).toBeUndefined()
+
+    // Inline width is content-box unless border-box is set; padding/border
+    // would otherwise make the rendered pill ~142px, breaking projection.
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/learning/ocean3d/OceanNodeOverlay.vue'),
+      'utf8',
+    )
+    expect(source).toMatch(/\.ocean-node-label\s*\{[^}]*box-sizing:\s*border-box/s)
   })
 })
