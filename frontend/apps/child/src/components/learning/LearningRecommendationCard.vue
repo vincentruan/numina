@@ -6,7 +6,7 @@
       <span v-if="zoneLabel" class="rec-zone">{{ zoneLabel }}</span>
     </div>
     <p class="rec-topic">{{ topicName }}</p>
-    <p class="rec-subject">{{ topic.subject }}</p>
+    <p class="rec-subject">{{ subjectName }}</p>
   </div>
 </template>
 
@@ -27,6 +27,11 @@ const router = useRouter()
 const { topicDisplayName } = useLocalizedTopic()
 
 const topicName = computed(() => topicDisplayName(props.topic))
+const subjectName = computed(() => {
+  const key = `learning.subject.${props.topic.subject}`
+  const translated = t(key)
+  return translated === key ? props.topic.subject : translated
+})
 
 const zoneLabel = computed(() => {
   if (!props.zone) return ''

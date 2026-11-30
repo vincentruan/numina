@@ -567,6 +567,7 @@ export default {
     startPractice: 'Start practice',
     startReview: 'Start review',
     subject: {
+      all: 'All subjects',
       mathematics: 'Math',
       science: 'Science',
       english: 'English',

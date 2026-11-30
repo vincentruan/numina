@@ -569,6 +569,7 @@ export default {
     startPractice: '开始练习',
     startReview: '开始复习',
     subject: {
+      all: '全部学科',
       mathematics: '数学',
       science: '科学',
       english: '英语',
