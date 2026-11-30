@@ -28,7 +28,6 @@ vi.mock('../OceanCameraController', () => {
 // them keeps this test focused on the component's own import contract.
 vi.mock('../OceanSceneBuilder', () => ({ buildOceanScene: vi.fn() }))
 vi.mock('../OceanWater', () => ({ createOceanWater: vi.fn() }))
-vi.mock('../OceanLabels', () => ({ createOceanLabels: vi.fn() }))
 
 let KnowledgeOcean3D: typeof import('../KnowledgeOcean3D.vue').default
 let componentLoaded = false

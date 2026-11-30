@@ -481,6 +481,40 @@ describe('KnowledgeOcean3D', () => {
     wrapper.unmount()
   })
 
+
+  it('emits selectDomain from an overlay activation through pick dispatch', async () => {
+    const wrapper = await mountComponent({ selectedSubject: 'math' })
+    const overlayWrapper = wrapper.getComponent({ name: 'OceanNodeOverlay' })
+    await overlayWrapper.vm.$emit('select', 'fractions')
+
+    expect(wrapper.emitted('selectDomain')?.[0]).toEqual([
+      { subject: 'math', domain: 'math:fractions' },
+    ])
+    expect(wrapper.emitted('oceanNavigation')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('caps overlay labels to 6 on a 390px viewport and clears them in topic view', async () => {
+    const manySubjects = Array.from({ length: 8 }, (_, i) => ({
+      id: `s${i}`,
+      terrain: 'logic',
+      displayName: `Subject ${i}`,
+      icon: '📐',
+      topicCount: 3,
+      masteryRatio: 0.5,
+    }))
+    const wrapper = await mountComponent({ subjects: manySubjects })
+    setSize(wrapper.find('.knowledge-ocean-3d').element as HTMLElement, 390, 844)
+    runFrames(1)
+
+    expect(wrapper.findAll('[data-test="ocean-overlay-label"]').length).toBeLessThanOrEqual(6)
+
+    await wrapper.setProps({ selectedTopicLevel: true })
+    await nextTick()
+    expect(wrapper.findAll('[data-test="ocean-overlay-label"]').length).toBe(0)
+    wrapper.unmount()
+  })
+
   it('stops the loop and emits fallback once on webglcontextlost without resuming', async () => {
     const wrapper = await mountComponent()
     const renderer = threeMock.renderers[0]
