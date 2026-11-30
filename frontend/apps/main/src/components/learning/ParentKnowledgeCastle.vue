@@ -34,6 +34,7 @@
           :style="towerStyle(tower.subject)"
         >
           <div class="tower__cap" aria-hidden="true">{{ towerIcon(tower.subject) }}</div>
+          <p class="tower__subject">{{ subjectLabel(t, tower.subject) }}</p>
 
           <!-- Floor stack: bottom-up so the tower grows visually -->
           <div class="tower__floors">
@@ -227,18 +228,18 @@ function floorA11y(floor: CastleFloor): string {
   color: var(--text-secondary);
 }
 
-/* --- horizontal strip --- */
+/* --- responsive tower grid: every tower stays inside the viewport --- */
 .castle-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 12px;
-  overflow-x: auto;
   padding-bottom: 16px;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
 }
-.castle-strip::-webkit-scrollbar {
-  display: none;
+
+@media (max-width: 420px) {
+  .castle-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 /* --- tower --- */
@@ -246,11 +247,23 @@ function floorA11y(floor: CastleFloor): string {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 0 auto;
-  min-width: 120px;
-  scroll-snap-align: start;
+  min-width: 0;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--separator);
+  background: var(--card-bg);
+}
+
+.tower__subject {
+  margin: 4px 0 0;
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
 }
 .tower__cap {
+  min-height: 26px;
   font-size: 26px;
   line-height: 1;
   margin-bottom: 4px;
