@@ -33,7 +33,7 @@
 
         <template v-else>
           <!-- Module 1: Smart Recommendations (default expanded) -->
-          <div class="module-card">
+          <div class="module-card" data-module-anchor="recommendations">
             <div class="module-header" @click="toggleModule('recommendations')">
               <div class="module-title-row">
                 <IIcon icon="mdi:star-shooting" size="20" color="var(--van-warning-color)" />
@@ -79,7 +79,7 @@
           </div>
 
           <!-- Module 2: Review Queue (default expanded) -->
-          <div class="module-card">
+          <div class="module-card" data-module-anchor="reviews">
             <div class="module-header" @click="toggleModule('reviews')">
               <div class="module-title-row">
                 <IIcon icon="mdi:clipboard-check-outline" size="20" color="var(--van-primary-color)" />
@@ -133,7 +133,7 @@
 
           <!-- Module 3: Preset Paths (default collapsed) -->
           <van-collapse v-model="expandedModules">
-            <van-collapse-item name="presetPaths">
+            <van-collapse-item name="presetPaths" data-module-anchor="presetPaths">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:book-open-page-variant-outline" size="18" color="var(--van-primary-color)" />
@@ -161,7 +161,7 @@
             </van-collapse-item>
 
             <!-- Module 4: Active Paths (default collapsed) -->
-            <van-collapse-item name="activePaths">
+            <van-collapse-item name="activePaths" data-module-anchor="activePaths">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:road-variant" size="18" color="var(--van-success-color)" />
@@ -196,7 +196,7 @@
             </van-collapse-item>
 
             <!-- Module 5: Knowledge Map / Graph view (default collapsed) -->
-            <van-collapse-item name="dnaGraph">
+            <van-collapse-item name="dnaGraph" data-module-anchor="dnaGraph">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:account-tree" size="18" color="var(--van-danger-color)" />
@@ -230,7 +230,7 @@
             </van-collapse-item>
 
             <!-- Module 6: Smart Tutor Sessions (Issue #194) -->
-            <van-collapse-item name="smartTutor">
+            <van-collapse-item name="smartTutor" data-module-anchor="smartTutor">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:school-outline" size="18" color="var(--van-info-color)" />
@@ -274,7 +274,7 @@
             </van-collapse-item>
 
             <!-- Progress Overview -->
-            <van-collapse-item name="progressOverview">
+            <van-collapse-item name="progressOverview" data-module-anchor="progressOverview">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:chart-box-outline" size="18" color="var(--van-primary-color)" />
@@ -470,7 +470,7 @@
             </van-collapse-item>
 
             <!-- Module 8: Knowledge Castle (Issue #235) -->
-            <van-collapse-item name="castle">
+            <van-collapse-item name="castle" data-module-anchor="castle">
               <template #title>
                 <div class="collapse-title-row">
                   <IIcon icon="mdi:castle-outline" size="18" color="var(--van-warning-color)" />
@@ -536,7 +536,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'BabyLearning' })
 
-import { ref, computed, watch, onMounted, onActivated, type Ref } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, nextTick, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import { useI18n } from 'vue-i18n'
@@ -1097,7 +1097,14 @@ watch(graphViewMode, async (mode) => {
 })
 
 // Lazy-load castle data when user expands the castle module
-watch(expandedModules, (modules) => {
+watch(expandedModules, (modules, previous) => {
+  const newlyExpanded = modules.find((name) => !previous?.includes(name))
+  if (newlyExpanded) {
+    nextTick(() => {
+      const anchor = document.querySelector(`[data-module-anchor="${newlyExpanded}"]`)
+      anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
   if (modules.includes('castle') && !castleLoaded) {
     castleLoaded = true
     loadCastle()
@@ -1250,6 +1257,13 @@ onActivated(async () => {
 
 <style scoped>
 .baby-learning-page {
+  scroll-padding-top: 64px;
+}
+
+[data-module-anchor] {
+  scroll-margin-top: 64px;
+}
+
   min-height: 100vh;
   padding-bottom: 20px;
 }
@@ -1292,7 +1306,7 @@ onActivated(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px;
+  padding: 10px;
   color: var(--text-secondary);
   font-size: 13px;
   justify-content: center;
