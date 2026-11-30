@@ -88,12 +88,14 @@ const indexRows = [
   topicRow('t2', 'mathematics', 'fractions', 'Decimals', '小数'),
   topicRow('t3', 'mathematics', 'geometry', 'Shapes', '图形'),
   topicRow('t4', 'science', 'space', 'Planets', '行星'),
+  topicRow('t5', 'science', 'energy', 'Energy', '能量'),
+  topicRow('t6', 'science', 'energy', 'Light', '光'),
 ]
 
 const progressRows = [
   progressRow('t1', 'mastered'),
   progressRow('t2', 'learning'),
-  progressRow('t4', 'mastered'),
+  progressRow('t4', 'learning'),
 ]
 
 function makeI18n(locale = 'zh-CN') {
@@ -153,7 +155,13 @@ describe('LearningOcean3DPage', () => {
     }>
     expect(subjects.map((s) => s.id).sort()).toEqual(['mathematics', 'science'])
     const math = subjects.find((s) => s.id === 'mathematics')
-    expect(math).toMatchObject({ topicCount: 3, masteryRatio: 1 / 3, icon: '📐', terrain: 'math' })
+    expect(math).toMatchObject({
+      topicCount: 3,
+      masteredCount: 1,
+      masteryRatio: 1 / 3,
+      icon: '📐',
+      terrain: 'math',
+    })
     expect(math?.displayName).toBe('数学')
 
     ocean.vm.$emit('selectSubject', 'mathematics')
@@ -299,6 +307,29 @@ describe('LearningOcean3DPage', () => {
     wrapper.findComponent({ name: 'TopicConstellation' }).vm.$emit('selectTopic', { id: 't1' })
     await vi.waitFor(() => {
       expect(push).toHaveBeenCalledWith('/learning/topic/t1')
+    })
+  })
+
+  it('shows exact mastered/total counts for the current ocean level', async () => {
+    const { wrapper } = await mountPage()
+    await settled(wrapper)
+    expect(wrapper.get('[data-test="ocean3d-mastery"]').text()).toContain('已掌握 1/6')
+
+    wrapper.findComponent({ name: 'KnowledgeOcean3D' }).vm.$emit('selectSubject', 'mathematics')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-test="ocean3d-mastery"]').text()).toContain('已掌握 1/3')
+  })
+
+  it('shows a legend and a next topic button', async () => {
+    const { wrapper, router } = await mountPage()
+    await settled(wrapper)
+    expect(wrapper.text()).toContain('雾越淡，掌握越多')
+    expect(wrapper.text()).toContain('金色圆环表示已掌握的比例')
+    const next = wrapper.get('[data-test="ocean3d-next"]')
+    expect(next.text()).toContain('继续学习')
+    await next.trigger('click')
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toMatch(/\/learning\/topic\//)
     })
   })
 
