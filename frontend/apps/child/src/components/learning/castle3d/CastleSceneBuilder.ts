@@ -230,6 +230,7 @@ function buildCastleGate(towers: Map<string, Group>): Group {
  */
 export function buildTower(tower: CastleTower, xOffset: number): Group {
   const group = new Group()
+  group.userData.subject = tower.subject
   group.position.set(xOffset, 0, 0)
 
   const floorCount = tower.floors.length
@@ -302,18 +303,34 @@ export function buildTower(tower: CastleTower, xOffset: number): Group {
 
   // Build floors
   tower.floors.forEach((floor, index) => {
-    const floorGroup = buildFloor(floor, index)
+    const floorGroup = buildFloor(floor, index, tower.subject)
     floorGroup.position.y = index * FLOOR_HEIGHT + FLOOR_HEIGHT / 2
     group.add(floorGroup)
   })
+
+  // Facade details are built before floors; tag all meshes so every visible
+  // picking surface resolves to this tower's subject.
+  tagTowerMeshes(group, tower.subject)
 
   return group
 }
 
 /**
+ * Tag every mesh in a tower subtree as pickable, so a ray that first hits a
+ * facade detail still selects the tower.
+ */
+function tagTowerMeshes(group: Group, subject: string): void {
+  group.traverse((obj) => {
+    if ((obj as { type?: string }).type === 'Mesh') {
+      ;(obj.userData as { subject?: string }).subject = subject
+    }
+  })
+}
+
+/**
  * Build a floor group with bricks on the front facade.
  */
-export function buildFloor(floor: CastleFloor, index: number): Group {
+export function buildFloor(floor: CastleFloor, index: number, subject?: string): Group {
   const group = new Group()
 
   const brickCount = Math.min(calcBrickCount(floor), MAX_BRICKS_PER_FLOOR)
@@ -331,6 +348,7 @@ export function buildFloor(floor: CastleFloor, index: number): Group {
   }
 
   group.userData = { floorIndex: index, floor }
+  if (subject) tagTowerMeshes(group, subject)
   return group
 }
 

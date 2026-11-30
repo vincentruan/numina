@@ -1257,15 +1257,13 @@ onActivated(async () => {
 
 <style scoped>
 .baby-learning-page {
+  min-height: 100vh;
+  padding-bottom: 20px;
   scroll-padding-top: 64px;
 }
 
 [data-module-anchor] {
   scroll-margin-top: 64px;
-}
-
-  min-height: 100vh;
-  padding-bottom: 20px;
 }
 
 /* Child switcher tabs (spec §2.3) */

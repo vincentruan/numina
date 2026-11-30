@@ -448,6 +448,10 @@ export default {
   },
   learning: {
     title: 'Knowledge Map',
+    domains: {
+      'Fractions': 'Fractions',
+      'Geometry': 'Geometry',
+    },
     continent: {
       mastered: '{mastered}/{total} mastered',
       explore: 'Explore',
