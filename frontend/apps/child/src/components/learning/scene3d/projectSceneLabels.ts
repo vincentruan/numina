@@ -49,18 +49,19 @@ export function resolveSceneLabelVisibility<T>(
     if (visible.size >= maxVisible) break
     if (!label.visible) continue
     const halfWidth = label.width / 2
-    const halfHeight = label.height / 2
+    const top = label.y - label.height
     if (
       label.x - halfWidth < 0 ||
       label.x + halfWidth > viewport.width ||
-      label.y - halfHeight < 0 ||
-      label.y + halfHeight > viewport.height
+      top < 0 ||
+      label.y > viewport.height
     ) {
       continue
     }
     const collides = placed.some((other) =>
       Math.abs(label.x - other.x) < (label.width + other.width) / 2 + COLLISION_GAP &&
-      Math.abs(label.y - other.y) < (label.height + other.height) / 2 + COLLISION_GAP,
+      Math.abs((label.y - label.height / 2) - (other.y - other.height / 2)) <
+        (label.height + other.height) / 2 + COLLISION_GAP,
     )
     if (collides) continue
     visible.add(label.id)

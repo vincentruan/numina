@@ -54,4 +54,15 @@ describe('projectSceneLabels', () => {
     const visible = resolveSceneLabelVisibility(projected, { width: 390, height: 844 }, 2)
     expect(visible.size).toBe(2)
   })
+
+  it('uses the CSS anchor rectangle (top = y - height) for 120x44 production pills', () => {
+    const projected = projectSceneLabels(
+      [label('center', 0, 2, 0, 0, 120, 44), label('edge', 0, 10, 0, 1, 120, 44)],
+      camera,
+      { width: 390, height: 844 },
+    )
+    const visible = resolveSceneLabelVisibility(projected, { width: 390, height: 844 }, 10)
+    expect(visible.has('center')).toBe(true)
+    expect(visible.has('edge')).toBe(false)
+  })
 })

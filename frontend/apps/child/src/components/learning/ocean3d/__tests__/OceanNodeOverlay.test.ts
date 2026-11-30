@@ -31,4 +31,18 @@ describe('OceanNodeOverlay', () => {
     await wrapper.get('[data-test="ocean-overlay-label"]').trigger('click')
     expect(wrapper.emitted('select')?.[0]).toEqual(['math'])
   })
+
+  it('bounds a long label to the projected pill width without a dead aria label', () => {
+    const wrapper = mount(OceanNodeOverlay, {
+      props: {
+        labels: [{
+          id: 'long', screenX: 120, screenY: 300, displayName: '超长学科名称'.repeat(6),
+          icon: '📐', masteredCount: 2, topicCount: 5, selected: false,
+        }],
+      },
+    })
+    const button = wrapper.get('[data-test="ocean-overlay-label"]')
+    expect(button.attributes('style')).toContain('120px')
+    expect(wrapper.get('.ocean-node-overlay').attributes('aria-label')).toBeUndefined()
+  })
 })

@@ -167,7 +167,10 @@ function toNodeRef(data: Record<string, unknown>): OceanNodeRef | null {
     typeof data.islandId === 'string'
       ? data.islandId
       : typeof data.domainId === 'string'
-        ? data.domainId
+        ? composeDomainId(
+            typeof data.subject === 'string' ? data.subject : props.selectedSubject,
+            parseDomainId(data.domainId, props.selectedSubject),
+          )
         : ''
   const node = activeNodes.value.find((candidate) => candidate.id === id)
   if (!node) return null
@@ -346,9 +349,7 @@ function updateOverlayLabels(): void {
   overlayLabels.value = projected
     .filter((label) => visibleIds.has(label.id))
     .map((label) => ({
-      id: label.id === selectedId && sceneLevel.value === 'domain'
-        ? parseDomainId(label.id, props.selectedSubject)
-        : label.id,
+      id: label.id,
       screenX: label.x,
       screenY: label.y,
       displayName: label.data!.displayName,
@@ -365,7 +366,7 @@ function onOverlaySelect(id: string): void {
   dispatchPick(
     sceneLevel.value === 'domain'
       ? {
-          domainId: composeDomainId(props.selectedSubject, id),
+          domainId: parseDomainId(id, props.selectedSubject),
           subject: props.selectedSubject,
         }
       : { islandId: id },

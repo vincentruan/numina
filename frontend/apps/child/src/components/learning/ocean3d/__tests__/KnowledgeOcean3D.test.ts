@@ -482,13 +482,13 @@ describe('KnowledgeOcean3D', () => {
   })
 
 
-  it('emits selectDomain from an overlay activation through pick dispatch', async () => {
+  it('emits selectDomain with a bare domain for a composite overlay id', async () => {
     const wrapper = await mountComponent({ selectedSubject: 'math' })
     const overlayWrapper = wrapper.getComponent({ name: 'OceanNodeOverlay' })
-    await overlayWrapper.vm.$emit('select', 'fractions')
+    await overlayWrapper.vm.$emit('select', 'math:fractions')
 
     expect(wrapper.emitted('selectDomain')?.[0]).toEqual([
-      { subject: 'math', domain: 'math:fractions' },
+      { subject: 'math', domain: 'fractions' },
     ])
     expect(wrapper.emitted('oceanNavigation')).toHaveLength(1)
     wrapper.unmount()

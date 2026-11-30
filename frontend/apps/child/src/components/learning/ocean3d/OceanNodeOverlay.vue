@@ -1,5 +1,5 @@
 <template>
-  <div class="ocean-node-overlay" aria-label="ocean-labels">
+  <div class="ocean-node-overlay">
     <button
       v-for="label in labels"
       :key="label.id"
@@ -11,6 +11,7 @@
       :style="{
         left: `${label.screenX}px`,
         top: `${label.screenY}px`,
+        width: '120px',
       }"
       @click="emit('select', label.id)"
     >
@@ -46,6 +47,7 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 120px;
   min-width: 44px;
   min-height: 44px;
   padding: 6px 10px;
@@ -56,7 +58,7 @@ const emit = defineEmits<{
   font: inherit;
   font-size: 13px;
   line-height: 1.2;
-  white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
   pointer-events: auto;
   transform: translate(-50%, -100%);
@@ -70,7 +72,15 @@ const emit = defineEmits<{
   flex: none;
 }
 
+.ocean-node-label__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ocean-node-label__count {
+  flex: none;
   color: var(--color-body, #3d3d3d);
   font-variant-numeric: tabular-nums;
 }
