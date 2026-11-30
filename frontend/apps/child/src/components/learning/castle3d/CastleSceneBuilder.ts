@@ -72,6 +72,19 @@ function createThemedMesh(
 }
 
 /**
+ * Darken a resolved theme colour by a factor, preserving its hue.
+ */
+function darkenColor(color: string, factor: number): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color.trim())
+  if (!hex) return '#4a4a4a'
+  const value = parseInt(hex[1], 16)
+  const r = Math.round(((value >> 16) & 0xff) * factor)
+  const g = Math.round(((value >> 8) & 0xff) * factor)
+  const b = Math.round((value & 0xff) * factor)
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
+}
+
+/**
  * Build full 3D castle scene from API data.
  */
 export function buildCastleScene(castle: CastleIndex): CastleScene {
@@ -117,11 +130,11 @@ export function buildCastleScene(castle: CastleIndex): CastleScene {
   // callers rely on that one-to-one mapping for framing and hit testing.
   if (castle.towers.length > 1) {
     const gate = buildCastleGate(towers)
-    // Gate coordinates are root-local; the first tower sits at z = minZ, so
-    // offset the group back into root space.
+    // Gate coordinates are root-local; the first tower can sit at any grid
+    // position, so cancel both axes before parenting to it.
     const firstTower = towers.values().next().value as Group | undefined
     if (firstTower) {
-      gate.position.z = -firstTower.position.z
+      gate.position.set(-firstTower.position.x, 0, -firstTower.position.z)
       firstTower.add(gate)
     }
   }
@@ -267,10 +280,12 @@ export function buildTower(tower: CastleTower, xOffset: number): Group {
     }
   }
 
-  // Front door at the tower base.
+  // Front door at the tower base — a darkened variant of the resolved
+  // theme colour so the doorway reads as part of the tower.
+  const doorColor = darkenColor(color, 0.55)
   const door = createThemedMesh(
     new BoxGeometry(0.7, 0.9, 0.12),
-    '#7a5b43',
+    doorColor,
     'tower-door',
   )
   door.position.set(0, 0.45, FACADE_Z)

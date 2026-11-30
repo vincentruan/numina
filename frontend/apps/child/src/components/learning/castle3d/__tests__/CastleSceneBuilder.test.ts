@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
-import type { Object3D, Mesh } from 'three'
+import { Object3D, Mesh, Vector3 } from 'three'
 import type { CastleIndex, CastleTower, CastleFloor } from '@/api/learning'
 import {
   buildCastleScene,
@@ -211,6 +211,83 @@ describe('CastleSceneBuilder', () => {
       expect(bounds.size.z).toBeLessThan(30)
       expect(bounds.size.y).toBeGreaterThan(2)
       expect(collectUserDataType(scene.root)).toContain('castle-gate')
+    })
+  })
+
+  describe('review regressions', () => {
+    it('centres the gatehouse between the leftmost and rightmost towers', () => {
+      const towers = Array.from({ length: 21 }, (_, i) => ({
+        ...mockTower,
+        subject: `subject-${i}`,
+      }))
+      const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
+
+      const towerXs = Array.from(scene.towers.values()).map((g) => g.position.x)
+      const expectedMidX = (Math.min(...towerXs) + Math.max(...towerXs)) / 2
+      const expectedMidZ =
+        (Math.min(...Array.from(scene.towers.values()).map((g) => g.position.z)) +
+          Math.max(...Array.from(scene.towers.values()).map((g) => g.position.z))) /
+        2
+
+      scene.root.updateMatrixWorld(true)
+      const gateMeshes: Mesh[] = []
+      scene.root.traverse((obj) => {
+        if ((obj.userData as { type?: string }).type === 'castle-gate' && (obj as Mesh).isMesh) {
+          gateMeshes.push(obj as Mesh)
+        }
+      })
+      expect(gateMeshes.length).toBeGreaterThan(0)
+
+      // The front-wall piers straddle the doorway at the midpoint. Their
+      // average world x is the gatehouse centre; it must match the tower grid.
+      const piers = gateMeshes.filter((m) => {
+        const size = new Vector3()
+        m.geometry.computeBoundingBox()
+        m.geometry.boundingBox!.getSize(size)
+        return size.x < 0.5 && size.y > 1
+      })
+      expect(piers.length).toBe(2)
+      const worldXs = piers.map((m) => m.getWorldPosition(new Vector3()).x)
+      const gateMidX = (worldXs[0] + worldXs[1]) / 2
+      expect(gateMidX).toBeCloseTo(expectedMidX, 5)
+
+      // The front wall must sit ahead of the front row, not inside it.
+      const frontWalls = gateMeshes.filter((m) => {
+        const size = new Vector3()
+        m.geometry.computeBoundingBox()
+        m.geometry.boundingBox!.getSize(size)
+        return size.x > 1 && size.y < 1
+      })
+      expect(frontWalls.length).toBeGreaterThan(0)
+      for (const wall of frontWalls) {
+        expect(wall.getWorldPosition(new Vector3()).z).toBeLessThan(expectedMidZ - 1)
+      }
+    })
+
+    it('derives the tower door colour from the resolved theme colour', () => {
+      const tower = buildTower(mockTower, 0)
+      const door = tower.children.find(
+        (c) => (c.userData as { type?: string }).type === 'tower-door',
+      ) as Mesh
+      expect(door).toBeTruthy()
+
+      const body = tower.children.find(
+        (c) => (c.userData as { type?: string }).type === 'tower',
+      ) as Mesh
+      const bodyColor = (body.material as unknown as { color: { getHex(): number } }).color.getHex()
+      const doorColor = (door.material as unknown as { color: { getHex(): number } }).color.getHex()
+      expect(doorColor).not.toBe(bodyColor)
+
+      // Theme-derived dark variant: every channel is lower than the body's.
+      const bodyR = (bodyColor >> 16) & 0xff
+      const bodyG = (bodyColor >> 8) & 0xff
+      const bodyB = bodyColor & 0xff
+      const doorR = (doorColor >> 16) & 0xff
+      const doorG = (doorColor >> 8) & 0xff
+      const doorB = doorColor & 0xff
+      expect(doorR).toBeLessThan(bodyR)
+      expect(doorG).toBeLessThan(bodyG)
+      expect(doorB).toBeLessThan(bodyB)
     })
   })
 
