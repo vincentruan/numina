@@ -1902,6 +1902,7 @@ Keep the tone warm, like a chat between family members.`,
       errorTitle: 'Castle temporarily unavailable',
       errorRetry: 'Try again',
       title: 'Knowledge Castle',
+      rootFloor: 'Foundation',
     },
     progressOverview: {
       title: 'Learning Overview',

@@ -19,4 +19,10 @@ describe('ParentKnowledgeCastle layout', () => {
     expect(source).toContain('tower__subject')
     expect(source).toContain('subjectLabel(t, tower.subject)')
   })
+
+  it('renders localized floor names and castle battlements', () => {
+    expect(source).toContain('domainLabel(t,')
+    expect(source).toContain('tower__battlement')
+    expect(source).not.toMatch(/\.castle-strip\s*\{[^}]*overflow-x:\s*auto/s)
+  })
 })

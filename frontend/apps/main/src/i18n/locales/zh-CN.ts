@@ -2160,6 +2160,7 @@ export default {
       errorTitle: '城堡暂时打不开',
       errorRetry: '再试一次',
       title: '知识城堡',
+      rootFloor: '地基',
     },
     progressOverview: {
       title: '学习概览',

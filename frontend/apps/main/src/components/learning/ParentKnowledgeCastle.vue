@@ -33,6 +33,9 @@
           :class="`tower--${tower.subject}`"
           :style="towerStyle(tower.subject)"
         >
+          <div v-if="tower.floors.length" class="tower__battlement" aria-hidden="true">
+            <i v-for="n in 5" :key="n" class="tower__battlement-block" />
+          </div>
           <div class="tower__cap" aria-hidden="true">{{ towerIcon(tower.subject) }}</div>
           <p class="tower__subject">{{ subjectLabel(t, tower.subject) }}</p>
 
@@ -45,6 +48,7 @@
               :class="`floor--${floorState(floor)}`"
               :aria-label="floorA11y(floor)"
             >
+              <span class="floor__domain">{{ floorLabel(floor) }}</span>
               <span class="floor__bricks" aria-hidden="true">
                 <i
                   v-for="n in brickCount(floor)"
@@ -100,7 +104,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CastleFloor, CastleIndex, CastleTower, CastleWindow } from '@/api/learning'
 import { CONTINENT_THEMES, getContinentTheme } from '@/data/continentThemes'
-import { subjectLabel } from '@/utils/domainLabel'
+import { domainLabel, subjectLabel } from '@/utils/domainLabel'
 
 const props = defineProps<{
   castle: CastleIndex | null
@@ -130,6 +134,10 @@ function towerIcon(subject: string): string {
 }
 
 // --- state derivation ----------------------------------------------------
+
+function floorLabel(floor: CastleFloor): string {
+  return floor.domain ? domainLabel(t, floor.domain) : t('learning.castle.rootFloor')
+}
 
 function floorState(floor: CastleFloor): 'mastered' | 'decayed' | 'learning' | 'empty' {
   if (floor.review_due_count > 0) return 'decayed'
@@ -195,7 +203,7 @@ function towerA11y(tower: CastleTower): string {
 
 function floorA11y(floor: CastleFloor): string {
   return t('learning.castle.floorA11y', {
-    domain: floor.domain,
+    domain: floorLabel(floor),
     mastered: floor.mastered_count,
     total: floor.total_count,
   })
@@ -262,6 +270,20 @@ function floorA11y(floor: CastleFloor): string {
   color: var(--text-primary);
   text-align: center;
 }
+.tower__battlement {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 2px;
+}
+.tower__battlement-block {
+  width: 18%;
+  height: 8px;
+  border: 1px solid var(--tower-color, var(--separator));
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--tower-color, var(--separator));
+}
 .tower__cap {
   min-height: 26px;
   font-size: 26px;
@@ -290,11 +312,26 @@ function floorA11y(floor: CastleFloor): string {
 
 /* --- floor --- */
 .floor {
-  min-height: 16px;
-  border: 1px solid var(--separator);
-  border-radius: 6px;
+  min-height: 20px;
+  border: 2px solid var(--separator);
+  border-radius: 3px;
   background: var(--card-bg);
-  padding: 2px 3px;
+  padding: 2px 4px;
+  background-image: linear-gradient(
+    90deg,
+    transparent 48%,
+    var(--separator) 48%,
+    var(--separator) 52%,
+    transparent 52%
+  );
+  background-size: 14px 100%;
+}
+.floor__domain {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-primary);
 }
 .floor__bricks {
   display: flex;
@@ -350,9 +387,10 @@ function floorA11y(floor: CastleFloor): string {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed var(--separator);
-  border-radius: 999px;
+  border: 2px solid var(--separator);
+  border-radius: 18px 18px 7px 7px;
   background: var(--card-bg);
+  box-shadow: inset 0 -4px 0 -2px var(--separator);
   font-size: 16px;
   cursor: default;
 }

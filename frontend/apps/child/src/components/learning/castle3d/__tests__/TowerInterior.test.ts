@@ -19,8 +19,8 @@ const tower: CastleTower = {
   review_due_count: 1,
   total_count: 10,
   floors: [
-    { domain: 'fractions', mastered_count: 4, learning_count: 2, review_due_count: 1, total_count: 10 },
-    { domain: 'geometry', mastered_count: 0, learning_count: 0, review_due_count: 0, total_count: 5 },
+    { domain: 'Fractions', mastered_count: 4, learning_count: 2, review_due_count: 1, total_count: 10 },
+    { domain: 'Geometry', mastered_count: 0, learning_count: 0, review_due_count: 0, total_count: 5 },
   ],
 }
 
@@ -31,7 +31,7 @@ const windows: CastleWindow[] = [
     topic_name_zh: '分数',
     reason: '复习到期',
     subject: 'mathematics',
-    domain: 'fractions',
+    domain: 'Fractions',
   },
   {
     topic_id: '456',
@@ -39,7 +39,7 @@ const windows: CastleWindow[] = [
     topic_name_zh: '角',
     reason: '推荐学习',
     subject: 'mathematics',
-    domain: 'geometry',
+    domain: 'Geometry',
   },
 ]
 
@@ -59,9 +59,17 @@ describe('TowerInterior', () => {
   it('renders floors bottom-up (reversed)', () => {
     const wrapper = mountInterior()
     const domains = wrapper.findAll('.tower-floor__domain').map((n) => n.text())
-    // API order is fractions, geometry → reversed = geometry, fractions
-    expect(domains[0]).toBe('geometry')
-    expect(domains[1]).toBe('fractions')
+    // API order is Fractions, Geometry → reversed = Geometry, Fractions
+    expect(domains[0]).toBe('几何')
+    expect(domains[1]).toBe('分数')
+  })
+
+  it('localizes domain names in Chinese', () => {
+    const wrapper = mountInterior()
+    const domains = wrapper.findAll('.tower-floor__domain').map((n) => n.text())
+    expect(domains).toContain('分数')
+    expect(domains).toContain('几何')
+    expect(domains.join(' ')).not.toContain('Fractions')
   })
 
   it('shows mastered/total counts per floor', () => {
@@ -109,7 +117,7 @@ describe('TowerInterior', () => {
     const wrapper = mountInterior({
       newTopicId: '123',
       newSubject: 'mathematics',
-      newDomain: 'fractions',
+      newDomain: 'Fractions',
     })
     const newBricks = wrapper.findAll('.tower-floor__brick--new')
     expect(newBricks.length).toBeGreaterThan(0)
@@ -124,7 +132,7 @@ describe('TowerInterior', () => {
     const wrapper = mountInterior({
       newTopicId: '123',
       newSubject: 'science',
-      newDomain: 'fractions',
+      newDomain: 'Fractions',
     })
     expect(wrapper.findAll('.tower-floor__brick--new').length).toBe(0)
   })

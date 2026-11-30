@@ -10,7 +10,7 @@
         :class="`tower-floor--${floorState(floor)}`"
       >
         <header class="tower-floor__header">
-          <span class="tower-floor__domain">{{ floor.domain || t('learning.castle.rootFloor') }}</span>
+          <span class="tower-floor__domain">{{ floorLabel(floor) }}</span>
           <span class="tower-floor__count">
             {{ t('learning.castle.towers', { mastered: floor.mastered_count, total: floor.total_count }) }}
           </span>
@@ -51,6 +51,7 @@ defineOptions({ name: 'TowerInterior' })
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CastleFloor, CastleTower, CastleWindow } from '@/api/learning'
+import { domainLabel } from '@/utils/domainLabel'
 
 const props = defineProps<{
   tower: CastleTower
@@ -71,6 +72,10 @@ const MAX_BRICKS_PER_FLOOR = 8
 
 /** Bottom-up so the tower grows visually. */
 const reversedFloors = computed<CastleFloor[]>(() => [...props.tower.floors].reverse())
+
+function floorLabel(floor: CastleFloor): string {
+  return floor.domain ? domainLabel(t, floor.domain) : t('learning.castle.rootFloor')
+}
 
 function floorState(floor: CastleFloor): 'mastered' | 'decayed' | 'learning' | 'empty' {
   if (floor.review_due_count > 0) return 'decayed'
@@ -98,7 +103,7 @@ function isNewFloor(floor: CastleFloor): boolean {
 
 function floorA11y(floor: CastleFloor): string {
   return t('learning.castle.floorA11y', {
-    domain: floor.domain || t('learning.castle.rootFloor'),
+    domain: floorLabel(floor),
     mastered: floor.mastered_count,
     total: floor.total_count,
   })
