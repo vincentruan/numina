@@ -302,6 +302,26 @@ describe('LearningOcean3DPage', () => {
     })
   })
 
+  it('shows the current level in the HUD in both locales', async () => {
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const { wrapper } = await mountPage(locale)
+      await settled(wrapper)
+      const ocean = wrapper.findComponent({ name: 'KnowledgeOcean3D' })
+      const l0 = locale === 'zh-CN' ? 'L0 · 全部学科' : 'L0 · All subjects'
+      const l1 = locale === 'zh-CN' ? 'L1 · 数学' : 'L1 · Math'
+
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l0)
+      ocean.vm.$emit('selectSubject', 'mathematics')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l1)
+
+      ocean.vm.$emit('zoomOut')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l0)
+      wrapper.unmount()
+    }
+  })
+
   it('zoomOut from L1 clears the selection and resets the camera', async () => {
     const { wrapper } = await mountPage()
     await settled(wrapper)

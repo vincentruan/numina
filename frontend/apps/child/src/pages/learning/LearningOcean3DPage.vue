@@ -30,6 +30,14 @@
         <h1 class="ocean3d-hud__title">{{ t('learning.ocean3d.title') }}</h1>
         <p class="ocean3d-hud__subtitle">{{ t('learning.ocean3d.subtitle') }}</p>
         <p class="ocean3d-hud__hint">{{ t('learning.ocean.zoomHint') }}</p>
+        <p
+          v-if="levelLabel"
+          class="ocean3d-hud__level"
+          data-test="ocean3d-level"
+          aria-live="polite"
+        >
+          {{ levelLabel }}
+        </p>
       </header>
 
       <div class="ocean3d-stage">
@@ -150,6 +158,19 @@ const topicIndex = ref<TopicIndexRow[]>([])
 const selectedSubject = ref('')
 const selectedDomain = ref('')
 const selectedTopicLevel = ref(false)
+/** Level breadcrumb: L1 names the active subject/domain, L2 the topic layer. */
+const levelLabel = computed(() => {
+  if (selectedTopicLevel.value) {
+    const subjectName = subjects.value.find((s) => s.id === selectedSubject.value)?.displayName ?? selectedSubject.value
+    const domainName = domains.value.find((d) => d.domain === selectedDomain.value)?.displayName ?? selectedDomain.value
+    return `L2 · ${subjectName} · ${domainName}`
+  }
+  if (selectedSubject.value) {
+    const subjectName = subjects.value.find((s) => s.id === selectedSubject.value)?.displayName ?? selectedSubject.value
+    return `L1 · ${subjectName}`
+  }
+  return `L0 · ${t('learning.subject.all')}`
+})
 
 const oceanRef = ref<InstanceType<typeof KnowledgeOcean3D> | null>(null)
 const stageRef = ref<HTMLElement | null>(null)
@@ -380,6 +401,13 @@ onBeforeUnmount(() => {
 }
 
 .ocean3d-hud__subtitle,
+.ocean3d-hud__level {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
 .ocean3d-hud__hint {
   margin: 4px 0 0;
   color: var(--color-muted);
