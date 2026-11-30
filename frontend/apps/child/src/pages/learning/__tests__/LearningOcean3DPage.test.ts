@@ -2,6 +2,8 @@
  * LearningOcean3DPage tests — data derivation, page-local navigation, states,
  * and route registration.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -308,6 +310,33 @@ describe('LearningOcean3DPage', () => {
     await vi.waitFor(() => {
       expect(push).toHaveBeenCalledWith('/learning/topic/t1')
     })
+  })
+
+  it('derives HUD mastery stats through the shared reduceMastery helper', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/learning/LearningOcean3DPage.vue'), 'utf8')
+    const block = source.slice(
+      source.indexOf('const masteryStats'),
+      source.indexOf('const masterySummary'),
+    )
+    expect(block).toContain("reduceMastery(visibleTopicRows.value, () => '__all__')")
+    expect(block).not.toContain('for (const row of visibleTopicRows.value)')
+  })
+
+  it('keeps HUD gestures on the 3D canvas and constrains the next CTA on narrow screens', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/learning/LearningOcean3DPage.vue'), 'utf8')
+    const progressCss = source.slice(
+      source.indexOf('.ocean3d-hud__progress {'),
+      source.indexOf('.ocean3d-hud__title {'),
+    )
+    const nextCss = source.slice(
+      source.indexOf('.ocean3d-hud__next {'),
+      source.indexOf('.ocean3d-stage {'),
+    )
+    expect(progressCss).not.toContain('pointer-events: auto')
+    expect(nextCss).toContain('pointer-events: auto')
+    for (const rule of ['max-width: 100%', 'box-sizing: border-box', 'overflow-wrap: anywhere']) {
+      expect(nextCss).toContain(rule)
+    }
   })
 
   it('shows exact mastered/total counts for the current ocean level', async () => {

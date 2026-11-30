@@ -287,15 +287,9 @@ const visibleTopicRows = computed(() =>
   }),
 )
 
-const masteryStats = computed(() => {
-  let total = 0
-  let mastered = 0
-  for (const row of visibleTopicRows.value) {
-    total++
-    if (progressByTopicId.value.get(row.id) === 'mastered') mastered++
-  }
-  return { total, mastered }
-})
+const masteryStats = computed(
+  () => reduceMastery(visibleTopicRows.value, () => '__all__').get('__all__')!,
+)
 
 const masterySummary = computed(() =>
   t('learning.ocean3d.mastered', masteryStats.value),
@@ -459,7 +453,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: auto;
 }
 
 .ocean3d-hud__title {
@@ -503,8 +496,11 @@ onBeforeUnmount(() => {
 .ocean3d-hud__next {
   min-width: 44px;
   min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
   margin-top: 6px;
   padding: 6px 16px;
+  overflow-wrap: anywhere;
   border: none;
   border-radius: var(--radius-pill, 999px);
   background: var(--color-primary);
