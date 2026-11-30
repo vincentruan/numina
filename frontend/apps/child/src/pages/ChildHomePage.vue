@@ -56,7 +56,7 @@
           type="button"
           class="castle-entry"
           data-test="home-castle-entry"
-          @click="router.push('/learning/castle')"
+          @click="router.push('/learning/castle-3d')"
         >
           <span class="castle-entry__icon" aria-hidden="true">🏰</span>
           <span class="castle-entry__text">

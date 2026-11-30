@@ -2,6 +2,8 @@
  * LearningOcean3DPage tests — data derivation, page-local navigation, states,
  * and route registration.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -17,6 +19,18 @@ vi.mock('@/api/learning', () => ({
 const cameraSpies = vi.hoisted(() => ({
   resetCamera: vi.fn(() => Promise.resolve()),
   diveTo: vi.fn(() => Promise.resolve()),
+  getNodeById: vi.fn((id: string) => ({
+    id,
+    x: 0,
+    z: 0,
+    worldRadius: 1,
+  })),
+  getActiveCluster: vi.fn(() => ({
+    id: 'active-cluster',
+    x: 0,
+    z: 0,
+    worldRadius: 1,
+  })),
 }))
 
 vi.mock('@/components/learning/ocean3d/KnowledgeOcean3D.vue', () => ({
@@ -76,12 +90,14 @@ const indexRows = [
   topicRow('t2', 'mathematics', 'fractions', 'Decimals', '小数'),
   topicRow('t3', 'mathematics', 'geometry', 'Shapes', '图形'),
   topicRow('t4', 'science', 'space', 'Planets', '行星'),
+  topicRow('t5', 'science', 'energy', 'Energy', '能量'),
+  topicRow('t6', 'science', 'energy', 'Light', '光'),
 ]
 
 const progressRows = [
   progressRow('t1', 'mastered'),
   progressRow('t2', 'learning'),
-  progressRow('t4', 'mastered'),
+  progressRow('t4', 'learning'),
 ]
 
 function makeI18n(locale = 'zh-CN') {
@@ -141,7 +157,13 @@ describe('LearningOcean3DPage', () => {
     }>
     expect(subjects.map((s) => s.id).sort()).toEqual(['mathematics', 'science'])
     const math = subjects.find((s) => s.id === 'mathematics')
-    expect(math).toMatchObject({ topicCount: 3, masteryRatio: 1 / 3, icon: '📐', terrain: 'math' })
+    expect(math).toMatchObject({
+      topicCount: 3,
+      masteredCount: 1,
+      masteryRatio: 1 / 3,
+      icon: '📐',
+      terrain: 'math',
+    })
     expect(math?.displayName).toBe('数学')
 
     ocean.vm.$emit('selectSubject', 'mathematics')
@@ -290,6 +312,76 @@ describe('LearningOcean3DPage', () => {
     })
   })
 
+  it('derives HUD mastery stats through the shared reduceMastery helper', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/learning/LearningOcean3DPage.vue'), 'utf8')
+    const block = source.slice(
+      source.indexOf('const masteryStats'),
+      source.indexOf('const masterySummary'),
+    )
+    expect(block).toContain("reduceMastery(visibleTopicRows.value, () => '__all__')")
+    expect(block).not.toContain('for (const row of visibleTopicRows.value)')
+  })
+
+  it('keeps HUD gestures on the 3D canvas and constrains the next CTA on narrow screens', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/learning/LearningOcean3DPage.vue'), 'utf8')
+    const progressCss = source.slice(
+      source.indexOf('.ocean3d-hud__progress {'),
+      source.indexOf('.ocean3d-hud__title {'),
+    )
+    const nextCss = source.slice(
+      source.indexOf('.ocean3d-hud__next {'),
+      source.indexOf('.ocean3d-stage {'),
+    )
+    expect(progressCss).not.toContain('pointer-events: auto')
+    expect(nextCss).toContain('pointer-events: auto')
+    for (const rule of ['max-width: 100%', 'box-sizing: border-box', 'overflow-wrap: anywhere']) {
+      expect(nextCss).toContain(rule)
+    }
+  })
+
+  it('shows exact mastered/total counts for the current ocean level', async () => {
+    const { wrapper } = await mountPage()
+    await settled(wrapper)
+    expect(wrapper.get('[data-test="ocean3d-mastery"]').text()).toContain('已掌握 1/6')
+
+    wrapper.findComponent({ name: 'KnowledgeOcean3D' }).vm.$emit('selectSubject', 'mathematics')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-test="ocean3d-mastery"]').text()).toContain('已掌握 1/3')
+  })
+
+  it('shows a legend and a next topic button', async () => {
+    const { wrapper, router } = await mountPage()
+    await settled(wrapper)
+    expect(wrapper.text()).toContain('雾越淡，掌握越多')
+    expect(wrapper.text()).toContain('金色圆环表示已掌握的比例')
+    const next = wrapper.get('[data-test="ocean3d-next"]')
+    expect(next.text()).toContain('继续学习')
+    await next.trigger('click')
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toMatch(/\/learning\/topic\//)
+    })
+  })
+
+  it('shows the current level in the HUD in both locales', async () => {
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const { wrapper } = await mountPage(locale)
+      await settled(wrapper)
+      const ocean = wrapper.findComponent({ name: 'KnowledgeOcean3D' })
+      const l0 = locale === 'zh-CN' ? 'L0 · 全部学科' : 'L0 · All subjects'
+      const l1 = locale === 'zh-CN' ? 'L1 · 数学' : 'L1 · Math'
+
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l0)
+      ocean.vm.$emit('selectSubject', 'mathematics')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l1)
+
+      ocean.vm.$emit('zoomOut')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-test="ocean3d-level"]').text()).toBe(l0)
+      wrapper.unmount()
+    }
+  })
+
   it('zoomOut from L1 clears the selection and resets the camera', async () => {
     const { wrapper } = await mountPage()
     await settled(wrapper)
@@ -326,7 +418,7 @@ describe('LearningOcean3DPage', () => {
     })
     await wrapper.vm.$nextTick()
     expect(ocean.props('selectedSubject')).toBe('mathematics')
-    expect(cameraSpies.diveTo).toHaveBeenCalledWith('mathematics')
+    expect(cameraSpies.diveTo).toHaveBeenCalledWith({ id: 'active-cluster', x: 0, z: 0, worldRadius: 1 })
 
     ocean.vm.$emit('oceanNavigation', {
       id: 'fractions',

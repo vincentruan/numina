@@ -9,9 +9,16 @@ import type { ComposerTranslation } from 'vue-i18n'
  */
 export function domainLabel(t: ComposerTranslation, domain: string): string {
   if (domain === '__other__') return t('learning.clusterOtherDomain')
-  const key = `learning.domains.${domain}`
-  const translated = t(key)
-  return translated === key ? domain : translated
+  const exactKey = `learning.domains.${domain}`
+  const exact = t(exactKey)
+  if (exact !== exactKey) return exact
+
+  // API domains may arrive lowercase while locale catalogs use title-case
+  // keys ('fractions' → 'Fractions'). Try that spelling before falling back.
+  const titleCased = domain.charAt(0).toUpperCase() + domain.slice(1)
+  const titleKey = `learning.domains.${titleCased}`
+  const translated = t(titleKey)
+  return translated === titleKey ? domain : translated
 }
 
 /** Translate a subject key, falling back to capitalised raw string. */

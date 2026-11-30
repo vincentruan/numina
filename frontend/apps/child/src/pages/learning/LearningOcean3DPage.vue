@@ -30,6 +30,31 @@
         <h1 class="ocean3d-hud__title">{{ t('learning.ocean3d.title') }}</h1>
         <p class="ocean3d-hud__subtitle">{{ t('learning.ocean3d.subtitle') }}</p>
         <p class="ocean3d-hud__hint">{{ t('learning.ocean.zoomHint') }}</p>
+        <p
+          v-if="levelLabel"
+          class="ocean3d-hud__level"
+          data-test="ocean3d-level"
+          aria-live="polite"
+        >
+          {{ levelLabel }}
+        </p>
+        <div class="ocean3d-hud__progress">
+          <p class="ocean3d-hud__mastery" data-test="ocean3d-mastery">{{ masterySummary }}</p>
+          <div class="ocean3d-hud__legend">
+            <span>{{ t('learning.ocean3d.legendFog') }}</span>
+            <span>{{ t('learning.ocean3d.legendRing') }}</span>
+          </div>
+          <button
+            v-if="nextTopic"
+            type="button"
+            class="ocean3d-hud__next"
+            data-test="ocean3d-next"
+            @click="onNextTopic"
+          >
+            {{ t('learning.ocean3d.next', { name: nextTopic.label }) }}
+          </button>
+          <p v-else class="ocean3d-hud__all-mastered">{{ t('learning.ocean3d.allMastered') }}</p>
+        </div>
       </header>
 
       <div class="ocean3d-stage">
@@ -99,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -150,6 +175,19 @@ const topicIndex = ref<TopicIndexRow[]>([])
 const selectedSubject = ref('')
 const selectedDomain = ref('')
 const selectedTopicLevel = ref(false)
+/** Level breadcrumb: L1 names the active subject/domain, L2 the topic layer. */
+const levelLabel = computed(() => {
+  if (selectedTopicLevel.value) {
+    const subjectName = subjects.value.find((s) => s.id === selectedSubject.value)?.displayName ?? selectedSubject.value
+    const domainName = domains.value.find((d) => d.domain === selectedDomain.value)?.displayName ?? selectedDomain.value
+    return `L2 · ${subjectName} · ${domainName}`
+  }
+  if (selectedSubject.value) {
+    const subjectName = subjects.value.find((s) => s.id === selectedSubject.value)?.displayName ?? selectedSubject.value
+    return `L1 · ${subjectName}`
+  }
+  return `L0 · ${t('learning.subject.all')}`
+})
 
 const oceanRef = ref<InstanceType<typeof KnowledgeOcean3D> | null>(null)
 const stageRef = ref<HTMLElement | null>(null)
@@ -188,6 +226,7 @@ const subjects = computed<OceanSubject[]>(() => {
         displayName: t(`learning.subject.${id}`, id),
         icon: theme.icon,
         topicCount: stats.total,
+        masteredCount: stats.mastered,
         masteryRatio: stats.total > 0 ? stats.mastered / stats.total : 0,
       }
     })
@@ -206,6 +245,7 @@ const domains = computed<OceanDomain[]>(() => {
     domain,
     displayName: domainLabel(t, domain),
     topicCount: stats.total,
+    masteredCount: stats.mastered,
     masteryRatio: stats.total > 0 ? stats.mastered / stats.total : 0,
   }))
 })
@@ -233,6 +273,42 @@ const topics = computed<ConstellationTopic[]>(() => {
 
 /** The light index has no prerequisite detail — nodes stay isolated. */
 const edges = computed<ConstellationEdge[]>(() => [])
+
+const visibleTopicRows = computed(() =>
+  topicIndex.value.filter((row) => {
+    if (selectedTopicLevel.value) {
+      return (
+        row.subject === selectedSubject.value &&
+        (row.domain || '__other__') === selectedDomain.value
+      )
+    }
+    if (selectedSubject.value) return row.subject === selectedSubject.value
+    return true
+  }),
+)
+
+const masteryStats = computed(
+  () => reduceMastery(visibleTopicRows.value, () => '__all__').get('__all__')!,
+)
+
+const masterySummary = computed(() =>
+  t('learning.ocean3d.mastered', masteryStats.value),
+)
+
+const nextTopic = computed<{ id: string; label: string } | null>(() => {
+  for (const row of visibleTopicRows.value) {
+    if (progressByTopicId.value.get(row.id) === 'mastered') continue
+    return {
+      id: row.id,
+      label: row.name_zh || row.name || row.id,
+    }
+  }
+  return null
+})
+
+function onNextTopic(): void {
+  if (nextTopic.value) void router.push(`/learning/topic/${nextTopic.value.id}`)
+}
 
 async function load(): Promise<void> {
   state.value = 'loading'
@@ -291,7 +367,10 @@ function applySubject(subject: string): void {
   selectedSubject.value = subject
   selectedDomain.value = ''
   selectedTopicLevel.value = false
-  void oceanRef.value?.diveTo(subject)
+  void nextTick(() => {
+    const cluster = oceanRef.value?.getActiveCluster()
+    if (cluster) void oceanRef.value?.diveTo(cluster)
+  })
 }
 
 function applyDomain(subject: string, domain: string): void {
@@ -370,6 +449,12 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+.ocean3d-hud__progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .ocean3d-hud__title {
   margin: 0;
   color: var(--color-ink);
@@ -377,10 +462,52 @@ onBeforeUnmount(() => {
 }
 
 .ocean3d-hud__subtitle,
+.ocean3d-hud__level {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
 .ocean3d-hud__hint {
   margin: 4px 0 0;
   color: var(--color-muted);
   font-size: 13px;
+}
+
+.ocean3d-hud__mastery,
+.ocean3d-hud__all-mastered {
+  margin: 4px 0 0;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ocean3d-hud__legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.ocean3d-hud__next {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 6px 16px;
+  overflow-wrap: anywhere;
+  border: none;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-primary);
+  color: var(--color-on-dark, #fff);
+  font-size: 13px;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .ocean3d-stage {
@@ -431,7 +558,7 @@ onBeforeUnmount(() => {
 
 .ocean3d-zoom-out {
   position: absolute;
-  bottom: 16px;
+  bottom: 72px;
   left: 16px;
   z-index: 2;
 }

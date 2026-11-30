@@ -172,6 +172,39 @@ describe('ParentKnowledgeCastle', () => {
     expect(wrapper.emitted()).not.toHaveProperty('windowSelect')
   })
 
+  it('localises floor names and floor a11y labels', () => {
+    const wrapper = mountCastle()
+    expect(wrapper.find('.floor__domain').text()).toBe('代数')
+    expect(wrapper.find('.floor').attributes('aria-label')).toContain('代数楼层')
+    expect(wrapper.text()).not.toContain('Algebra')
+  })
+
+  it('uses the foundation label for a floor without a domain', () => {
+    const rootCastle = makeCastle({
+      towers: [
+        {
+          subject: 'mathematics',
+          mastered_count: 1,
+          learning_count: 0,
+          review_due_count: 0,
+          total_count: 1,
+          floors: [
+            {
+              domain: '',
+              mastered_count: 1,
+              learning_count: 0,
+              review_due_count: 0,
+              total_count: 1,
+            },
+          ],
+        },
+      ],
+    })
+    const wrapper = mountCastle({ castle: rootCastle })
+    expect(wrapper.find('.floor__domain').text()).toBe('地基')
+    expect(wrapper.find('.floor').attributes('aria-label')).toContain('地基楼层')
+  })
+
   it('localises the tower a11y summary using the real subject label', () => {
     const wrapper = mountCastle()
     const sr = wrapper.find('.sr-only')

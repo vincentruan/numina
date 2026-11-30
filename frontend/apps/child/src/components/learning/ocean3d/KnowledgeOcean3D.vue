@@ -19,6 +19,11 @@
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"
     />
+    <OceanNodeOverlay
+      v-if="viewMode === 'ocean'"
+      :labels="overlayLabels"
+      @select="onOverlaySelect"
+    />
   </div>
 </template>
 
@@ -51,9 +56,16 @@ import type {
 import { layoutOceanDomains, layoutOceanNodes } from './oceanGeometry'
 import { buildOceanScene, type OceanScene } from './OceanSceneBuilder'
 import { createOceanWater, type OceanWater } from './OceanWater'
-import { createOceanLabels, type OceanLabelSet } from './OceanLabels'
+import { projectSceneLabels, resolveSceneLabelVisibility } from '../scene3d/projectSceneLabels'
+import OceanNodeOverlay from './OceanNodeOverlay.vue'
 import type { OceanCameraController } from './OceanCameraController'
-import type { OceanNodeRef } from './types'
+import {
+  composeDomainId,
+  parseDomainId,
+  type OceanNodeRef,
+  type OceanOverlayLabel,
+  type OceanRenderNode,
+} from './types'
 
 defineOptions({ name: 'KnowledgeOcean3D' })
 
@@ -84,6 +96,7 @@ const reducedMotion = useReducedMotion()
 const containerRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const failed = ref(false)
+const overlayLabels = ref<OceanOverlayLabel[]>([])
 
 const handle = useSceneLifecycle()
 let lifecycleMounted = false
@@ -96,7 +109,6 @@ let camera: PerspectiveCamera | null = null
 let raycaster: Raycaster | null = null
 let renderer: WebGLRenderer | null = null
 let water: OceanWater | null = null
-let labels: OceanLabelSet | null = null
 let oceanScene: OceanScene | null = null
 let cameraController: OceanCameraController | null = null
 
@@ -114,6 +126,26 @@ const domainNodes = computed(() => layoutOceanDomains(props.domains))
 const activeNodes = computed(() =>
   sceneLevel.value === 'domain' ? domainNodes.value : subjectNodes.value,
 )
+const renderNodes = computed<OceanRenderNode[]>(() => {
+  const subjectCounts = new Map(props.subjects.map((s) => [s.id, s.topicCount]))
+  const domainCounts = new Map(props.domains.map((d) => [d.id, d.topicCount]))
+  return activeNodes.value.map((node) => {
+    const topicCount =
+      sceneLevel.value === 'domain'
+        ? (domainCounts.get(node.id) ?? 0)
+        : (subjectCounts.get(node.id) ?? 0)
+    return {
+      id: node.id,
+      x: node.x,
+      z: node.z,
+      worldRadius: node.worldRadius,
+      displayName: node.displayName,
+      icon: 'icon' in node ? node.icon : '🧭',
+      topicCount,
+      masteredCount: Math.round(node.masteryRatio * topicCount),
+    }
+  })
+})
 
 /** Pending pointer picks are consumed by onFrame (never picked synchronously). */
 let pendingPick: { x: number; y: number; kind: 'preview' | 'select' } | null =
@@ -135,7 +167,10 @@ function toNodeRef(data: Record<string, unknown>): OceanNodeRef | null {
     typeof data.islandId === 'string'
       ? data.islandId
       : typeof data.domainId === 'string'
-        ? data.domainId
+        ? composeDomainId(
+            typeof data.subject === 'string' ? data.subject : props.selectedSubject,
+            parseDomainId(data.domainId, props.selectedSubject),
+          )
         : ''
   const node = activeNodes.value.find((candidate) => candidate.id === id)
   if (!node) return null
@@ -245,9 +280,9 @@ function onTouchEnd(): void {
 }
 
 function onFrame(now: number): void {
-  if (!water || !labels || !camera || viewMode.value === 'topic') return
+  if (!water || !camera || viewMode.value === 'topic') return
   water.update(now / 1000)
-  labels.update(camera)
+  updateOverlayLabels()
 
   const pending = pendingPick
   pendingPick = null
@@ -272,20 +307,82 @@ function onVisibilityChange(): void {
   handle.setDocumentVisibilityPaused(document.hidden)
 }
 
-/** Add or remove the existing ocean group and label sprites for the current view mode. */
+/** Project the active tiles into bounded HTML labels when the camera moves. */
+function updateOverlayLabels(): void {
+  const container = containerRef.value
+  if (!camera || !container) return
+  const nodes = renderNodes.value
+  const selectedId = sceneLevel.value === 'domain'
+    ? composeDomainId(props.selectedSubject, props.selectedDomain)
+    : props.selectedSubject
+  const projected = projectSceneLabels(
+    nodes.map((node) => ({
+      id: node.id,
+      worldPosition: new THREE!.Vector3(
+        node.x,
+        node.worldRadius * 2 + 1.2,
+        node.z,
+      ),
+      width: 120,
+      height: 44,
+      priority: node.id === selectedId ? 0 : 1,
+      data: node,
+    })),
+    camera,
+    { width: container.clientWidth, height: container.clientHeight },
+  )
+
+  // Non-selected pills are ranked by camera distance; selected always wins.
+  for (const label of projected) {
+    if (label.data?.id === selectedId) continue
+    const node = label.data!
+    label.priority = 1 + camera.position.distanceToSquared(
+      new THREE!.Vector3(node.x, node.worldRadius * 2 + 1.2, node.z),
+    )
+  }
+
+  const visibleIds = resolveSceneLabelVisibility(
+    projected,
+    { width: container.clientWidth, height: container.clientHeight },
+    container.clientWidth < 640 ? 6 : 10,
+  )
+  overlayLabels.value = projected
+    .filter((label) => visibleIds.has(label.id))
+    .map((label) => ({
+      id: label.id,
+      screenX: label.x,
+      screenY: label.y,
+      displayName: label.data!.displayName,
+      icon: label.data!.icon,
+      masteredCount: label.data!.masteredCount,
+      topicCount: label.data!.topicCount,
+      selected: label.id === selectedId,
+    }))
+}
+
+/** Route an overlay pill activation through the existing pick dispatch. */
+function onOverlaySelect(id: string): void {
+  if (viewMode.value === 'topic' || contextLost || !lifecycleMounted) return
+  dispatchPick(
+    sceneLevel.value === 'domain'
+      ? {
+          domainId: parseDomainId(id, props.selectedSubject),
+          subject: props.selectedSubject,
+        }
+      : { islandId: id },
+    'select',
+  )
+}
+
+/** Add or remove the ocean group for the current view mode. */
 function syncOceanVisibility(): void {
-  if (!scene || !oceanScene || !labels) return
+  if (!scene || !oceanScene) return
   if (viewMode.value === 'topic') {
     if (oceanScene.root.parent === scene) scene.remove(oceanScene.root)
-    for (const sprite of labels.sprites) {
-      if (sprite.parent === scene) scene.remove(sprite)
-    }
+    overlayLabels.value = []
     return
   }
   if (oceanScene.root.parent !== scene) scene.add(oceanScene.root)
-  for (const sprite of labels.sprites) {
-    if (sprite.parent !== scene) scene.add(sprite)
-  }
 }
 
 /** Rebuild the ocean tiles only when the level or source data changes. */
@@ -296,24 +393,14 @@ function rebuildOceanScene(): void {
     oceanScene.dispose()
     oceanScene = null
   }
-  if (labels) {
-    if (scene) scene.remove(...labels.sprites)
-    labels.dispose()
-    labels = null
-  }
+  overlayLabels.value = []
 
   const nodes = activeNodes.value
   oceanScene = buildOceanScene(nodes, {
     domainMode: sceneLevel.value === 'domain',
     reducedMotion: reducedMotion.value,
   })
-  const labelNodes = nodes.map((node) => ({
-    ...node,
-    icon: 'icon' in node ? node.icon : '🧭',
-  }))
-  labels = createOceanLabels(THREE, labelNodes)
-  // Topic mode only hides the ocean; the group and sprites are re-added as-is
-  // when the 2D constellation is closed.
+  // Topic mode only hides the ocean group; the overlay is re-projected on resume.
   syncOceanVisibility()
 }
 
@@ -423,11 +510,7 @@ onBeforeUnmount(() => {
   cameraController?.dispose()
   cameraController = null
 
-  if (scene && labels) {
-    for (const sprite of labels.sprites) scene.remove(sprite)
-  }
-  labels?.dispose()
-  labels = null
+  overlayLabels.value = []
 
   if (scene && oceanScene) scene.remove(oceanScene.root)
   oceanScene?.dispose()
@@ -451,17 +534,31 @@ defineExpose({
   resetCamera: async (): Promise<void> => {
     await cameraController?.reset()
   },
-  /** Frame a subject or domain node by id. */
-  diveTo: async (id: string): Promise<void> => {
+  /** Resolve a node id in the currently visible L0/L1 scene. */
+  getNodeById: (id: string): OceanNodeRef | null => {
     const node = activeNodes.value.find((candidate) => candidate.id === id)
-    if (!node) return
-    const ref: OceanNodeRef = {
+    if (!node) return null
+    return {
       id: node.id,
       x: node.x,
       z: node.z,
       worldRadius: node.worldRadius,
     }
-    await cameraController?.diveTo(ref)
+  },
+  /** Return the centroid of the current active scene for level framing. */
+  getActiveCluster: (): OceanNodeRef | null => {
+    const nodes = activeNodes.value
+    if (nodes.length === 0) return null
+    const x = nodes.reduce((sum, node) => sum + node.x, 0) / nodes.length
+    const z = nodes.reduce((sum, node) => sum + node.z, 0) / nodes.length
+    const worldRadius = Math.max(
+      ...nodes.map((node) => Math.hypot(node.x - x, node.z - z) + node.worldRadius),
+    )
+    return { id: props.selectedSubject || 'active-cluster', x, z, worldRadius }
+  },
+  /** Frame the active L0/L1 node. */
+  diveTo: async (node: OceanNodeRef): Promise<void> => {
+    await cameraController?.diveTo(node)
   },
 })
 </script>

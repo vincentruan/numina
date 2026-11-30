@@ -1,18 +1,14 @@
 <template>
   <div ref="containerRef" class="castle-panorama">
-    <canvas ref="canvasRef" class="castle-panorama__canvas" />
-
-    <!-- Tower labels overlay (HTML, cheaper than sprites) -->
-    <div class="castle-panorama__labels" aria-hidden="true">
-      <span
-        v-for="label in towerLabels"
-        :key="label.subject"
-        class="castle-panorama__label"
-        :style="label.style"
-      >
-        {{ label.icon }} {{ label.name }}
-      </span>
-    </div>
+    <canvas
+      ref="canvasRef"
+      class="castle-panorama__canvas"
+      :aria-label="t('learning.castle.a11yLabel')"
+    />
+    <CastleTowerOverlay
+      :labels="towerLabels"
+      @select="emit('towerSelect', $event)"
+    />
   </div>
 </template>
 
@@ -29,6 +25,11 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Mesh } from 'three'
+import CastleTowerOverlay, { type CastleTowerLabel } from './CastleTowerOverlay.vue'
+import {
+  projectCastleTowerLabels,
+  towerTopAnchor,
+} from './towerLabelProjection'
 import type { CastleIndex, CastleTower, CastleWindow } from '@/api/learning'
 import { getContinentTheme } from '@/data/continentThemes'
 import { useSceneLifecycle } from '../scene3d/useSceneLifecycle'
@@ -73,14 +74,14 @@ let pointerNdc: { x: number; y: number } | null = null
 let dropAbort: AbortController | null = null
 
 /** Tower labels projected to screen — computed during render. */
-const towerLabels = ref<
-  Array<{
-    subject: string
-    icon: string
-    name: string
-    style: Record<string, string>
-  }>
->([])
+const towerLabels = ref<CastleTowerLabel[]>([])
+
+/**
+ * Local mirror for label feedback only. The page owns canonical selection
+ * (layer + selectedSubject); focusTower/resetCamera and tap picks keep this
+ * mirror aligned so the selected pill wins collision ranking.
+ */
+const selectedTower = ref<string | null>(null)
 
 /** Subject display names for labels. */
 const subjectLabel = computed(() => {
@@ -171,7 +172,7 @@ function onFrame(): void {
 
   // Update tower label positions; rendering is done by the lifecycle handle
   // after the shared clock has ticked.
-  updateLabels()
+  updateOverlayLabels()
 }
 
 function onPointerUp(e: PointerEvent): void {
@@ -282,59 +283,44 @@ function handlePick(): void {
   if (towerHits.length > 0) {
     const hit = towerHits[0].object as { userData: { subject?: string } }
     if (hit.userData.subject) {
+      selectedTower.value = hit.userData.subject
       emit('towerSelect', hit.userData.subject)
     }
   }
 }
 
-function updateLabels(): void {
+function updateOverlayLabels(): void {
   if (!scene || !camera || !containerRef.value) return
   const container = containerRef.value
   const width = container.clientWidth
   const height = container.clientHeight
+  if (width <= 0 || height <= 0) return
 
-  // project() lives on Vector3 and takes the camera — projecting the
-  // camera's own position reads `undefined.elements` and throws.
-  const cam = camera as { updateMatrixWorld: () => void }
+  const cam = camera as Parameters<typeof projectCastleTowerLabels>[1]
   cam.updateMatrixWorld()
 
-  const newLabels: Array<{
-    subject: string
-    icon: string
-    name: string
-    style: Record<string, string>
-  }> = []
+  const anchors = Array.from(scene.towers, ([subject, group]) =>
+    towerTopAnchor(group, subject),
+  )
 
-  // Neighbouring towers are only ~4 units apart, so their labels collide at
-  // this zoom. Stagger alternate labels vertically instead of letting them
-  // stack into an unreadable clump.
-  let index = 0
-
-  scene.towers.forEach((group, subject) => {
-    const center = getTowerCenter(group)
-    center.y = group.children.length * 1
-    center.project(camera as Parameters<typeof center.project>[0])
-
-    if (center.z > 1) return // Behind the camera
-
-    const screenX = (center.x * 0.5 + 0.5) * width
-    const screenY = (-center.y * 0.5 + 0.5) * height
-    const stagger = index % 2 === 0 ? 0 : 26
-    index++
-
-    const theme = getContinentTheme(subject)
-    newLabels.push({
-      subject,
-      icon: theme.icon,
-      name: subjectLabel.value[subject] ?? subject,
-      style: {
-        left: `${screenX}px`,
-        top: `${screenY - stagger}px`,
-      },
-    })
+  towerLabels.value = projectCastleTowerLabels(
+    anchors,
+    cam,
+    { width, height },
+    selectedTower.value,
+  ).map((label) => {
+    const tower = props.castle.towers.find((tw) => tw.subject === label.id)
+    return {
+      id: label.id,
+      screenX: label.screenX,
+      screenY: label.screenY,
+      name: subjectLabel.value[label.id] ?? label.id,
+      icon: getContinentTheme(label.id).icon,
+      mastered: tower?.mastered_count ?? 0,
+      total: tower?.total_count ?? 0,
+      selected: label.id === selectedTower.value,
+    }
   })
-
-  towerLabels.value = newLabels
 }
 
 function onVisibilityChange(): void {
@@ -408,11 +394,13 @@ defineExpose({
       props.castle.towers.find((tw) => tw.subject === subject)?.floors.length ??
       1
     await cameraController.transitionToTower(center, floors * 2)
+    selectedTower.value = subject
   },
   /** Return to the full panorama view. */
   resetCamera: async (): Promise<void> => {
     if (!cameraController) return
     await cameraController.transitionToPanorama()
+    selectedTower.value = null
   },
 })
 </script>
@@ -431,28 +419,4 @@ defineExpose({
   height: 100%;
 }
 
-.castle-panorama__labels {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.castle-panorama__label {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  font-size: 13px;
-  color: var(--color-ink);
-  background: var(--color-surface-card);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill, 999px);
-  padding: 2px 10px;
-  white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-[data-theme='dark'] .castle-panorama__label {
-  background: var(--color-surface-card);
-  color: var(--color-ink);
-}
 </style>

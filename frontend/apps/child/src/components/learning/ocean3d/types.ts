@@ -24,3 +24,23 @@ export function parseDomainId(id: string, subject: string): string {
   const prefix = `${subject}:`
   return id.startsWith(prefix) ? id.slice(prefix.length) : id
 }
+
+/** Render node with the label metadata shown in the HTML overlay. */
+export interface OceanRenderNode extends OceanCameraNode {
+  displayName: string
+  icon: string
+  topicCount: number
+  masteredCount: number
+}
+
+/** One positioned label consumed by OceanNodeOverlay. */
+export interface OceanOverlayLabel {
+  id: string
+  screenX: number
+  screenY: number
+  displayName: string
+  icon: string
+  masteredCount: number
+  topicCount: number
+  selected: boolean
+}

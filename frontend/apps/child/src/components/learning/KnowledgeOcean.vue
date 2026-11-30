@@ -157,6 +157,7 @@ export interface OceanSubject {
   icon: string
   topicCount: number
   masteryRatio: number
+  masteredCount?: number
 }
 
 export interface OceanDomain {
@@ -166,6 +167,7 @@ export interface OceanDomain {
   displayName: string
   topicCount: number
   masteryRatio: number
+  masteredCount?: number
 }
 
 export interface OceanTopic {

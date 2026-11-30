@@ -448,6 +448,10 @@ export default {
   },
   learning: {
     title: 'Knowledge Map',
+    domains: {
+      'Fractions': 'Fractions',
+      'Geometry': 'Geometry',
+    },
     continent: {
       mastered: '{mastered}/{total} mastered',
       explore: 'Explore',
@@ -458,6 +462,7 @@ export default {
       entryTitle: 'My Knowledge Castle',
       entryCta: 'Take a look →',
       towers: '{mastered}/{total}',
+      a11yLabel: 'Knowledge castle map',
       towerA11y: '{subject} tower, {mastered} of {total} mastered',
       floorA11y: '{domain} floor, {mastered} of {total} mastered',
       windowReview: 'Review due',
@@ -475,6 +480,7 @@ export default {
     castle3d: {
       title: '3D Knowledge Castle',
       subtitle: 'Orbit around your castle',
+      legend: 'Each floor is a domain; each brick is a topic you learned',
       fallback: 'Your device does not support 3D — switching to standard view',
       loading: 'Loading...',
       back: 'Back',
@@ -487,6 +493,11 @@ export default {
       error: 'The ocean could not be loaded — please try again',
       empty: 'No topics yet — ask your parents to assign some!',
       fallback: '3D view is unavailable here. The standard ocean view is still available.',
+      mastered: '{mastered}/{total} mastered',
+      legendFog: 'Less fog means more mastery',
+      legendRing: 'The gold ring shows what you know',
+      next: 'Continue: {name}',
+      allMastered: 'All done — great job!',
     },
     backToMap: '← Back to Map',
     empty: 'No learning content yet — ask your parents to assign some!',
@@ -567,6 +578,7 @@ export default {
     startPractice: 'Start practice',
     startReview: 'Start review',
     subject: {
+      all: 'All subjects',
       mathematics: 'Math',
       science: 'Science',
       english: 'English',
