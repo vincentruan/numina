@@ -98,6 +98,12 @@ export default defineConfig({
       '/uploads': {
         target: 'http://localhost:8000',
         changeOrigin: true
+      },
+      // Avatar picker 3D thumbnails live in the main app's public directory.
+      // Proxy them in dev so the child app can use the same absolute URLs as production.
+      '/icons': {
+        target: 'http://localhost:5173',
+        changeOrigin: true
       }
     }
   }

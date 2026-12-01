@@ -51,25 +51,27 @@
           >{{ cat.nameZh }}</div>
         </div>
 
-        <div class="icon-grid">
-          <div
-            v-for="icon in currentIcons"
-            :key="icon.fileName"
-            class="icon-cell"
-            :class="{ selected: isSelected(icon) }"
-            @click="selectIcon(icon)"
-          >
-            <div class="icon-thumb">
-              <img
-                :src="getThumbUrl(icon)"
-                loading="lazy"
-                class="thumb-img"
-              />
-              <van-icon
-                name="zoom-in"
-                class="magnify-btn"
-                @click.stop="enlargeIcon(icon)"
-              />
+        <div class="icon-grid-scroll">
+          <div class="icon-grid avatar-mode">
+            <div
+              v-for="icon in currentIcons"
+              :key="icon.fileName"
+              class="icon-cell"
+              :class="{ selected: isSelected(icon) }"
+              @click="selectIcon(icon)"
+            >
+              <div class="icon-thumb">
+                <img
+                  :src="getThumbUrl(icon)"
+                  loading="lazy"
+                  class="thumb-img"
+                />
+                <van-icon
+                  name="zoom-in"
+                  class="magnify-btn"
+                  @click.stop="enlargeIcon(icon)"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -178,8 +180,10 @@ function onClosed() {
 .avatar-picker {
   display: flex;
   flex-direction: column;
+  width: min(100%, 480px);
   max-height: 75vh;
   min-height: 50vh;
+  margin: 0 auto;
   padding: 0 12px 16px;
 }
 
@@ -272,12 +276,22 @@ function onClosed() {
   font-weight: 500;
 }
 
+.icon-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: min-content;
   gap: 6px;
-  overflow-y: auto;
-  flex: 1;
+  padding: 4px 0;
+}
+.icon-grid.avatar-mode {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .icon-cell {
