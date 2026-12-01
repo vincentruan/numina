@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const { put, push } = vi.hoisted(() => ({ put: vi.fn(), push: vi.fn() }))
+const { put, push, fetchChildMe } = vi.hoisted(() => ({ put: vi.fn(), push: vi.fn(), fetchChildMe: vi.fn() }))
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
   return {
@@ -22,6 +22,25 @@ const childUser = {
 }
 vi.mock('@numina/auth', () => ({
   useChildAuthStore: () => ({ childUser, childLogout: vi.fn() }),
+  useAuthStore: () => ({
+    fetchChildMe,
+    get user() {
+      return {
+        id: '42',
+        username: 'kid01',
+        display_name: '新的昵称',
+        avatar_color: '#4F46E5',
+        avatar_url: null,
+        role: 'child',
+        is_active: true,
+        theme: 'light',
+        language: 'zh-CN',
+        default_currency: 'CNY',
+        view_mode: 'card',
+        created_at: '',
+      }
+    },
+  }),
 }))
 
 vi.mock('vant', () => ({
@@ -78,6 +97,7 @@ describe('ChildProfileEditPage Clay styling', () => {
   beforeEach(() => {
     push.mockClear()
     put.mockReset()
+    fetchChildMe.mockReset()
     childUser.display_name = '小小探险家'
     childUser.avatar_url = null
     childUser.avatar_color = '#4F46E5'
@@ -109,6 +129,7 @@ describe('ChildProfileEditPage Clay styling', () => {
       '/auth/me',
       expect.objectContaining({ display_name: '新的昵称' }),
     )
+    expect(fetchChildMe).toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/settings')
   })
 })

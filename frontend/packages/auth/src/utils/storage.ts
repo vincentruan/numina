@@ -10,6 +10,7 @@ export interface StoredUser {
   username?: string | null
   display_name: string
   avatar_color: string
+  avatar_url?: string | null
   role: string
   theme?: string
   language?: string
@@ -33,6 +34,7 @@ export function setUser<T extends StoredUser = StoredUser>(user: T): void {
     username: user.username,
     display_name: user.display_name,
     avatar_color: user.avatar_color,
+    avatar_url: user.avatar_url,
     role: user.role,
     theme: user.theme,
     language: user.language,

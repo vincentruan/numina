@@ -74,13 +74,14 @@ export const useChildAuthStore = defineStore('childAuth', () => {
         },
       )
       // Fetch user info after successful login
-      const meRes = await getHttp().get<{ id: string; display_name: string; avatar_color: string; username: string }>('/auth/child/me')
+      const meRes = await getHttp().get<{ id: string; display_name: string; avatar_color: string; avatar_url?: string | null; username: string }>('/auth/child/me')
       const me = meRes.data
       const child: ChildUser = {
         id: String(me.id),
         username: me.username,
         display_name: me.display_name,
         avatar_color: me.avatar_color,
+        avatar_url: me.avatar_url ?? null,
         is_active: true,
       }
       childUser.value = child
@@ -88,6 +89,7 @@ export const useChildAuthStore = defineStore('childAuth', () => {
         id: child.id,
         display_name: child.display_name,
         avatar_color: child.avatar_color,
+        avatar_url: child.avatar_url,
         role: 'child',
       })
     } catch (err: unknown) {

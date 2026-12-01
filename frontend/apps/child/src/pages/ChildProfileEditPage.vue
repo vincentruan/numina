@@ -49,15 +49,17 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { showSuccessToast, showFailToast } from 'vant'
-import { useChildAuthStore } from '@numina/auth'
+import { useAuthStore, useChildAuthStore } from '@numina/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import ChildAvatarPicker from '@/components/common/ChildAvatarPicker.vue'
 import http from '@/api'
+import { toChildUser } from '@/utils/childSession'
 
 const { t } = useI18n()
 const router = useRouter()
 const childAuthStore = useChildAuthStore()
+const authStore = useAuthStore()
 
 const form = ref({
   display_name: '',
@@ -84,12 +86,15 @@ async function onSave() {
 
   saving.value = true
   try {
-    const res = await http.put('/auth/me', {
+    await http.put('/auth/me', {
       display_name: form.value.display_name,
       avatar_color: form.value.avatar_color,
       avatar_url: form.value.avatar_url,
     })
-    childAuthStore.childUser = res.data
+    // Keep both stores in sync from the authoritative /auth/child/me response
+    // so every avatar surface and a later refresh render the same profile.
+    await authStore.fetchChildMe()
+    childAuthStore.childUser = toChildUser(authStore.user!)
     showSuccessToast(t('common.success'))
     router.push('/settings')
   } catch {

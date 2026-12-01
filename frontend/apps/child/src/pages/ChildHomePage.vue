@@ -27,7 +27,7 @@
           <UserAvatar
             :avatar-url="childAuthStore.childUser?.avatar_url ?? null"
             :avatar-color="childAuthStore.childUser?.avatar_color ?? 'var(--color-primary)'"
-            :display-name="t('home.accountMenu')"
+            :display-name="displayName"
             :size="48"
           />
         </button>
@@ -342,10 +342,6 @@ const displayName = computed(
 
 function navigateFromAccountMenu(path: string) {
   accountMenuVisible.value = false
-  // Remove the closing sheet immediately so it cannot overlap the next route
-  // during the 150ms page transition / Vant popup leave animation.
-  document.querySelector('.account-menu-popup')?.remove()
-  document.querySelector('.account-menu-overlay')?.remove()
   void router.push(path)
 }
 
