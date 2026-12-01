@@ -13,10 +13,62 @@
       :success-text="t('common.pullRefresh.success')"
       @refresh="onRefresh"
     >
-      <!-- Settings entry — top-right gear, out of the main scroll flow -->
-      <router-link to="/settings" class="home-settings-link" :aria-label="t('home.settings')">
-        <van-icon name="setting-o" size="20" />
-      </router-link>
+      <!-- Account entry: centered avatar + name, separated from the
+           rotating greeting. Opens account actions without crowding copy. -->
+      <div class="home-account-bar">
+        <button
+          type="button"
+          class="home-account-button"
+          :aria-label="t('home.accountMenu')"
+          :aria-expanded="accountMenuVisible"
+          aria-haspopup="menu"
+          @click="accountMenuVisible = true"
+        >
+          <UserAvatar
+            :avatar-url="childAuthStore.childUser?.avatar_url ?? null"
+            :avatar-color="childAuthStore.childUser?.avatar_color ?? 'var(--color-primary)'"
+            :display-name="t('home.accountMenu')"
+            :size="48"
+          />
+        </button>
+      </div>
+
+      <van-popup
+        v-model:show="accountMenuVisible"
+        position="bottom"
+        round
+        closeable
+        class="account-menu-popup"
+        overlay-class="account-menu-overlay"
+      >
+        <div class="account-menu" role="menu" :aria-label="t('home.accountMenu')">
+          <div class="account-menu__header">
+            <UserAvatar
+              :avatar-url="childAuthStore.childUser?.avatar_url ?? null"
+              :avatar-color="childAuthStore.childUser?.avatar_color ?? 'var(--color-primary)'"
+              :display-name="displayName"
+              :size="44"
+            />
+            <div class="account-menu__identity">
+              <p class="account-menu__name">{{ displayName }}</p>
+              <p class="account-menu__hint">{{ t('home.accountMenuHint') }}</p>
+            </div>
+          </div>
+          <button type="button" role="menuitem" class="account-menu__item" @click="goToProfile">
+            <van-icon name="user-o" size="20" aria-hidden="true" />
+            <span>{{ t('profileEdit.title') }}</span>
+          </button>
+          <button type="button" role="menuitem" class="account-menu__item" @click="goToSettings">
+            <van-icon name="setting-o" size="20" aria-hidden="true" />
+            <span>{{ t('home.settings') }}</span>
+          </button>
+          <button type="button" role="menuitem" class="account-menu__item account-menu__item--danger" @click="handleLogout">
+            <van-icon name="arrow-left" size="20" aria-hidden="true" />
+            <span>{{ t('home.logout') }}</span>
+          </button>
+        </div>
+      </van-popup>
+
       <!-- Greeting (home-only) -->
       <HackerGreeting
         :name="authStore.user?.display_name ?? ''"
@@ -248,7 +300,7 @@ import LearningStreakBadge from '@/components/learning/LearningStreakBadge.vue'
 import LearningRecommendationCard from '@/components/learning/LearningRecommendationCard.vue'
 import ChildHomeSkeleton from '@/components/skeletons/ChildHomeSkeleton.vue'
 import { useI18n } from 'vue-i18n'
-import { showSuccessToast, showFailToast } from 'vant'
+import { showSuccessToast, showFailToast, showConfirmDialog, showToast } from 'vant'
 import { useRouter } from 'vue-router'
 import { getMyChores, markChoreComplete, claimChore, type ChoreInstance } from '@/api/chores'
 import { getTodayLearning, type TodayLearningResponse } from '@/api/learning'
@@ -260,6 +312,7 @@ import ChildCalendar from '@/components/calendar/ChildCalendar.vue'
 import CelebrationAnimation from '@/components/CelebrationAnimation.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import HackerGreeting from '@/components/HackerGreeting.vue'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { noTasksSvg as noTasksSvgRaw } from '@numina/assets/empty-states'
 import { useFamilyStore } from '@/stores/family'
@@ -272,6 +325,7 @@ import { tryVibrate } from '@/composables/useHaptic'
 import { MOTION } from '@/utils/motionTokens'
 import { useAuthStore, useChildAuthStore } from '@numina/auth'
 import { useManifestoSign } from '@/composables/useManifestoSign'
+import { getMainBaseUrl } from '@/utils/mainApp'
 import ChildManifestoPopup from '@/components/manifesto/ChildManifestoPopup.vue'
 import ManifestoSummaryCard from '@/components/manifesto/ManifestoSummaryCard.vue'
 
@@ -281,6 +335,44 @@ const familyStore = useFamilyStore()
 const { increment, decrement } = usePageLoading()
 const childAuthStore = useChildAuthStore()
 const authStore = useAuthStore()
+const accountMenuVisible = ref(false)
+const displayName = computed(
+  () => childAuthStore.childUser?.display_name || authStore.user?.display_name || '',
+)
+
+function navigateFromAccountMenu(path: string) {
+  accountMenuVisible.value = false
+  // Remove the closing sheet immediately so it cannot overlap the next route
+  // during the 150ms page transition / Vant popup leave animation.
+  document.querySelector('.account-menu-popup')?.remove()
+  document.querySelector('.account-menu-overlay')?.remove()
+  void router.push(path)
+}
+
+function goToProfile() {
+  navigateFromAccountMenu('/settings/profile')
+}
+
+function goToSettings() {
+  navigateFromAccountMenu('/settings')
+}
+
+async function handleLogout() {
+  accountMenuVisible.value = false
+  try {
+    await showConfirmDialog({
+      title: t('common.confirm'),
+      message: t('home.logoutConfirm'),
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
+    })
+    await childAuthStore.childLogout()
+    showToast(t('toast.logoutSuccess'))
+    window.location.href = `${getMainBaseUrl()}/login`
+  } catch {
+    // User cancelled or logout failed
+  }
+}
 
 // Balance polling via composable (singleton auto-refreshes; no manual refresh needed)
 const { balance } = useBalancePolling()
@@ -754,24 +846,80 @@ watch(todayChores, (next) => {
   margin: 0;
 }
 
-/* ── Settings entry — top-right gear, floats above the hero ── */
-.home-settings-link {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
+/* ── Account entry — centered identity above the greeting ── */
+.home-account-bar {
   display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-sm);
+}
+.home-account-button {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 4px;
+  border: none;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-card);
-  border: 1px solid var(--color-hairline);
-  color: var(--color-muted);
-  z-index: 5;
-  transition: background 0.15s, color 0.15s;
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
 }
-.home-settings-link:active { transform: scale(0.92); color: var(--color-ink); }
+.home-account-button:hover { background: var(--color-surface-card); }
+.home-account-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.home-account-button:active { transform: scale(0.96); }
+/* ── Account bottom sheet ── */
+.account-menu-popup {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.account-menu { padding: 8px 16px 20px; }
+.account-menu__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 16px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+.account-menu__identity { min-width: 0; }
+.account-menu__name {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.account-menu__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.account-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 8px;
+  border: none;
+  border-bottom: 1px solid var(--color-hairline);
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.account-menu__item:last-child { border-bottom: none; }
+.account-menu__item:hover { background: var(--color-surface-soft); }
+.account-menu__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.account-menu__item:active { transform: scale(0.99); }
+.account-menu__item--danger { color: var(--color-brand-coral); }
 
 /* ── Inline action buttons on chore cards ── */
 .btn-complete-home {
