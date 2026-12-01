@@ -29,30 +29,19 @@
             :tabs="subjectTabs"
           />
 
-          <!-- View mode toggle -->
-          <div class="view-mode-toggle">
-            <button
-              class="view-mode-btn"
-              :class="{ 'view-mode-btn--active': viewMode === 'ocean' }"
-              @click="viewMode = 'ocean'"
-            >
-              {{ t('learning.graphMap.viewOcean') }}
-            </button>
-            <button
-              class="view-mode-btn"
-              :class="{ 'view-mode-btn--active': viewMode === 'list' }"
-              @click="viewMode = 'list'"
-            >
-              {{ t('learning.graphMap.viewList') }}
-            </button>
-            <button
-              class="view-mode-btn"
-              :class="{ 'view-mode-btn--active': viewMode === 'graph' }"
-              @click="viewMode = 'graph'"
-            >
-              {{ t('learning.graphMap.viewGraph') }}
-            </button>
-          </div>
+          <!-- View mode toggle — Vant tabs keep the active indicator aligned. -->
+          <van-tabs
+            v-model:active="viewMode"
+            class="view-mode-tabs"
+            shrink
+            :ellipsis="false"
+            title-active-color="var(--color-ink)"
+            title-inactive-color="var(--color-muted)"
+          >
+            <van-tab name="ocean" :title="t('learning.graphMap.viewOcean')" />
+            <van-tab name="list" :title="t('learning.graphMap.viewList')" />
+            <van-tab name="graph" :title="t('learning.graphMap.viewGraph')" />
+          </van-tabs>
 
           <!-- Knowledge ocean (default view — R1): three-level zoomable map -->
           <KnowledgeOcean
@@ -115,14 +104,17 @@
            overlay=false (#2 fix): a dimming scrim intercepts the second tap of
            an R8 double-tap, so we drop the overlay and rely on swipe-to-dismiss
            or the Explore button. teleport="body" matches the popup-clipping
-           learning in docs/solutions/ui-bugs/action-sheet-clipped-in-transformed-container.md. -->
+           learning in docs/solutions/ui-bugs/action-sheet-clipped-in-transformed-container.md.
+           Width, centering and TabBar clearance live in CSS so Vant's bottom
+           positioning is not overridden by inline styles. -->
       <van-popup
         :show="!!previewSubjectId"
         position="bottom"
         round
         :overlay="false"
         teleport="body"
-        :style="{ padding: '16px', maxWidth: '400px', margin: '0 auto' }"
+        class="ocean-preview-popup"
+        safe-area-inset-bottom
         @update:show="previewSubjectId = ''"
       >
         <div v-if="previewSubject" class="ocean-preview">
@@ -150,7 +142,8 @@
         round
         :overlay="false"
         teleport="body"
-        :style="{ padding: '16px', maxWidth: '400px', margin: '0 auto' }"
+        class="ocean-preview-popup"
+        safe-area-inset-bottom
         @update:show="previewDomainRef = null"
       >
         <div v-if="previewDomain" class="ocean-preview">
@@ -690,34 +683,40 @@ onActivated(async () => {
 
 /* ── View mode toggle ── */
 
-.view-mode-toggle {
-  display: flex;
-  gap: 4px;
-  margin-top: 12px;
-  padding: 3px;
-  background: var(--color-surface-card);
-  border-radius: var(--radius-md, 8px);
+.view-mode-tabs {
   width: fit-content;
+  margin-top: 12px;
+  --van-tabs-nav-background: var(--color-surface-card);
+  --van-tabs-bottom-bar-color: var(--color-primary);
 }
 
-.view-mode-btn {
-  padding: 6px 14px;
-  border: none;
-  border-radius: var(--radius-sm, 6px);
-  background: transparent;
-  color: var(--color-muted);
+.view-mode-tabs :deep(.van-tabs__wrap) {
+  height: 38px;
+  border-radius: var(--radius-md, 8px);
+}
+
+.view-mode-tabs :deep(.van-tabs__nav--line) {
+  height: 38px;
+  padding-bottom: 0;
+  border-radius: var(--radius-md, 8px);
+}
+
+.view-mode-tabs :deep(.van-tab) {
+  flex: none;
   font-family: Inter, sans-serif;
   font-size: 13px;
   font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  min-height: 32px;
 }
 
-.view-mode-btn--active {
-  background: var(--color-canvas);
-  color: var(--color-ink);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+.view-mode-tabs :deep(.van-tabs__line) {
+  bottom: 2px;
+}
+
+.ocean-preview-popup {
+  max-width: 400px;
+  margin-inline: auto;
+  padding: 16px;
+  padding-bottom: calc(16px + var(--child-tabbar-height) + env(safe-area-inset-bottom));
 }
 
 .error-msg {

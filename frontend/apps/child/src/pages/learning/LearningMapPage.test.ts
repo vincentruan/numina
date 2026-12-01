@@ -105,8 +105,9 @@ function mountPage() {
 
 /** Click the "list" view toggle so ClusterMap renders (default is continent view). */
 async function switchToListView(wrapper: ReturnType<typeof mountPage>) {
-  const listBtn = wrapper.findAll('.view-mode-btn').find((b) => b.text().includes('列表') || b.text().includes('List'))
-  if (listBtn) await listBtn.trigger('click')
+  const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
+  if (!viewTabs) return
+  viewTabs.vm.$emit('update:active', 'list')
   await flushPromises()
 }
 
@@ -163,7 +164,7 @@ describe('LearningMapPage — cluster map integration', () => {
     await flushPromises()
 
     const tabs = wrapper.findAll('.subject-tab')
-    await tabs[1].trigger('click')
+    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', tabs[1].text().includes('生物') ? 'biology' : 'science')
     await flushPromises()
 
     expect(mockBatch).toHaveBeenCalledTimes(2)
@@ -180,9 +181,9 @@ describe('LearningMapPage — cluster map integration', () => {
     expect(mockBatch).toHaveBeenCalledTimes(1)
 
     const tabs = wrapper.findAll('.subject-tab')
-    await tabs[1].trigger('click')
+    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', tabs[1].text().includes('生物') ? 'biology' : 'science')
     await flushPromises()
-    await tabs[0].trigger('click')
+    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', 'mathematics')
     await flushPromises()
 
     // Back to mathematics — cached, so still only the two initial fetches.
@@ -234,10 +235,10 @@ describe('LearningMapPage — cluster map integration', () => {
     await switchToListView(wrapper)
 
     // A bridge to a subject the child has no progress in — no tab exists for it.
-    wrapper.findComponent({ name: 'ClusterMap' }).vm.$emit('switchSubject', 'personal_social')
+    wrapper.findAllComponents({ name: 'ClusterMap' })[0]?.vm.$emit('switchSubject', 'personal_social')
     await flushPromises()
 
-    expect(wrapper.findAll('.subject-tab.active')).toHaveLength(1)
+    expect(wrapper.findComponent({ name: 'SubjectTabs' }).props('modelValue')).toBe('mathematics')
     expect(showToastMock).toHaveBeenCalled()
   })
 
@@ -285,7 +286,7 @@ describe('LearningMapPage — knowledge ocean default view (R1)', () => {
 
     expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(true)
     // No view-mode toggle needed to see it — ocean is the default.
-    expect(wrapper.find('.view-mode-btn--active').text()).toContain('海洋')
+    expect(wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)?.props('active')).toBe('ocean')
   })
 
   it('shows ocean islands for subjects the child has zero progress in (R2, AE1)', async () => {
@@ -528,5 +529,33 @@ describe('LearningMapPage — layout contract (#246)', () => {
     expect(pageSource).not.toContain('--van-tabbar-height')
     expect(layoutSource).not.toContain('--van-tabbar-height')
     expect(clayNoComment).not.toContain('--van-tabbar-height')
+  })
+
+  it('uses Vant tabs and a view-mode Vant tab change for map switching', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
+    expect(wrapper.findAllComponents({ name: 'VanTabs' })).toHaveLength(2)
+    expect(viewTabs?.props('active')).toBe('ocean')
+
+    viewTabs?.vm.$emit('update:active', 'list')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ClusterMap' }).exists()).toBe(true)
+  })
+
+  it('centers bottom preview popups and keeps them above the TabBar', () => {
+    expect(pageSource).not.toMatch(/maxWidth:\s*['"]400px/)
+    expect(pageSource).not.toMatch(/margin:\s*['"]0 auto/)
+    const popups = pageSource.match(/<van-popup[\s\S]*?<\/van-popup>/g) ?? []
+    expect(popups).toHaveLength(2)
+    for (const popup of popups) {
+      expect(popup).toContain('position="bottom"')
+      expect(popup).toContain('class="ocean-preview-popup"')
+      expect(popup).toContain('safe-area-inset-bottom')
+    }
+    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?max-width:\s*400px/)
+    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?margin-inline:\s*auto/)
+    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?padding-bottom:\s*calc\(/)
   })
 })
