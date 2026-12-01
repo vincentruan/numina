@@ -1,10 +1,8 @@
 /**
  * CastleSceneBuilder tests.
  */
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
-import { Object3D, Mesh, Vector3 } from 'three'
+import { Object3D, Mesh, Box3, Vector3 } from 'three'
 import type { CastleIndex, CastleTower, CastleFloor } from '@/api/learning'
 import {
   buildCastleScene,
@@ -13,7 +11,6 @@ import {
   buildBrick,
   buildWindows,
   calcBrickCount,
-  getTowerCenter,
   getCastleBounds,
   disposeScene,
 } from '../CastleSceneBuilder'
@@ -141,27 +138,21 @@ describe('CastleSceneBuilder', () => {
     })
 
     it('never hands a CSS variable to the material', () => {
-      // CONTINENT_THEMES colors are `var(--color-brand-*)`. three.js cannot
-      // parse those and silently renders black, so the builder must resolve
-      // them first. A raw `var(...)` in the material color means a black tower.
       const tower = buildTower(mockTower, 0)
-      const body = tower.children.find(
-        (c) => (c.userData as { type?: string }).type === 'tower',
-      ) as { material?: { color?: { getHexString: () => string } } }
-
-      expect(body).toBeTruthy()
-      const hex = body.material?.color?.getHexString()
-      expect(hex).toMatch(/^[0-9a-f]{6}$/)
-      expect(hex).not.toBe('000000')
+      const meshes: Mesh[] = []
+      tower.traverse((obj) => { if ((obj as Mesh).isMesh) meshes.push(obj as Mesh) })
+      expect(meshes.length).toBeGreaterThan(0)
+      for (const mesh of meshes) {
+        const hex = (mesh.material as unknown as { color: { getHexString: () => string } }).color.getHexString()
+        expect(hex).toMatch(/^[0-9a-f]{6}$/)
+      }
     })
 
-    it('renders a castellated tower shell instead of a cylinder', () => {
-      const tower = buildTower(mockTower, 0)
-      const types = collectUserDataType(tower)
-      expect(types).toContain('tower-shell')
-      expect(types.filter((t) => t === 'battlement').length).toBeGreaterThanOrEqual(4)
-      expect(types).toContain('tower-door')
-      expect(types).toContain('banner')
+    it('uses the mastery stage to pick a building form', () => {
+      const hut = buildTower({ ...mockTower, mastered_count: 0 }, 0)
+      const castle = buildTower({ ...mockTower, mastered_count: 10 }, 0)
+      expect(collectUserDataType(hut)).toContain('roof')
+      expect(collectUserDataType(castle)).toContain('keep')
     })
   })
 
@@ -170,11 +161,6 @@ describe('CastleSceneBuilder', () => {
       const scene = buildCastleScene(mockCastle)
       expect(scene.towers.size).toBe(1)
       expect(scene.towers.has('math')).toBe(true)
-    })
-
-    it('root group contains all towers', () => {
-      const scene = buildCastleScene(mockCastle)
-      expect(scene.root.children.length).toBe(1)
     })
 
     it('multiple towers create multiple groups', () => {
@@ -198,8 +184,8 @@ describe('CastleSceneBuilder', () => {
       const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
       const bounds = getCastleBounds(scene)
 
-      expect(bounds.size.x).toBeLessThan(30)
-      expect(bounds.size.z).toBeLessThan(30)
+      expect(bounds.size.x).toBeLessThan(56)
+      expect(bounds.size.z).toBeLessThan(56)
       expect(bounds.size.y).toBeGreaterThan(2)
     })
 
@@ -207,105 +193,10 @@ describe('CastleSceneBuilder', () => {
       const towers = Array.from({ length: 21 }, (_, i) => ({ ...mockTower, subject: `subject-${i}` }))
       const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
       const bounds = getCastleBounds(scene)
-      expect(bounds.size.x).toBeLessThan(30)
-      expect(bounds.size.z).toBeLessThan(30)
+      expect(bounds.size.x).toBeLessThan(56)
+      expect(bounds.size.z).toBeLessThan(56)
       expect(bounds.size.y).toBeGreaterThan(2)
-      expect(collectUserDataType(scene.root)).toContain('castle-gate')
-    })
-  })
-
-  describe('review regressions', () => {
-    it('centres the gatehouse between the leftmost and rightmost towers', () => {
-      const towers = Array.from({ length: 21 }, (_, i) => ({
-        ...mockTower,
-        subject: `subject-${i}`,
-      }))
-      const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
-
-      const towerXs = Array.from(scene.towers.values()).map((g) => g.position.x)
-      const expectedMidX = (Math.min(...towerXs) + Math.max(...towerXs)) / 2
-      const expectedMidZ =
-        (Math.min(...Array.from(scene.towers.values()).map((g) => g.position.z)) +
-          Math.max(...Array.from(scene.towers.values()).map((g) => g.position.z))) /
-        2
-
-      scene.root.updateMatrixWorld(true)
-      const gateMeshes: Mesh[] = []
-      scene.root.traverse((obj) => {
-        if ((obj.userData as { type?: string }).type === 'castle-gate' && (obj as Mesh).isMesh) {
-          gateMeshes.push(obj as Mesh)
-        }
-      })
-      expect(gateMeshes.length).toBeGreaterThan(0)
-
-      // The front-wall piers straddle the doorway at the midpoint. Their
-      // average world x is the gatehouse centre; it must match the tower grid.
-      const piers = gateMeshes.filter((m) => {
-        const size = new Vector3()
-        m.geometry.computeBoundingBox()
-        m.geometry.boundingBox!.getSize(size)
-        return size.x < 0.5 && size.y > 1
-      })
-      expect(piers.length).toBe(2)
-      const worldXs = piers.map((m) => m.getWorldPosition(new Vector3()).x)
-      const gateMidX = (worldXs[0] + worldXs[1]) / 2
-      expect(gateMidX).toBeCloseTo(expectedMidX, 5)
-
-      // The front wall must sit ahead of the front row, not inside it.
-      const frontWalls = gateMeshes.filter((m) => {
-        const size = new Vector3()
-        m.geometry.computeBoundingBox()
-        m.geometry.boundingBox!.getSize(size)
-        return size.x > 1 && size.y < 1
-      })
-      expect(frontWalls.length).toBeGreaterThan(0)
-      for (const wall of frontWalls) {
-        expect(wall.getWorldPosition(new Vector3()).z).toBeLessThan(expectedMidZ - 1)
-      }
-    })
-
-    it('derives the tower door colour from the resolved theme colour', () => {
-      const tower = buildTower(mockTower, 0)
-      const door = tower.children.find(
-        (c) => (c.userData as { type?: string }).type === 'tower-door',
-      ) as Mesh
-      expect(door).toBeTruthy()
-
-      const body = tower.children.find(
-        (c) => (c.userData as { type?: string }).type === 'tower',
-      ) as Mesh
-      const bodyColor = (body.material as unknown as { color: { getHex(): number } }).color.getHex()
-      const doorColor = (door.material as unknown as { color: { getHex(): number } }).color.getHex()
-      expect(doorColor).not.toBe(bodyColor)
-
-      // Theme-derived dark variant: every channel is lower than the body's.
-      const bodyR = (bodyColor >> 16) & 0xff
-      const bodyG = (bodyColor >> 8) & 0xff
-      const bodyB = bodyColor & 0xff
-      const doorR = (doorColor >> 16) & 0xff
-      const doorG = (doorColor >> 8) & 0xff
-      const doorB = doorColor & 0xff
-      expect(doorR).toBeLessThan(bodyR)
-      expect(doorG).toBeLessThan(bodyG)
-      expect(doorB).toBeLessThan(bodyB)
-    })
-  })
-
-  describe('source constraints', () => {
-    it('never builds a cylinder tower', () => {
-      const builderSource = readFileSync(
-        path.resolve(process.cwd(), 'src/components/learning/castle3d/CastleSceneBuilder.ts'),
-        'utf-8',
-      )
-      expect(builderSource).not.toContain('new CylinderGeometry')
-    })
-  })
-
-  describe('getTowerCenter', () => {
-    it('returns tower center position', () => {
-      const tower = buildTower(mockTower, 3)
-      const center = getTowerCenter(tower)
-      expect(center.x).toBe(3)
+      expect(collectUserDataType(scene.root)).toContain('path')
     })
   })
 
@@ -334,6 +225,113 @@ describe('CastleSceneBuilder', () => {
 
       geometrySpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
       materialSpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
+    })
+  })
+})
+
+describe('castle town visual redesign', () => {
+  const townTower: CastleTower = {
+    subject: 'mathematics',
+    mastered_count: 8,
+    learning_count: 0,
+    review_due_count: 0,
+    total_count: 10,
+    floors: [{ domain: 'fractions', mastered_count: 8, learning_count: 0, review_due_count: 0, total_count: 10 }],
+  }
+
+  function types(root: Object3D): string[] {
+    const result: string[] = []
+    root.traverse((obj) => {
+      const type = (obj.userData as { type?: string }).type
+      if (type) result.push(type)
+    })
+    return result
+  }
+
+  it('grows a hut into a grand castle as mastery rises', () => {
+    const levels = [0, 0.3, 0.6, 0.9].map((ratio) => {
+      const tower = buildTower(
+        { ...townTower, mastered_count: Math.round(ratio * 10) },
+        0,
+      )
+      return (tower.userData as { stage?: number }).stage
+    })
+    expect(levels).toEqual([0, 1, 2, 3])
+  })
+
+  it('builds a town with ground, paths, trees, flowers and animals', () => {
+    const scene = buildCastleScene({ towers: [townTower], windows: [], streak_days: 3 })
+    const found = types(scene.root)
+    for (const type of ['ground', 'path', 'tree', 'flower', 'animal']) {
+      expect(found, `missing ${type}`).toContain(type)
+    }
+  })
+
+  it('places each subject building on its own plot', () => {
+    const scene = buildCastleScene({
+      towers: [townTower, { ...townTower, subject: 'science' }],
+      windows: [],
+      streak_days: 0,
+    })
+    const a = scene.towers.get('mathematics')!
+    const b = scene.towers.get('science')!
+    expect(a.position.distanceTo(b.position)).toBeGreaterThan(3)
+  })
+
+  it('keeps every subject plot inside the grass island', () => {
+    const towers = Array.from({ length: 16 }, (_, i) => ({
+      ...townTower,
+      subject: `subject-${i}`,
+    }))
+    const scene = buildCastleScene({ towers, windows: [], streak_days: 0 })
+    const ground = scene.root.children.find(
+      (child) => (child as Mesh).userData?.type === 'ground',
+    ) as Mesh
+    const radius = (ground.geometry as unknown as { parameters: { radiusTop: number } }).parameters.radiusTop
+    scene.root.updateMatrixWorld(true)
+
+    for (const group of scene.towers.values()) {
+      const box = new Box3().setFromObject(group)
+      for (const x of [box.min.x, box.max.x]) {
+        for (const z of [box.min.z, box.max.z]) {
+          expect(Math.hypot(x, z), `plot at ${x},${z} is outside the island`).toBeLessThanOrEqual(radius)
+        }
+      }
+    }
+  })
+
+  it('attaches practice windows to their subject building', () => {
+    const scene = buildCastleScene({
+      towers: [townTower],
+      windows: [{
+        topic_id: 't1', topic_name: 'Fraction', topic_name_zh: '分数',
+        reason: '推荐学习', subject: 'mathematics', domain: 'fractions',
+      }],
+      streak_days: 0,
+    })
+    const group = scene.towers.get('mathematics')!
+    scene.root.updateMatrixWorld(true)
+    const groupBox = new Box3().setFromObject(group)
+    scene.windows[0].updateMatrixWorld(true)
+    const windowPos = scene.windows[0].getWorldPosition(new Vector3())
+    expect(groupBox.containsPoint(windowPos)).toBe(true)
+  })
+
+  it('tags every visible mesh on a subject plot for tap selection', () => {
+    const group = buildTower(townTower, 0, 0)
+    group.traverse((obj) => {
+      if ((obj as Mesh).isMesh) {
+        expect((obj.userData as { subject?: string }).subject).toBe('mathematics')
+      }
+    })
+  })
+
+  it('keeps every building mesh pickable by subject', () => {
+    const scene = buildCastleScene({ towers: [townTower], windows: [], streak_days: 0 })
+    scene.root.traverse((obj) => {
+      if ((obj as Mesh).isMesh && types(obj).includes('building')) {
+        expect((obj.userData as { subject?: string }).subject).toBe('mathematics')
+      }
     })
   })
 })

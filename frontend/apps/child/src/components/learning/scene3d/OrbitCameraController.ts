@@ -72,6 +72,7 @@ export class CameraController {
   private previousThreeFinger = { x: 0, y: 0 }
   private transitionTimeline: Timeline | null = null
   private enabled = false
+  private panoramaState: OrbitState = { ...DEFAULT_PANORAMA, target: DEFAULT_PANORAMA.target.clone() }
 
   /** Remove a timeline from the shared root after it has been reverted. */
   private releaseTimeline(timeline: Timeline): void {
@@ -211,8 +212,13 @@ export class CameraController {
 
   /** Transition to panorama view. */
   async transitionToPanorama(): Promise<void> {
-    const pos = this.getPositionFromState(DEFAULT_PANORAMA)
-    await this.animateTo(DEFAULT_PANORAMA.target, pos, 800)
+    const pos = this.getPositionFromState(this.panoramaState)
+    await this.animateTo(this.panoramaState.target, pos, 800)
+  }
+
+  /** Remember the overview state so returning from a close-up restores it. */
+  setPanoramaState(state: OrbitState): void {
+    this.panoramaState = { ...state, target: state.target.clone() }
   }
 
   /** Transition to tower view (close-up framing the whole tower height). */
@@ -410,38 +416,26 @@ export function createTowerCamera(camera: PerspectiveCamera): CameraController {
   return new CameraController(camera, DEFAULT_TOWER)
 }
 
-/**
- * Frame an orbit camera around a castle of known size.
- *
- * Tower height scales with floor count (a mature subject can be ~20 units tall,
- * an untouched one ~2), so a fixed radius either clips tall towers or leaves
- * short castles as a speck. Derive the radius from the actual bounds and the
- * camera's vertical FOV.
- *
- * @param camera Perspective camera (its `fov` and `aspect` set the fit).
- * @param bounds Axis-aligned bounds of the whole castle.
- */
+/** Frame a wide low-poly town from a gentle overhead angle. */
 export function frameCastle(
   camera: PerspectiveCamera,
   bounds: { center: Vector3; size: Vector3 },
 ): CameraController {
-  // Fit both the height and the horizontal extent; whichever needs more room wins.
   const halfHeight = (bounds.size.y / 2) * FRAME_MARGIN
-  const halfWidth = (bounds.size.x / 2) * FRAME_MARGIN
-
+  const halfWidth = (Math.max(bounds.size.x, bounds.size.z) / 2) * FRAME_MARGIN
   const vFov = (camera.fov * Math.PI) / 180
   const radiusForHeight = halfHeight / Math.tan(vFov / 2)
-
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect)
   const radiusForWidth = halfWidth / Math.tan(hFov / 2)
+  const radius = Math.max(radiusForHeight, radiusForWidth, 18)
 
-  // Keep the castle fully in frame but never closer than a readable distance.
-  const radius = Math.max(radiusForHeight, radiusForWidth, 12)
-
-  return new CameraController(camera, {
+  const state: OrbitState = {
     radius,
-    theta: 0,
-    phi: Math.PI / 3,
-    target: new Vector3(bounds.center.x, bounds.center.y, bounds.center.z),
-  })
+    theta: 0.12,
+    phi: Math.PI / 4.2,
+    target: new Vector3(bounds.center.x, bounds.center.y * 0.35, bounds.center.z),
+  }
+  const controller = new CameraController(camera, state)
+  controller.setPanoramaState(state)
+  return controller
 }

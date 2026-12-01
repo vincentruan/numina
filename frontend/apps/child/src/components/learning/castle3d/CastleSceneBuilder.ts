@@ -1,21 +1,23 @@
 /**
- * CastleSceneBuilder — converts CastleIndex data into three.js scene objects.
+ * CastleSceneBuilder — procedural low-poly subject town.
  *
- * Visual mapping:
- * - Tower: square shell with a front door, battlements and a pennant banner
- * - Floor: progress bricks on the front facade
- * - Window: emissive box window on the front/side facade (raycast target)
- * - Gate: a low wall with a central doorway joining the tower grid
+ * Each subject owns a plot. Its building grows from a thatched hut to a grand
+ * castle as mastery rises. Paths, trees, flowers and animals make the scene
+ * read as a living town rather than a row of progress walls.
  */
 import {
   Group,
   MeshStandardMaterial,
   Mesh,
   BoxGeometry,
+  ConeGeometry,
   SphereGeometry,
+  CylinderGeometry,
   Vector3,
   Box3,
   type Material,
+  type BufferGeometry,
+  type Object3D,
 } from 'three'
 import type {
   CastleIndex,
@@ -23,57 +25,45 @@ import type {
   CastleFloor,
   CastleWindow,
 } from '@/api/learning'
-import { resolveThemeColor } from '../scene3d/resolveThemeColor'
 
-/** Max bricks per floor to avoid rendering too many objects. */
+const PLOT_SPACING = 6.6
+const PLOT_RADIUS = 2.6
+const PLOT_COLUMNS = 5
 const MAX_BRICKS_PER_FLOOR = 8
+const FACADE_Z = 1.38
+const BRICK_SIZE = { x: 0.22, y: 0.16, z: 0.18 }
 
-/** Tower spacing in panorama view. */
-const TOWER_SPACING = 4
-const TOWER_ROW_SPACING = 5
+/** Visual tiers — 0 hut, 1 cottage, 2 tower, 3 grand castle. */
+export type CastleStage = 0 | 1 | 2 | 3
 
-/** Floor height in 3D units. */
-const FLOOR_HEIGHT = 2
-
-/** Tower half-width. */
-const TOWER_HALF_WIDTH = 1.5
-
-/** Facade depth offset — keeps bricks/windows clear of the shell surface. */
-const FACADE_Z = TOWER_HALF_WIDTH + 0.08
-
-/** Brick size. */
-const BRICK_SIZE = { x: 0.3, y: 0.2, z: 0.3 }
-
-/** 3D scene build result. */
 export interface CastleScene {
-  /** Root group containing all towers. */
   root: Group
-  /** Tower groups indexed by subject. */
   towers: Map<string, Group>
-  /** Window meshes (raycaster targets). */
   windows: Mesh[]
-  /** Window-to-subject mapping. */
   windowSubjects: Map<Mesh, string>
 }
 
-/**
- * Build a mesh with a resolved theme color, registered with a type tag.
- */
-function createThemedMesh(
-  geometry: BoxGeometry,
+function material(color: string, roughness = 0.82): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, roughness })
+}
+
+function addMesh(
+  parent: Group,
+  geometry: BufferGeometry,
   color: string,
   type: string,
+  x = 0,
+  y = 0,
+  z = 0,
   subject?: string,
 ): Mesh {
-  const material = new MeshStandardMaterial({ color, roughness: 0.7 })
-  const mesh = new Mesh(geometry, material)
+  const mesh = new Mesh(geometry, material(color))
+  mesh.position.set(x, y, z)
   mesh.userData = subject ? { subject, type } : { type }
+  parent.add(mesh)
   return mesh
 }
 
-/**
- * Darken a resolved theme colour by a factor, preserving its hue.
- */
 function darkenColor(color: string, factor: number): string {
   const hex = /^#([0-9a-f]{6})$/i.exec(color.trim())
   if (!hex) return '#4a4a4a'
@@ -84,378 +74,311 @@ function darkenColor(color: string, factor: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
 }
 
-/**
- * Build full 3D castle scene from API data.
- */
+export function masteryRatio(tower: CastleTower): number {
+  if (tower.total_count <= 0) return 0
+  return Math.max(0, Math.min(1, tower.mastered_count / tower.total_count))
+}
+
+export function buildingStage(tower: CastleTower): CastleStage {
+  const ratio = masteryRatio(tower)
+  if (ratio >= 0.75) return 3
+  if (ratio >= 0.5) return 2
+  if (ratio >= 0.25) return 1
+  return 0
+}
+
+/** Build full procedural town scene from API data. */
 export function buildCastleScene(castle: CastleIndex): CastleScene {
   const root = new Group()
   const towers = new Map<string, Group>()
   const windows: Mesh[] = []
   const windowSubjects = new Map<Mesh, string>()
 
-  // Keep the skyline compact on phones: a single row of 21 towers is ~83
-  // world units wide and forces the framing camera past its far plane.
-  const columns = Math.max(1, Math.ceil(Math.sqrt(castle.towers.length)))
-  const totalWidth = (Math.min(columns, castle.towers.length) - 1) * TOWER_SPACING
-  const startX = -totalWidth / 2
+  const rows = Math.ceil(castle.towers.length / PLOT_COLUMNS)
+  const cols = Math.min(PLOT_COLUMNS, Math.max(1, castle.towers.length))
+  const startX = -((cols - 1) * PLOT_SPACING) / 2
+  const startZ = -((rows - 1) * PLOT_SPACING) / 2
+  const outermostPlot = Math.hypot(Math.abs(startX), Math.abs(startZ)) + PLOT_RADIUS
+
+  buildTownGround(root, castle.towers.length, outermostPlot)
+  const town = new Group()
+  town.userData.type = 'town'
+  root.add(town)
 
   castle.towers.forEach((tower, index) => {
-    const row = Math.floor(index / columns)
-    const column = index % columns
-    const x = startX + column * TOWER_SPACING
-    const z = (row - (Math.ceil(castle.towers.length / columns) - 1) / 2) * TOWER_ROW_SPACING
-    const towerGroup = buildTower(tower, x)
-    towerGroup.position.z = z
-    root.add(towerGroup)
-    towers.set(tower.subject, towerGroup)
+    const row = Math.floor(index / PLOT_COLUMNS)
+    const col = index % PLOT_COLUMNS
+    const x = startX + col * PLOT_SPACING
+    const z = startZ + row * PLOT_SPACING
+    const group = buildTower(tower, x, z)
+    town.add(group)
+    towers.set(tower.subject, group)
 
-    // Build windows for this tower
-    const towerWindows = castle.windows.filter(
-      (w) => w.subject === tower.subject,
-    )
-    const windowMeshes = buildWindows(
-      towerWindows,
-      towerGroup,
-      tower.floors.length,
-    )
-    windows.push(...windowMeshes)
+    buildPlotDecor(group, tower.subject, row * cols + col, castle.streak_days)
+
+    const towerWindows = castle.windows.filter((w) => w.subject === tower.subject)
+    const windowMeshes = buildWindows(towerWindows, group, buildingStage(tower))
     windowMeshes.forEach((mesh) => {
+      windows.push(mesh)
       windowSubjects.set(mesh, tower.subject)
     })
+
   })
 
-  // A low wall with a central gate joins the tower rows into one castle.
-  // Only added with multiple towers so a single tower reads as a tower.
-  // Nest it in the first tower group so root.children stays tower-only —
-  // callers rely on that one-to-one mapping for framing and hit testing.
-  if (castle.towers.length > 1) {
-    const gate = buildCastleGate(towers)
-    // Gate coordinates are root-local; the first tower can sit at any grid
-    // position, so cancel both axes before parenting to it.
-    const firstTower = towers.values().next().value as Group | undefined
-    if (firstTower) {
-      gate.position.set(-firstTower.position.x, 0, -firstTower.position.z)
-      firstTower.add(gate)
-    }
-  }
+  buildPaths(town, towers)
 
   return { root, towers, windows, windowSubjects }
 }
 
-/**
- * Build the low curtain wall and central gate joining the tower rows.
- */
-function buildCastleGate(towers: Map<string, Group>): Group {
-  const gate = new Group()
-  let minX = Infinity
-  let maxX = -Infinity
-  let minZ = Infinity
-  let maxZ = -Infinity
+function buildTownGround(root: Group, towerCount: number, outermostPlot: number): void {
+  const radius = Math.max(8, outermostPlot + 2)
+  const innerRadius = radius - 0.6
+  addMesh(root, new CylinderGeometry(radius, radius, 0.5, 48), '#7fc7d8', 'water', 0, -0.55, 0)
+  addMesh(root, new CylinderGeometry(innerRadius, innerRadius, 0.5, 48), '#a8d68b', 'ground', 0, -0.22, 0)
+  addMesh(root, new CylinderGeometry(2.4, 2.4, 0.12, 24), '#e7d7ae', 'plaza', 0, 0.02, 0)
 
-  towers.forEach((group) => {
-    minX = Math.min(minX, group.position.x)
-    maxX = Math.max(maxX, group.position.x)
-    minZ = Math.min(minZ, group.position.z)
-    maxZ = Math.max(maxZ, group.position.z)
-  })
-
-  const midX = (minX + maxX) / 2
-  const wallColor = '#c9b79c'
-  const gateColor = '#8a6b4f'
-  const wallHeight = 0.9
-  const wallThickness = 0.35
-
-  // Front wall runs across the towers, split around the central gate.
-  const gateWidth = 1.2
-  const frontZ = minZ - TOWER_ROW_SPACING / 2
-  const leftWidth = midX - gateWidth / 2 - minX
-  const rightWidth = maxX - (midX + gateWidth / 2)
-
-  if (leftWidth > 0) {
-    const wall = createThemedMesh(
-      new BoxGeometry(leftWidth, wallHeight, wallThickness),
-      wallColor,
-      'castle-gate',
+  // A few low hills beyond the town keep the horizon from feeling empty.
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + 0.4
+    const distance = radius - 1
+    addMesh(
+      root,
+      new SphereGeometry(2.4, 12, 8),
+      '#8fc978',
+      'hill',
+      Math.cos(angle) * distance,
+      -0.4,
+      Math.sin(angle) * distance,
     )
-    wall.position.set(minX + leftWidth / 2, wallHeight / 2, frontZ)
-    gate.add(wall)
   }
-  if (rightWidth > 0) {
-    const wall = createThemedMesh(
-      new BoxGeometry(rightWidth, wallHeight, wallThickness),
-      wallColor,
-      'castle-gate',
-    )
-    wall.position.set(midX + gateWidth / 2 + rightWidth / 2, wallHeight / 2, frontZ)
-    gate.add(wall)
-  }
-
-  // Gatehouse: two piers and a lintel leave a clear doorway in the middle.
-  const pierWidth = 0.35
-  for (const side of [-1, 1]) {
-    const pier = createThemedMesh(
-      new BoxGeometry(pierWidth, wallHeight * 1.5, wallThickness * 1.4),
-      gateColor,
-      'castle-gate',
-    )
-    pier.position.set(midX + side * (gateWidth / 2 - pierWidth / 2), wallHeight * 0.75, frontZ)
-    gate.add(pier)
-  }
-  const lintel = createThemedMesh(
-    new BoxGeometry(gateWidth, wallHeight * 0.4, wallThickness * 1.4),
-    gateColor,
-    'castle-gate',
-  )
-  lintel.position.set(midX, wallHeight * 1.3, frontZ)
-  gate.add(lintel)
-
-  // Short side walls close the footprint without boxing the towers in.
-  if (maxZ > minZ) {
-    for (const x of [minX, maxX]) {
-      const sideWall = createThemedMesh(
-        new BoxGeometry(wallThickness, wallHeight, maxZ - minZ),
-        wallColor,
-        'castle-gate',
-      )
-      sideWall.position.set(x, wallHeight / 2, (minZ + maxZ) / 2)
-      gate.add(sideWall)
-    }
-  }
-
-  return gate
 }
 
-/**
- * Build a single tower group.
- */
-export function buildTower(tower: CastleTower, xOffset: number): Group {
-  const group = new Group()
-  group.userData.subject = tower.subject
-  group.position.set(xOffset, 0, 0)
-
-  const floorCount = tower.floors.length
-  const height = floorCount * FLOOR_HEIGHT
-  const color = resolveThemeColor(tower.subject)
-  const side = TOWER_HALF_WIDTH * 2
-
-  // Pickable tower shell — the facade body keeps the 'tower' tag for raycasts.
-  const body = createThemedMesh(
-    new BoxGeometry(side, height, side),
-    color,
-    'tower',
-    tower.subject,
-  )
-  body.position.y = height / 2
-  group.add(body)
-
-  // A narrower inset panel reads as the tower face and carries the label.
-  const shell = createThemedMesh(
-    new BoxGeometry(side * 0.82, height * 0.92, 0.08),
-    color,
-    'tower-shell',
-  )
-  shell.position.set(0, height / 2, TOWER_HALF_WIDTH + 0.01)
-  group.add(shell)
-
-  // Battlement blocks around the top edge.
-  const merlonSize = side / 5
-  const merlonHeight = 0.45
-  for (const edge of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const offset = (i - 1) * (side / 2.6)
-      const alongX = createThemedMesh(
-        new BoxGeometry(merlonSize, merlonHeight, merlonSize),
-        color,
-        'battlement',
+function buildPaths(town: Group, towers: Map<string, Group>): void {
+  const paths = new Group()
+  paths.userData.type = 'paths'
+  towers.forEach((group) => {
+    const dx = group.position.x
+    const dz = group.position.z
+    const segments = 3
+    for (let i = 0; i < segments; i++) {
+      const t0 = (i + 0.5) / segments
+      const x = dx * t0
+      const z = dz * t0
+      const stone = addMesh(
+        paths,
+        new BoxGeometry(0.6, 0.06, 0.6),
+        '#e8d8b5',
+        'path',
+        x,
+        0.02,
+        z,
       )
-      alongX.position.set(offset, height + merlonHeight / 2, edge * (TOWER_HALF_WIDTH - merlonSize / 2))
-      group.add(alongX)
-
-      const alongZ = createThemedMesh(
-        new BoxGeometry(merlonSize, merlonHeight, merlonSize),
-        color,
-        'battlement',
-      )
-      alongZ.position.set(edge * (TOWER_HALF_WIDTH - merlonSize / 2), height + merlonHeight / 2, offset)
-      group.add(alongZ)
+      stone.rotation.y = Math.atan2(dx, dz)
     }
-  }
+  })
+  town.add(paths)
+}
 
-  // Front door at the tower base — a darkened variant of the resolved
-  // theme colour so the doorway reads as part of the tower.
-  const doorColor = darkenColor(color, 0.55)
-  const door = createThemedMesh(
-    new BoxGeometry(0.7, 0.9, 0.12),
-    doorColor,
-    'tower-door',
-  )
-  door.position.set(0, 0.45, FACADE_Z)
-  group.add(door)
+/** A single subject plot: either a hut, cottage, tower or grand castle. */
+export function buildTower(tower: CastleTower, xOffset: number, zOffset = 0): Group {
+  const group = new Group()
+  const stage = buildingStage(tower)
+  const theme = '#d9b382'
+  group.userData.subject = tower.subject
+  group.userData.stage = stage
+  group.position.set(xOffset, 0, zOffset)
 
-  // Pennant banner above the battlement line.
-  const banner = createThemedMesh(
-    new BoxGeometry(0.8, 0.45, 0.08),
-    color,
-    'banner',
-  )
-  banner.position.set(0, height + merlonHeight + 0.35, 0)
-  group.add(banner)
+  addMesh(group, new CylinderGeometry(2.5, 2.5, 0.16, 20), '#d9c79f', 'plot', 0, 0.08, 0)
+  addMesh(group, new BoxGeometry(1.7, 0.18, 0.7), theme, 'plot-gate', 0, 0.2, 1.55, tower.subject)
 
-  // Build floors
+  if (stage === 0) buildHut(group, theme, tower.subject)
+  else if (stage === 1) buildCottage(group, theme, tower.subject)
+  else if (stage === 2) buildWatchtower(group, theme, tower.subject)
+  else buildGrandCastle(group, theme, tower.subject)
+
   tower.floors.forEach((floor, index) => {
-    const floorGroup = buildFloor(floor, index, tower.subject)
-    floorGroup.position.y = index * FLOOR_HEIGHT + FLOOR_HEIGHT / 2
+    const floorGroup = buildFloor(floor, index, tower.subject, stage)
     group.add(floorGroup)
   })
 
-  // Facade details are built before floors; tag all meshes so every visible
-  // picking surface resolves to this tower's subject.
-  tagTowerMeshes(group, tower.subject)
-
-  return group
-}
-
-/**
- * Tag every mesh in a tower subtree as pickable, so a ray that first hits a
- * facade detail still selects the tower.
- */
-function tagTowerMeshes(group: Group, subject: string): void {
+  // Overhead taps land on roofs, trees and the plot itself — every visible
+  // mesh in the subject's plot must resolve back to that subject.
   group.traverse((obj) => {
-    if ((obj as { type?: string }).type === 'Mesh') {
-      ;(obj.userData as { subject?: string }).subject = subject
+    if ((obj as Mesh).isMesh) {
+      ;(obj.userData as { subject?: string }).subject = tower.subject
     }
   })
-}
 
-/**
- * Build a floor group with bricks on the front facade.
- */
-export function buildFloor(floor: CastleFloor, index: number, subject?: string): Group {
-  const group = new Group()
-
-  const brickCount = Math.min(calcBrickCount(floor), MAX_BRICKS_PER_FLOOR)
-  const bricksPerRow = Math.ceil(Math.sqrt(brickCount))
-  const spacing = 0.42
-
-  for (let i = 0; i < brickCount; i++) {
-    const row = Math.floor(i / bricksPerRow)
-    const col = i % bricksPerRow
-    const x = (col - (bricksPerRow - 1) / 2) * spacing
-    const y = (row - Math.floor((brickCount - 1) / bricksPerRow) / 2) * spacing
-
-    const brick = buildBrick(x, FACADE_Z + 0.12, y)
-    group.add(brick)
-  }
-
-  group.userData = { floorIndex: index, floor }
-  if (subject) tagTowerMeshes(group, subject)
   return group
 }
 
-/**
- * Build a single brick mesh.
- */
-export function buildBrick(x: number, z: number, y: number = 0): Mesh {
-  const geometry = new BoxGeometry(BRICK_SIZE.x, BRICK_SIZE.y, BRICK_SIZE.z)
-  const material = new MeshStandardMaterial({
-    color: 0xd4a574,
-    roughness: 0.8,
-  }) // Warm brick color
-  const mesh = new Mesh(geometry, material)
+function buildHut(group: Group, theme: string, subject: string): void {
+  addMesh(group, new BoxGeometry(2, 1.15, 1.8), '#e8c99d', 'building', 0, 0.68, 0, subject)
+  const roof = addMesh(group, new ConeGeometry(1.65, 1.1, 4), '#b88955', 'roof', 0, 1.8, 0)
+  roof.rotation.y = Math.PI / 4
+  addMesh(group, new BoxGeometry(0.55, 0.7, 0.08), darkenColor(theme, 0.6), 'door', 0, 0.4, 0.92, subject)
+}
+
+function buildCottage(group: Group, theme: string, subject: string): void {
+  addMesh(group, new BoxGeometry(2.3, 1.55, 2), '#f0d8ab', 'building', 0, 0.85, 0, subject)
+  const roof = addMesh(group, new ConeGeometry(1.85, 1.35, 4), '#d99b61', 'roof', 0, 2.3, 0)
+  roof.rotation.y = Math.PI / 4
+  addMesh(group, new BoxGeometry(0.6, 0.85, 0.08), darkenColor(theme, 0.6), 'door', 0, 0.48, 1.04, subject)
+  addMesh(group, new BoxGeometry(0.38, 0.45, 0.42), '#a85d45', 'chimney', 0.62, 2.45, -0.5)
+}
+
+function buildWatchtower(group: Group, theme: string, subject: string): void {
+  addMesh(group, new BoxGeometry(2.1, 2.6, 2.1), '#e4c79b', 'building', 0, 1.38, 0, subject)
+  addMesh(group, new BoxGeometry(2.6, 0.28, 2.6), darkenColor(theme, 0.82), 'tower-cap', 0, 2.82, 0)
+  for (const [x, z] of [[-1.05, -1.05], [1.05, -1.05], [-1.05, 1.05], [1.05, 1.05]]) {
+    addMesh(group, new BoxGeometry(0.36, 0.45, 0.36), theme, 'battlement', x, 3.15, z)
+  }
+  addMesh(group, new ConeGeometry(0.85, 1.25, 4), darkenColor(theme, 0.9), 'spire', 0, 3.7, 0)
+  addMesh(group, new BoxGeometry(0.6, 0.9, 0.08), darkenColor(theme, 0.55), 'door', 0, 0.5, 1.08, subject)
+  addFlag(group, theme, 3.1)
+}
+
+function buildGrandCastle(group: Group, theme: string, subject: string): void {
+  const stone = '#b9a08a'
+  addMesh(group, new BoxGeometry(3.3, 2.2, 2.3), stone, 'building', 0, 1.2, 0, subject)
+  addMesh(group, new BoxGeometry(1.15, 3.1, 1.15), '#e8d0a8', 'keep', 0, 1.75, -0.25, subject)
+  for (const x of [-1.65, 1.65]) {
+    addMesh(group, new BoxGeometry(1.2, 3, 1.2), theme, 'turret', x, 1.6, 0.1, subject)
+    addMesh(group, new ConeGeometry(0.92, 1.4, 8), '#c9854f', 'spire', x, 3.75, 0.1)
+  }
+  addMesh(group, new ConeGeometry(0.88, 1.35, 8), '#c9854f', 'spire', 0, 4.05, -0.25)
+  addMesh(group, new BoxGeometry(0.7, 1.1, 0.08), darkenColor(theme, 0.5), 'door', 0, 0.6, 1.2, subject)
+  for (const x of [-1.1, 1.1]) {
+    addMesh(group, new BoxGeometry(0.28, 0.55, 0.1), '#ffe6a0', 'window-light', x, 1.45, 1.19)
+  }
+  addFlag(group, theme, 5.9)
+}
+
+function addFlag(group: Group, color: string, y: number): void {
+  addMesh(group, new CylinderGeometry(0.04, 0.04, 0.9, 6), '#7a5a43', 'flagpole', 0, y, 0)
+  addMesh(group, new BoxGeometry(0.62, 0.38, 0.06), color, 'flag', 0.32, y + 0.28, 0)
+}
+
+function buildPlotDecor(group: Group, subject: string, seed: number, streak: number): void {
+  const decor = new Group()
+  decor.userData.subject = subject
+
+  for (const x of [-1.95, 1.95]) {
+    addMesh(decor, new CylinderGeometry(0.09, 0.12, 0.55, 6), '#8b684a', 'tree-trunk', x, 0.4, 1.4)
+    addMesh(decor, new SphereGeometry(0.52, 8, 6), '#5fae74', 'tree', x, 0.98, 1.4)
+  }
+  for (let i = 0; i < 5; i++) {
+    const angle = seed * 0.7 + i * 1.257
+    const radius = 2.05
+    addMesh(
+      decor,
+      new SphereGeometry(0.12, 6, 5),
+      i % 2 === 0 ? '#ff8fa3' : '#ffd166',
+      'flower',
+      Math.cos(angle) * radius,
+      0.28,
+      Math.sin(angle) * radius,
+    )
+  }
+
+  // A rabbit near the path: body, head and ears.
+  addMesh(decor, new SphereGeometry(0.22, 8, 6), '#fff6e8', 'animal', 1.35, 0.3, 2.05)
+  addMesh(decor, new SphereGeometry(0.14, 8, 6), '#fff6e8', 'animal', 1.35, 0.48, 2.28)
+  for (const x of [1.28, 1.42]) {
+    addMesh(decor, new BoxGeometry(0.07, 0.25, 0.05), '#fff6e8', 'animal', x, 0.68, 2.3)
+  }
+
+  if (streak >= 3) {
+    addMesh(decor, new SphereGeometry(0.14, 6, 5), '#ff6b6b', 'streak-lantern', -1.3, 1.6, 1.7)
+  }
+  group.add(decor)
+}
+
+export function buildFloor(
+  floor: CastleFloor,
+  index: number,
+  subject?: string,
+  stage: CastleStage = 0,
+): Group {
+  const group = new Group()
+  const brickCount = Math.min(calcBrickCount(floor), MAX_BRICKS_PER_FLOOR)
+  const spacing = 0.28
+  const rowCount = stage >= 2 ? 2 : 1
+  const perRow = Math.ceil(brickCount / rowCount)
+
+  for (let i = 0; i < brickCount; i++) {
+    const row = Math.floor(i / perRow)
+    const col = i % perRow
+    const x = (col - (perRow - 1) / 2) * spacing
+    const y = 0.55 + row * 0.3 + index * 0.02
+    const brick = buildBrick(x, FACADE_Z, y)
+    if (subject) brick.userData.subject = subject
+    group.add(brick)
+  }
+  group.userData = { floorIndex: index, floor }
+  return group
+}
+
+export function buildBrick(x: number, z: number, y = 0): Mesh {
+  const mesh = new Mesh(
+    new BoxGeometry(BRICK_SIZE.x, BRICK_SIZE.y, BRICK_SIZE.z),
+    material('#f2c879', 0.7),
+  )
   mesh.position.set(x, y, z)
   mesh.userData = { type: 'brick' }
   return mesh
 }
 
-/**
- * Build window meshes on the front/side tower facade.
- */
 export function buildWindows(
   windowList: CastleWindow[],
-  towerGroup: Group,
-  floorCount: number,
+  subjectOrGroup: string | Group,
+  stage: CastleStage,
 ): Mesh[] {
-  const meshes: Mesh[] = []
-  const height = floorCount * FLOOR_HEIGHT
-
-  windowList.forEach((win, index) => {
-    const geometry = new SphereGeometry(0.2, 16, 16)
-    const material = new MeshStandardMaterial({
-      color: 0xffd700, // Gold
-      emissive: 0xffd700,
-      emissiveIntensity: 0.5,
-    })
-    const mesh = new Mesh(geometry, material)
-
-    // Facade placement: even floors on the front, others on the side.
-    const y = Math.max(
-      0.25,
-      Math.min(height - 0.25, height * 0.3 + (index % 3) * (height * 0.2)),
+  const subject = typeof subjectOrGroup === 'string' ? subjectOrGroup : String(subjectOrGroup.userData.subject ?? '')
+  const host = typeof subjectOrGroup === 'string' ? null : subjectOrGroup
+  return windowList.map((win, index) => {
+    const mesh = new Mesh(
+      new SphereGeometry(0.17, 12, 12),
+      new MeshStandardMaterial({ color: 0xffd700, emissive: 0xffd700, emissiveIntensity: 0.45 }),
     )
-    const onSide = index % 2 === 1
-    const x = onSide ? TOWER_HALF_WIDTH + 0.12 : (index % 3 - 1) * 0.55
-    const z = onSide ? ((index % 3) - 1) * 0.55 : FACADE_Z + 0.08
-    mesh.position.set(x, y, z)
-    mesh.userData = { type: 'window', window: win }
-    towerGroup.add(mesh)
-    meshes.push(mesh)
+    const base = stage === 3 ? 1.6 : stage === 2 ? 1.2 : 0.8
+    mesh.position.set(index % 2 === 0 ? -0.95 : 0.95, base + (index % 3) * 0.45, FACADE_Z + 0.1)
+    mesh.userData = { subject, type: 'window', window: win }
+    host?.add(mesh)
+    return mesh
   })
-
-  return meshes
 }
 
-/**
- * Calculate brick count for a floor (capped at MAX_BRICKS_PER_FLOOR).
- * Mirrors the 2D KnowledgeCastle logic.
- */
 export function calcBrickCount(floor: CastleFloor): number {
   if (floor.total_count === 0) return 0
-  const ratio =
-    (floor.mastered_count + floor.learning_count) / floor.total_count
+  const ratio = (floor.mastered_count + floor.learning_count) / floor.total_count
   return ratio === 0 ? 0 : Math.max(1, Math.round(ratio * MAX_BRICKS_PER_FLOOR))
 }
 
-/**
- * Get tower center position in 3D space.
- */
 export function getTowerCenter(towerGroup: Group): Vector3 {
   return new Vector3(towerGroup.position.x, 0, towerGroup.position.z)
 }
 
-/**
- * Measure the whole castle's axis-aligned bounds.
- * Used to frame the camera so tall towers are never clipped and short castles
- * are never a speck.
- */
-export function getCastleBounds(scene: CastleScene): {
-  center: Vector3
-  size: Vector3
-} {
+export function getCastleBounds(scene: CastleScene): { center: Vector3; size: Vector3 } {
   const box = new Box3().setFromObject(scene.root)
   const center = box.getCenter(new Vector3())
   const size = box.getSize(new Vector3())
-
-  // A castle with no geometry would produce an infinite box — fall back
-  // to a sensible default so the camera still frames something.
   if (!Number.isFinite(size.x) || size.length() === 0) {
-    return { center: new Vector3(0, 2, 0), size: new Vector3(10, 6, 10) }
+    return { center: new Vector3(0, 2, 0), size: new Vector3(16, 5, 16) }
   }
-
   return { center, size }
 }
 
-/**
- * Dispose all materials and geometries in a scene.
- */
 export function disposeScene(scene: CastleScene): void {
-  scene.root.traverse((obj) => {
-    if (obj instanceof Mesh) {
-      obj.geometry.dispose()
-      if (Array.isArray(obj.material)) {
-        obj.material.forEach((m: Material) => m.dispose())
-      } else {
-        obj.material.dispose()
-      }
+  const disposeMesh = (obj: Object3D): void => {
+    if (!(obj instanceof Mesh)) return
+    obj.geometry.dispose()
+    if (Array.isArray(obj.material)) {
+      obj.material.forEach((m: Material) => m.dispose())
+    } else {
+      obj.material.dispose()
     }
-  })
+  }
+  scene.root.traverse(disposeMesh)
+  scene.windows.forEach(disposeMesh)
 }

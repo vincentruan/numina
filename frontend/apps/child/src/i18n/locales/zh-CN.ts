@@ -479,8 +479,8 @@ export default {
     },
     castle3d: {
       title: '3D 知识城堡',
-      subtitle: '环绕查看你的城堡',
-      legend: '每层是一个领域，金砖展示学习进度',
+      subtitle: '漫游你的知识小镇',
+      legend: '每座建筑都是一个学科，学习让它从小屋长成城堡',
       fallback: '你的设备不支持 3D，切换到普通视图',
       loading: '加载中...',
       back: '返回',

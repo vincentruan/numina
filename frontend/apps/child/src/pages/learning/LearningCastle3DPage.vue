@@ -83,6 +83,7 @@
 
       <!-- HUD (panorama only) -->
       <div v-if="layer === 'panorama'" class="castle3d-hud">
+        <div class="castle3d-hud__card">
         <h1 class="castle3d-hud__title">{{ t('learning.castle3d.title') }}</h1>
         <p class="castle3d-hud__subtitle">{{ t('learning.castle3d.subtitle') }}</p>
         <p class="castle3d-hud__legend" data-test="castle3d-legend">
@@ -92,6 +93,7 @@
           <span aria-hidden="true">🔥</span>
           {{ t('learning.castle.decoStreak', { days: streakDays }) }}
         </p>
+        </div>
       </div>
     </div>
   </div>
@@ -232,14 +234,25 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   right: 0;
-  padding: 16px;
+  padding: 12px 16px;
   pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.castle3d-hud__card {
+  max-width: 420px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 6px 24px rgb(80 60 30 / 12%);
   text-align: center;
+  backdrop-filter: blur(8px);
 }
 
 .castle3d-hud__title {
   margin: 0;
-  font-size: 22px;
+  font-size: 18px;
   color: var(--color-ink);
 }
 

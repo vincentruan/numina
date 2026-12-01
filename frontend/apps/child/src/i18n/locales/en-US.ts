@@ -482,8 +482,8 @@ export default {
     },
     castle3d: {
       title: '3D Knowledge Castle',
-      subtitle: 'Orbit around your castle',
-      legend: 'Each floor is a domain; gold bricks show learning progress',
+      subtitle: 'Explore your learning town',
+      legend: 'Each building is a subject — learning grows it from a hut into a castle',
       fallback: 'Your device does not support 3D — switching to standard view',
       loading: 'Loading...',
       back: 'Back',

@@ -317,13 +317,31 @@ describe('OrbitCameraController', () => {
       size: new Vector3(2, 4, 0),
     })
     expect(framed.getRadius()).toBeGreaterThanOrEqual(12)
-    expect(framed.getTarget().equals(new Vector3(1, 2, 3))).toBe(true)
+    expect(framed.getTarget().x).toBeCloseTo(1)
+    expect(framed.getTarget().z).toBeCloseTo(3)
+    expect(framed.getTarget().y).toBeLessThan(2)
 
     const tiny = frameCastle(new PerspectiveCamera(60, 1, 0.1, 100), {
       center: new Vector3(0, 0, 0),
       size: new Vector3(0, 0, 0),
     })
-    expect(tiny.getRadius()).toBe(12)
+    expect(tiny.getRadius()).toBeGreaterThanOrEqual(12)
+  })
+
+  it('restores the framed town view after a tower focus', async () => {
+    const camera = new PerspectiveCamera(55, 1, 0.1, 200)
+    const framed = frameCastle(camera, {
+      center: new Vector3(1, 2, 3),
+      size: new Vector3(20, 6, 20),
+    })
+    const radius = framed.getRadius()
+    const theta = framed.getStateSnapshot().theta
+    await framed.transitionToTower(new Vector3(1, 0, 3), 4)
+    await framed.transitionToPanorama()
+        expect(framed.getRadius()).toBeCloseTo(radius, 4)
+    expect(framed.getStateSnapshot().theta).toBeCloseTo(theta, 4)
+    expect(framed.getTarget().x).toBeCloseTo(1)
+    framed.dispose()
   })
 
   it('clamps phi and pinch radius to their supported ranges', () => {

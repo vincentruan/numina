@@ -72,8 +72,11 @@ describe('Castle3D integration', () => {
   it('handles a castle with 8 towers without losing towers or bricks', () => {
     const scene = buildCastleScene(makeCastle(8))
     expect(scene.towers.size).toBe(8)
-    // Each tower: 1 body mesh + 1 floor group
-    expect(scene.root.children.length).toBe(8)
+    // One group per tower lives under the town container.
+    const town = scene.root.children.find(
+      (child) => (child.userData as { type?: string }).type === 'town',
+    )
+    expect(town?.children.filter((child) => (child.userData as { subject?: string }).subject)).toHaveLength(8)
   })
 
   it('renders zero-progress towers as an empty structure, not a missing tower', () => {

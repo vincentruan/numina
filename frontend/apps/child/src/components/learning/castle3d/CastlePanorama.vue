@@ -106,7 +106,7 @@ async function mount(): Promise<void> {
 
   // Scene
   const newScene = new THREE.Scene()
-  newScene.background = null // transparent — clay canvas shows through
+  newScene.background = new THREE.Color('#c9ebf6')
 
   // Camera
   const newCamera = new THREE.PerspectiveCamera(55, width / height, 0.1, 200)
@@ -118,13 +118,19 @@ async function mount(): Promise<void> {
     antialias: true,
     alpha: true,
   })
-  newRenderer.shadowMap.enabled = false
+  newRenderer.shadowMap.enabled = true
+  newRenderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer = newRenderer
 
   // Lights
-  newScene.add(new THREE.AmbientLight(0xffffff, 0.75))
-  const dirLight = new THREE.DirectionalLight(0xffffff, 0.7)
-  dirLight.position.set(5, 10, 8)
+  newScene.add(new THREE.AmbientLight(0xffffff, 0.82))
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.15)
+  dirLight.position.set(-6, 14, 10)
+  dirLight.castShadow = true
+  dirLight.shadow.camera.left = -20
+  dirLight.shadow.camera.right = 20
+  dirLight.shadow.camera.top = 20
+  dirLight.shadow.camera.bottom = -20
   newScene.add(dirLight)
 
   // Build castle
@@ -390,10 +396,8 @@ defineExpose({
     const group = scene.towers.get(subject)
     if (!group) return
     const center = getTowerCenter(group)
-    const floors =
-      props.castle.towers.find((tw) => tw.subject === subject)?.floors.length ??
-      1
-    await cameraController.transitionToTower(center, floors * 2)
+    const stage = (group.userData as { stage?: number }).stage ?? 0
+    await cameraController.transitionToTower(center, [2, 3, 4, 6][stage])
     selectedTower.value = subject
   },
   /** Return to the full panorama view. */

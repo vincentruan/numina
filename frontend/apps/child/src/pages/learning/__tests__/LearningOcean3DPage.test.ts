@@ -364,7 +364,7 @@ describe('LearningOcean3DPage', () => {
 
   it('labels bricks as progress in the castle legend so counts remain the source of truth', () => {
     expect(zhCN.learning.castle3d.legend).not.toContain('每块砖都是学会的知识点')
-    expect(zhCN.learning.castle3d.legend).toContain('进度')
+    expect(zhCN.learning.castle3d.legend).toContain('学科')
   })
 
   it('centers the L1 return action above the fixed child tab bar', () => {
