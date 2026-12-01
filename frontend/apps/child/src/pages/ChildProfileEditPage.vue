@@ -1,48 +1,38 @@
 <template>
   <div class="profile-edit-page">
-    <van-nav-bar
-      :title="t('profileEdit.title')"
-      left-arrow
-      @click-left="router.back()"
-    />
+    <PageHeader :title="t('profileEdit.title')" />
 
     <div class="content">
-      <!-- Avatar section -->
-      <div class="avatar-section" @click="showPicker = true">
+      <button type="button" class="avatar-section" @click="showPicker = true">
         <UserAvatar
           :avatar-url="form.avatar_url"
           :avatar-color="form.avatar_color"
           :display-name="form.display_name"
           :size="96"
         />
-        <div class="avatar-hint">{{ t('profileEdit.tapToChange') }}</div>
-      </div>
+        <span class="avatar-hint">{{ t('profileEdit.tapToChange') }}</span>
+      </button>
 
-      <!-- Display name field -->
-      <van-cell-group inset class="form-group">
-        <van-field
+      <div class="profile-form-card">
+        <label class="profile-form-label" for="profile-display-name">
+          {{ t('profileEdit.displayName') }}
+        </label>
+        <input
+          id="profile-display-name"
           v-model="form.display_name"
-          :label="t('profileEdit.displayName')"
+          class="profile-form-input"
+          type="text"
           :placeholder="t('profileEdit.displayNamePlaceholder')"
-          :rules="[{ required: true, message: t('profileEdit.displayNameRequired') }]"
           maxlength="50"
-          show-word-limit
+          required
         />
-      </van-cell-group>
-
-      <!-- Save button -->
-      <div class="actions">
-        <van-button
-          type="primary"
-          block
-          :loading="saving"
-          :disabled="!canSave"
-          @click="onSave"
-        >{{ t('common.save') }}</van-button>
       </div>
+
+      <button type="button" class="profile-save-btn" :disabled="!canSave || saving" @click="onSave">
+        {{ t('common.save') }}
+      </button>
     </div>
 
-    <!-- Icon Picker (3D icons + emoji only, no gallery/camera for child) -->
     <ChildAvatarPicker
       v-model:show="showPicker"
       :current-avatar-url="form.avatar_url?.startsWith('/') ? form.avatar_url : undefined"
@@ -54,11 +44,13 @@
 </template>
 
 <script setup lang="ts">
+defineOptions({ name: 'ChildProfileEdit' })
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { showSuccessToast, showFailToast } from 'vant'
 import { useChildAuthStore } from '@numina/auth'
+import PageHeader from '@/components/common/PageHeader.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import ChildAvatarPicker from '@/components/common/ChildAvatarPicker.vue'
 import http from '@/api'
@@ -67,7 +59,6 @@ const { t } = useI18n()
 const router = useRouter()
 const childAuthStore = useChildAuthStore()
 
-// Form state
 const form = ref({
   display_name: '',
   avatar_color: '#4F46E5',
@@ -77,7 +68,6 @@ const form = ref({
 const saving = ref(false)
 const showPicker = ref(false)
 
-// Load current profile from child auth store
 onMounted(() => {
   const user = childAuthStore.childUser
   if (user) {
@@ -87,25 +77,21 @@ onMounted(() => {
   }
 })
 
-const canSave = computed(() => {
-  return form.value.display_name.trim().length > 0
-})
+const canSave = computed(() => form.value.display_name.trim().length > 0)
 
 async function onSave() {
   if (!canSave.value || saving.value) return
 
   saving.value = true
   try {
-    // Update child's own profile via PUT /auth/me (child session)
     const res = await http.put('/auth/me', {
       display_name: form.value.display_name,
       avatar_color: form.value.avatar_color,
       avatar_url: form.value.avatar_url,
     })
-    // Update childUser in store
     childAuthStore.childUser = res.data
     showSuccessToast(t('common.success'))
-    router.back()
+    router.push('/settings')
   } catch {
     showFailToast(t('common.failed'))
   } finally {
@@ -136,28 +122,83 @@ function onDeleteAvatar() {
 }
 
 .content {
-  padding: 16px 0;
+  padding: var(--space-lg) var(--space-md) 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
 }
 
 .avatar-section {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 24px 0;
+  gap: 12px;
+  padding: 24px 16px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-card);
   cursor: pointer;
 }
 
 .avatar-hint {
-  margin-top: 12px;
   font-size: 13px;
   color: var(--color-muted);
 }
 
-.form-group {
-  margin-bottom: 16px;
+.profile-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
 }
 
-.actions {
-  padding: 16px;
+.profile-form-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.profile-form-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+  color: var(--color-ink);
+  font-family: Inter, sans-serif;
+  font-size: 15px;
+  outline: none;
+}
+
+.profile-form-input:focus {
+  border-color: var(--color-primary);
+}
+
+.profile-save-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 14px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-family: Inter, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.profile-save-btn:active {
+  transform: scale(0.97);
 }
 </style>
