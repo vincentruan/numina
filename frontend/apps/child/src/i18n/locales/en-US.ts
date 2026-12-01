@@ -11,6 +11,9 @@ export default {
     delete: 'Delete',
     edit: 'Edit',
     save: 'Save',
+    success: '✅ Saved',
+    failed: '❌ Something went wrong, please try again',
+    notFound: 'Not found',
     pullRefresh: {
       pulling: 'Pull to refresh',
       loosing: 'Release to refresh',
@@ -69,6 +72,7 @@ export default {
     LOAD_FAILED: '❌ Load failed, please refresh and try again',
   },
   toast: {
+    networkError: '⚠️ Network error, please check your connection',
     loginSuccess: '✅ Logged in',
     logoutSuccess: '✅ Logged out',
     loginFailedGeneric: '❌ Login failed, please try again',

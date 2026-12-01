@@ -12,6 +12,9 @@ export default {
     delete: '删除',
     edit: '编辑',
     save: '保存',
+    success: '✅ 保存成功',
+    failed: '❌ 操作失败，请重试',
+    notFound: '未找到',
     pullRefresh: {
       pulling: '下拉即可刷新',
       loosing: '释放即可刷新',
@@ -70,6 +73,7 @@ export default {
     LOAD_FAILED: '❌ 加载失败，请刷新重试',
   },
   toast: {
+    networkError: '⚠️ 网络异常，请检查连接',
     loginSuccess: '✅ 登录成功',
     logoutSuccess: '✅ 已退出',
     loginFailedGeneric: '❌ 登录失败，请重试',
