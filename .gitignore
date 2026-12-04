@@ -243,3 +243,7 @@ docs/residual-review-findings/
 
 # Local 3D castle review artifacts (screenshots, acceptance reports)
 docs/knowledge-castle-review/
+
+# Local UI audit reports and skill manager lockfile
+frontend/apps/child/tests/reports/
+skills-lock.json
