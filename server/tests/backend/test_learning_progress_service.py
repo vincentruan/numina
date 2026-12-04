@@ -176,6 +176,15 @@ def test_compute_next_review_high_stability():
     assert timedelta(days=15) <= (dt - before) < timedelta(days=16)
 
 
+def test_compute_next_review_caps_extreme_stability():
+    """Very high stability must not overflow datetime.timedelta."""
+    p = LearningProgress(stability=1000.0, ease_factor=2.5)
+    before = datetime.now(UTC)
+    dt = compute_next_review(p)
+    assert dt > before
+    assert (dt - before) <= timedelta(days=365, seconds=5)
+
+
 def test_update_stability_increases_on_high_score():
     """score=0.9 → quality=4 → stability 1.0 → 2.0 (enhanced SM-2 step)."""
     p = LearningProgress(stability=1.0)

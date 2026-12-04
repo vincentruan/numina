@@ -226,7 +226,7 @@ onMounted(async () => {
     await store.fetchTrip(tripId)
   }
   if (store.categories.length === 0) {
-    await store.categories.length === 0 && await store.fetchCategories()
+    await store.fetchCategories()
   }
   formData.value.currency = formData.value.currency || trip.value?.currency || 'CNY'
 

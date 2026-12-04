@@ -15,8 +15,7 @@ the trigger + bridge-consumer path; the 8h cache path is exercised by
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -148,8 +147,6 @@ def test_trigger_passes_family_id_as_string_to_agent(client):
 def _fresh_cached_report():
     """An AIReport-like object generated < 1h ago (cache hit), with a valid
     report_json matching the report schema (overall_score + 3 indicators)."""
-    from datetime import UTC, datetime, timedelta
-
     return type(
         "R",
         (),
@@ -207,8 +204,6 @@ def test_trigger_force_bypasses_cache(client):
 
 def test_trigger_stale_cache_misses(client):
     """Cache older than 1h -> regenerated via trigger + stream (not served stale)."""
-    from datetime import UTC, datetime, timedelta
-
     from fastapi.responses import StreamingResponse
 
     stale = type(
@@ -265,6 +260,3 @@ def test_trigger_corrupted_cache_revalidates_and_regenerates(client):
         response = client.post("/api/v1/ai/report/generate/events")
     assert response.status_code == 200
     assert "text/event-stream" in response.headers.get("content-type", "")
-
-
-from datetime import UTC, datetime, timedelta  # noqa: E402  (used by cache fixtures)

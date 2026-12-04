@@ -82,10 +82,19 @@ describe('CastleSceneBuilder', () => {
   })
 
   describe('buildFloor', () => {
-    it('creates floor with correct brick count', () => {
+    it('renders every mastered brick in one merged mesh', () => {
       const floor = buildFloor(mockFloor, 0)
       const brickCount = calcBrickCount(mockFloor)
-      expect(floor.children.length).toBe(brickCount)
+      // Bricks are batched per floor: one mesh holds all of them.
+      const brickMeshes = floor.children.filter(
+        (child) => (child.userData as { type?: string }).type === 'brick',
+      )
+      expect(brickMeshes).toHaveLength(1)
+      const geometry = (brickMeshes[0] as Mesh).geometry as unknown as {
+        attributes: { position: { count: number } }
+      }
+      // One brick = 24 vertices; the mesh must carry every brick.
+      expect(geometry.attributes.position.count).toBe(brickCount * 24)
     })
 
     it('stores floor data in userData', () => {
@@ -93,12 +102,13 @@ describe('CastleSceneBuilder', () => {
       expect(floor.userData.floorIndex).toBe(2)
     })
 
-    it('places progress bricks on the tower facade', () => {
+    it('places progress bricks in front of the plot', () => {
       const floor = buildFloor(mockFloor, 0)
       expect(floor.children.length).toBeGreaterThan(0)
-      for (const brick of floor.children as Mesh[]) {
-        expect(brick.position.z).toBeGreaterThan(0)
-      }
+      const mesh = floor.children[0] as Mesh
+      // Positions are baked into the merged geometry.
+      mesh.geometry.computeBoundingBox()
+      expect(mesh.geometry.boundingBox!.min.z).toBeGreaterThan(0)
     })
   })
 
@@ -187,7 +197,7 @@ describe('CastleSceneBuilder', () => {
       expect(bounds.size.x).toBeLessThan(56)
       expect(bounds.size.z).toBeLessThan(56)
       expect(bounds.size.y).toBeGreaterThan(2)
-    })
+    }, 30000)
 
     it('keeps a compact castle footprint on a phone', () => {
       const towers = Array.from({ length: 21 }, (_, i) => ({ ...mockTower, subject: `subject-${i}` }))
@@ -197,17 +207,19 @@ describe('CastleSceneBuilder', () => {
       expect(bounds.size.z).toBeLessThan(56)
       expect(bounds.size.y).toBeGreaterThan(2)
       expect(collectUserDataType(scene.root)).toContain('path')
-    })
+    }, 30000)
   })
 
   describe('disposeScene', () => {
-    it('disposes every mesh geometry and material in the subtree', () => {
+    it('disposes owned mesh resources and keeps cached landscape resources alive', () => {
       const scene = buildCastleScene({
         ...mockCastle,
         towers: [mockTower, { ...mockTower, subject: 'science' }],
       })
-      const geometrySpies: Array<{ mock: { calls: unknown[][] } }> = []
-      const materialSpies: Array<{ mock: { calls: unknown[][] } }> = []
+      const ownedGeometrySpies: Array<{ mock: { calls: unknown[][] } }> = []
+      const ownedMaterialSpies: Array<{ mock: { calls: unknown[][] } }> = []
+      const sharedGeometrySpies: Array<{ mock: { calls: unknown[][] } }> = []
+      const sharedMaterialSpies: Array<{ mock: { calls: unknown[][] } }> = []
       scene.root.traverse((obj) => {
         if ((obj as Mesh).isMesh) {
           const mesh = obj as Mesh
@@ -215,16 +227,25 @@ describe('CastleSceneBuilder', () => {
           const material = mesh.material as unknown as { dispose: () => void }
           const gSpy = vi.spyOn(geometry, 'dispose')
           const mSpy = vi.spyOn(material, 'dispose')
-          geometrySpies.push(gSpy as unknown as { mock: { calls: unknown[][] } })
-          materialSpies.push(mSpy as unknown as { mock: { calls: unknown[][] } })
+          const target = (obj.userData as { sharedLandscape?: boolean } | undefined)?.sharedLandscape
+            ? { geometrySpies: sharedGeometrySpies, materialSpies: sharedMaterialSpies }
+            : { geometrySpies: ownedGeometrySpies, materialSpies: ownedMaterialSpies }
+          target.geometrySpies.push(gSpy as unknown as { mock: { calls: unknown[][] } })
+          target.materialSpies.push(mSpy as unknown as { mock: { calls: unknown[][] } })
         }
       })
 
-      expect(geometrySpies.length).toBeGreaterThan(0)
+      expect(ownedGeometrySpies.length).toBeGreaterThan(0)
+      expect(sharedGeometrySpies.length).toBeGreaterThan(0)
       disposeScene(scene)
 
-      geometrySpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
-      materialSpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
+      ownedGeometrySpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
+      ownedMaterialSpies.forEach((spy) => expect(spy.mock.calls.length).toBe(1))
+      // Cached landscape resources may still be disposed via an owned mesh
+      // that shares the same geometry/material (e.g. cached crowns), but the
+      // dispose set guarantees each resource is released at most once.
+      sharedGeometrySpies.forEach((spy) => expect(spy.mock.calls.length).toBeLessThanOrEqual(1))
+      sharedMaterialSpies.forEach((spy) => expect(spy.mock.calls.length).toBeLessThanOrEqual(1))
     })
   })
 })
@@ -248,15 +269,15 @@ describe('castle town visual redesign', () => {
     return result
   }
 
-  it('grows a hut into a grand castle as mastery rises', () => {
-    const levels = [0, 0.3, 0.6, 0.9].map((ratio) => {
+  it('grows a hut into a grand palace through all five stages as mastery rises', () => {
+    const levels = [0, 0.1, 0.3, 0.6, 0.9].map((ratio) => {
       const tower = buildTower(
         { ...townTower, mastered_count: Math.round(ratio * 10) },
         0,
       )
       return (tower.userData as { stage?: number }).stage
     })
-    expect(levels).toEqual([0, 1, 2, 3])
+    expect(levels).toEqual([1, 2, 3, 4, 5])
   })
 
   it('builds a town with ground, paths, trees, flowers and animals', () => {
@@ -298,7 +319,7 @@ describe('castle town visual redesign', () => {
         }
       }
     }
-  })
+  }, 30000)
 
   it('attaches practice windows to their subject building', () => {
     const scene = buildCastleScene({

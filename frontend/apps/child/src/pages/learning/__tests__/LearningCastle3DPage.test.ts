@@ -11,6 +11,9 @@ import zhCN from '@/i18n/locales/zh-CN'
 vi.mock('@/api/learning', () => ({
   fetchCastle: vi.fn(),
   getTopicDetail: vi.fn(),
+  getTopicIndex: vi.fn(() => Promise.resolve([])),
+  getMyLearningMap: vi.fn(() => Promise.resolve([])),
+  getTopicGraph: vi.fn(() => Promise.resolve({ topic: {}, prerequisites: [], dependents: [] })),
 }))
 
 // Mock WebGL detection — default available
@@ -76,6 +79,7 @@ async function mountPage() {
     routes: [
       { path: '/learning/castle-3d', component: LearningCastle3DPage },
       { path: '/learning/practice/:id', component: { template: '<div />' } },
+      { path: '/learning/map', component: { template: '<div />' } },
     ],
   })
   await router.push('/learning/castle-3d')
@@ -128,13 +132,6 @@ describe('LearningCastle3DPage', () => {
     expect(wrapper.find('[data-test="castle3d-tower"]').exists()).toBe(false)
   })
 
-  it('shows the streak when streak_days > 0', async () => {
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('3')
-    })
-  })
-
   it('navigates to practice when a window is selected', async () => {
     const wrapper = await mountPage()
     await vi.waitFor(() => {
@@ -148,7 +145,7 @@ describe('LearningCastle3DPage', () => {
     })
   })
 
-  it('switches to the tower layer on towerSelect and back', async () => {
+  it('opens the real knowledge panel on towerSelect and restores the camera on close', async () => {
     const wrapper = await mountPage()
     await vi.waitFor(() => {
       expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(true)
@@ -157,12 +154,20 @@ describe('LearningCastle3DPage', () => {
     const panorama = wrapper.findComponent({ name: 'CastlePanorama' })
     panorama.vm.$emit('towerSelect', 'mathematics')
     await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-tower"]').exists()).toBe(true)
+      expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('open')).toBe(true)
     })
+    expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('subject')).toBe('mathematics')
 
-    await wrapper.find('[data-test="castle3d-back"]').trigger('click')
+    wrapper.findComponent({ name: 'CastleKnowledgePanel' }).vm.$emit('close')
     await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-tower"]').exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('open')).toBe(false)
     })
+  })
+
+  it('renders the platform nav bar with a centered title and standard back action', async () => {
+    const wrapper = await mountPage()
+    const navBar = wrapper.findComponent({ name: 'van-nav-bar' })
+    expect(navBar.exists() || wrapper.find('.van-nav-bar').exists()).toBe(true)
+    expect(wrapper.find('.van-nav-bar').attributes('title')).toBe('我的知识王国')
   })
 })

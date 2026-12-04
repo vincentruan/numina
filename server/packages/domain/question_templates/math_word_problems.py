@@ -103,7 +103,6 @@ def _gen_work_rate_problem(params: dict) -> GeneratedQuestion:
     b_hours = random.randint(4, 15)
     # Combined time = a*b / (a+b) — may not be integer
     combined = a_hours * b_hours / (a_hours + b_hours)
-    combined_rounded = round(combined, 2)
     return GeneratedQuestion(
         template_id="math.word_problems.work_rate",
         stem=f"甲单独完成一项工作需要 {a_hours} 小时，乙单独完成需要 {b_hours} 小时。两人合作需要多少小时完成?",

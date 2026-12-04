@@ -1,108 +1,64 @@
 <template>
   <div class="learning-castle-3d-page">
-    <!-- Loading -->
-    <RoleShimmer
-      v-if="state === 'loading'"
-      variant="clay-pulse"
-      data-test="castle3d-skeleton"
+    <van-nav-bar
+      :title="t('learning.castle3d.myKingdom')"
+      left-arrow
+      fixed
+      @click-left="router.back()"
+      placeholder
     />
 
-    <!-- Error -->
-    <div
-      v-else-if="state === 'error'"
-      class="castle3d-error"
-      data-test="castle3d-error"
-    >
-      <span class="castle3d-error__icon" aria-hidden="true">🏰</span>
-      <p class="castle3d-error__title">{{ t('learning.castle.errorTitle') }}</p>
-      <button
-        type="button"
-        class="castle3d-error__retry"
-        data-test="castle3d-retry"
-        @click="load"
-      >
-        {{ t('learning.castle.errorRetry') }}
-      </button>
-    </div>
+    <main class="castle3d-main">
+      <RoleShimmer v-if="state === 'loading'" variant="clay-pulse" data-test="castle3d-skeleton" />
 
-    <!-- 2D fallback when WebGL unavailable -->
-    <KnowledgeCastle
-      v-else-if="!webglAvailable"
-      :castle="castle"
-      :state="state"
-      :new-topic-id="newTopicId"
-      :new-subject="newSubject"
-      :new-domain="newDomain"
-      @retry="load"
-      @window-select="onWindowSelect"
-    />
+      <div v-else-if="state === 'error'" class="castle3d-error" data-test="castle3d-error">
+        <span class="castle3d-error__icon" aria-hidden="true">🏰</span>
+        <p class="castle3d-error__title">{{ t('learning.castle.errorTitle') }}</p>
+        <button type="button" class="castle3d-error__retry" data-test="castle3d-retry" @click="load">
+          {{ t('learning.castle.errorRetry') }}
+        </button>
+      </div>
 
-    <!-- 3D view -->
-    <div v-else-if="castle" class="castle3d-stage" data-test="castle3d-stage">
-      <!-- Panorama layer (L0) -->
-      <CastlePanorama
-        v-show="layer === 'panorama'"
-        ref="panoramaRef"
+      <KnowledgeCastle
+        v-else-if="!webglAvailable"
         :castle="castle"
-        @tower-select="onTowerSelect"
+        :state="state"
+        :new-topic-id="newTopicId"
+        :new-subject="newSubject"
+        :new-domain="newDomain"
+        @retry="load"
         @window-select="onWindowSelect"
       />
 
-      <!-- Tower interior layer (L1) -->
-      <div v-if="layer === 'tower'" class="castle3d-tower" data-test="castle3d-tower">
-        <header class="castle3d-tower__header">
-          <button
-            type="button"
-            class="castle3d-tower__back"
-            data-test="castle3d-back"
-            @click="onBackToPanorama"
-          >
-            {{ t('learning.castle3d.back') }}
-          </button>
-          <h1 class="castle3d-tower__title">
-            {{ selectedSubjectIcon }} {{ selectedSubjectName }}
-          </h1>
-          <p class="castle3d-tower__summary">
-            {{ t('learning.castle.towers', {
-              mastered: selectedTower?.mastered_count ?? 0,
-              total: selectedTower?.total_count ?? 0,
-            }) }}
-          </p>
-        </header>
-
-        <TowerInterior
-          v-if="selectedTower"
-          :tower="selectedTower"
-          :windows="towerWindows"
+      <div v-else-if="castle" class="castle3d-stage" data-test="castle3d-stage">
+        <CastlePanorama
+          ref="panoramaRef"
+          :castle="castle"
           :new-topic-id="newTopicId"
           :new-subject="newSubject"
           :new-domain="newDomain"
+          :preview-stage="previewStage || undefined"
+          @tower-select="onTowerSelect"
           @window-select="onWindowSelect"
         />
       </div>
+    </main>
 
-      <!-- HUD (panorama only) -->
-      <div v-if="layer === 'panorama'" class="castle3d-hud">
-        <div class="castle3d-hud__card">
-        <h1 class="castle3d-hud__title">{{ t('learning.castle3d.title') }}</h1>
-        <p class="castle3d-hud__subtitle">{{ t('learning.castle3d.subtitle') }}</p>
-        <p class="castle3d-hud__legend" data-test="castle3d-legend">
-          {{ t('learning.castle3d.legend') }}
-        </p>
-        <p v-if="streakDays > 0" class="castle3d-hud__streak">
-          <span aria-hidden="true">🔥</span>
-          {{ t('learning.castle.decoStreak', { days: streakDays }) }}
-        </p>
-        </div>
-      </div>
-    </div>
+    <CastleKnowledgePanel
+      :open="panelOpen"
+      :subject="selectedSubject ?? ''"
+      :tower="selectedTower"
+      :windows="towerWindows"
+      @close="closePanel"
+      @start-topic="onStartTopic"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 defineOptions({ name: 'LearningCastle3DPage' })
 
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -115,10 +71,8 @@ import {
 import KnowledgeCastle from '@/components/learning/KnowledgeCastle.vue'
 import RoleShimmer from '@/components/RoleShimmer.vue'
 import CastlePanorama from '@/components/learning/castle3d/CastlePanorama.vue'
-import TowerInterior from '@/components/learning/castle3d/TowerInterior.vue'
+import CastleKnowledgePanel from '@/components/learning/castle3d/CastleKnowledgePanel.vue'
 import { isWebGLAvailable } from '@/composables/useWebGLAvailable'
-import { getContinentTheme } from '@/data/continentThemes'
-import type { CastleLayer } from '@/types/castle3d'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -127,16 +81,17 @@ const router = useRouter()
 const webglAvailable = ref(isWebGLAvailable())
 const castle = ref<CastleIndex | null>(null)
 const state = ref<'loading' | 'error' | 'content'>('loading')
-const layer = ref<CastleLayer>('panorama')
 const selectedSubject = ref<string | null>(null)
-
 const newTopicId = ref<string | null>(null)
 const newSubject = ref<string | null>(null)
 const newDomain = ref<string | null>(null)
 
-const panoramaRef = ref<InstanceType<typeof CastlePanorama> | null>(null)
+const previewStage = import.meta.env.DEV
+  ? Math.min(5, Math.max(0, Math.round(Number(route.query.previewStage) || 0)))
+  : 0
 
-const streakDays = computed(() => castle.value?.streak_days ?? 0)
+const panoramaRef = ref<InstanceType<typeof CastlePanorama> | null>(null)
+const panelOpen = ref(false)
 
 const selectedTower = computed<CastleTower | null>(() => {
   if (!selectedSubject.value || !castle.value) return null
@@ -148,36 +103,26 @@ const towerWindows = computed<CastleWindow[]>(() => {
   return castle.value.windows.filter((w) => w.subject === selectedSubject.value)
 })
 
-const selectedSubjectIcon = computed(() =>
-  selectedSubject.value ? getContinentTheme(selectedSubject.value).icon : '',
-)
-
-const selectedSubjectName = computed(() =>
-  selectedSubject.value
-    ? t(`learning.subject.${selectedSubject.value}`, selectedSubject.value)
-    : '',
-)
-
 async function load(): Promise<void> {
   if (!castle.value) state.value = 'loading'
   try {
     castle.value = await fetchCastle()
     state.value = 'content'
   } catch {
-    // An error must not render as an empty castle
     if (!castle.value) state.value = 'error'
   }
 }
 
 function onTowerSelect(subject: string): void {
   selectedSubject.value = subject
-  layer.value = 'tower'
+  panelOpen.value = true
   void panoramaRef.value?.focusTower(subject)
 }
 
-function onBackToPanorama(): void {
-  layer.value = 'panorama'
+async function closePanel(): Promise<void> {
+  panelOpen.value = false
   selectedSubject.value = null
+  await nextTick()
   void panoramaRef.value?.resetCamera()
 }
 
@@ -186,19 +131,21 @@ function onWindowSelect(win: CastleWindow): void {
   router.push(`/learning/practice/${win.topic_id}?mode=${mode}`)
 }
 
+function onStartTopic(topicId: string, mode: 'practice' | 'review'): void {
+  router.push(`/learning/practice/${topicId}?mode=${mode}`)
+}
+
 async function resolveNewTopicAnchor(topicId: string): Promise<void> {
   try {
     const topic = await getTopicDetail(topicId)
     newSubject.value = topic.subject
     newDomain.value = topic.domain
   } catch {
-    // Silently ignore — the brick-drop animation just won't play
+    // Ignore — the brick-drop animation just won't play.
   }
 }
 
 onMounted(() => {
-  // Capture ?new= so only that brick animates; then clear it so a
-  // later spontaneous open animates nothing.
   const q = route.query.new
   newTopicId.value = typeof q === 'string' && q.length > 0 ? q : null
   if (newTopicId.value) {
@@ -208,121 +155,85 @@ onMounted(() => {
   void load()
 })
 
+onActivated(() => {
+  void load()
+})
+
 onBeforeUnmount(() => {
-  layer.value = 'panorama'
+  panelOpen.value = false
   selectedSubject.value = null
 })
 </script>
 
 <style scoped>
 .learning-castle-3d-page {
-  position: relative;
-  width: 100%;
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   background: var(--color-canvas);
+}
+
+.castle3d-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .castle3d-stage {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
-.castle3d-hud {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  padding: 12px 16px;
-  pointer-events: none;
-  display: flex;
-  justify-content: center;
-}
-
-.castle3d-hud__card {
-  max-width: 420px;
-  padding: 10px 18px;
-  border-radius: 18px;
-  background: rgb(255 255 255 / 82%);
-  box-shadow: 0 6px 24px rgb(80 60 30 / 12%);
-  text-align: center;
+.castle3d-stage :deep(.castle-toolbar) {
+  top: 12px;
+  right: 10px;
+  bottom: auto;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 12px;
+  background: rgb(255 252 241 / 78%);
+  box-shadow: 0 4px 14px rgb(24 48 36 / 14%);
+  transform: none;
   backdrop-filter: blur(8px);
 }
 
-.castle3d-hud__title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--color-ink);
+.castle3d-stage :deep(.castle-toolbar__btn) {
+  width: 36px;
+  height: 36px;
+  border-color: rgb(110 134 112 / 22%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 82%);
+  color: #40544a;
+  box-shadow: none;
+  font-size: 15px;
 }
 
-.castle3d-hud__subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--color-muted);
-}
-
-.castle3d-hud__legend {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.castle3d-hud__streak {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--color-muted);
-}
-
-.castle3d-tower {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-canvas);
-  overflow: hidden;
-}
-
-.castle3d-tower__header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.castle3d-tower__back {
-  min-height: 44px;
-  padding: 6px 16px;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--color-surface-card);
-  color: var(--color-ink);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.castle3d-tower__back:active {
-  transform: scale(0.96);
-}
-
-.castle3d-tower__title {
-  margin: 8px 0 0;
-  font-size: 20px;
-  color: var(--color-ink);
-}
-
-.castle3d-tower__summary {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--color-muted);
+.castle3d-stage :deep(.castle-toolbar__zoom) {
+  min-width: 36px;
+  background: rgb(91 110 96 / 9%);
+  color: #607166;
+  font-size: 9px;
 }
 
 .castle3d-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
   text-align: center;
-  padding: 48px 16px;
 }
 
 .castle3d-error__icon {
   font-size: 40px;
-  display: block;
 }
 
 .castle3d-error__title {
@@ -334,9 +245,37 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 0 24px;
   border: none;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: 999px;
   background: var(--color-primary);
   color: var(--color-on-dark, #fff);
   cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .castle3d-stage :deep(.castle-toolbar) {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-width: calc(100% - 16px);
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow-x: auto;
+  }
+  .castle3d-stage :deep(.castle-toolbar__btn) {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+  .castle3d-stage :deep(.castle-toolbar__zoom) {
+    min-width: 30px;
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .castle3d-stage :deep(.castle-toolbar__btn) {
+    transition: none;
+  }
 }
 </style>

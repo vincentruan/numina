@@ -377,7 +377,7 @@ class TestExtractionHelpers:
         """CSV upload produces structured text."""
         from apps.backend.app.routers.import_report import _extract_excel_to_text
 
-        csv_bytes = "name,value\nAsset A,1000\nAsset B,2000\n".encode("utf-8")
+        csv_bytes = b"name,value\nAsset A,1000\nAsset B,2000\n"
         text = _extract_excel_to_text(csv_bytes, "csv")
         assert "Asset A" in text
         assert "Asset B" in text

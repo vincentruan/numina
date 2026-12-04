@@ -29,6 +29,13 @@ export interface OrbitCameraOptions {
   instant?: boolean
   /** Handle two-finger pinch gestures by scaling the orbit radius. */
   pinchZoom?: boolean
+  /** Handle the mouse wheel by scaling the orbit radius. */
+  wheelZoom?: boolean
+  /**
+   * Fired once the user performs any manual gesture (drag, pinch, pan,
+   * wheel). The host uses this to switch out of auto-fit mode.
+   */
+  onUserInteract?: () => void
 }
 
 /** Default panorama camera position. */
@@ -55,8 +62,8 @@ const MAX_PHI = Math.PI - 0.1
 const FRAME_MARGIN = 1.35
 
 /** Pinch zoom distance bounds. */
-const MIN_RADIUS = 2
-const MAX_RADIUS = 80
+const MIN_RADIUS = 5
+const MAX_RADIUS = 130
 
 /** Bounded target coordinates for mouse/three-finger pan. */
 const MAX_PAN_OFFSET = 40
@@ -65,9 +72,12 @@ export class CameraController {
   private state: OrbitState
   private readonly instant: boolean
   private pinchZoom: boolean
+  private wheelZoom: boolean
+  private onUserInteract: (() => void) | null
   private isDragging = false
   private previousMouse = { x: 0, y: 0 }
   private previousPinchDistance = 0
+  private previousPinchCenter: { x: number; y: number } | null = null
   private panning = false
   private previousThreeFinger = { x: 0, y: 0 }
   private transitionTimeline: Timeline | null = null
@@ -90,6 +100,8 @@ export class CameraController {
     this.state = { ...initialState, target: initialState.target.clone() }
     this.instant = options.instant ?? false
     this.pinchZoom = options.pinchZoom ?? false
+    this.wheelZoom = options.wheelZoom ?? false
+    this.onUserInteract = options.onUserInteract ?? null
     this.updateCameraFromState()
   }
 
@@ -110,6 +122,7 @@ export class CameraController {
       passive: false,
     })
     domElement.addEventListener('touchend', this.onPointerUp)
+    domElement.addEventListener('touchcancel', this.onPointerUp)
   }
 
   /** Disable orbit controls. */
@@ -136,6 +149,7 @@ export class CameraController {
       domElement.removeEventListener('touchstart', this.onTouchStart)
       domElement.removeEventListener('touchmove', this.onTouchMove)
       domElement.removeEventListener('touchend', this.onPointerUp)
+      domElement.removeEventListener('touchcancel', this.onPointerUp)
     }
     this.previousPinchDistance = 0
     if (this.transitionTimeline) this.releaseTimeline(this.transitionTimeline)
@@ -224,13 +238,20 @@ export class CameraController {
   /** Transition to tower view (close-up framing the whole tower height). */
   async transitionToTower(towerCenter: Vector3, towerHeight: number): Promise<void> {
     // Frame the tower the same way the panorama is framed — a tall tower
-    // needs to back off further than a short one.
+    // needs to back off further than a short one. The camera looks down at
+    // roughly a third of the panorama's pitch so the close-up shows the
+    // facade and the roofline together instead of pressing into a wall.
     const halfHeight = (Math.max(towerHeight, 2) / 2) * FRAME_MARGIN
     const vFov = (this.camera.fov * Math.PI) / 180
     const radius = Math.max(halfHeight / Math.tan(vFov / 2), 6)
 
+    const pitch = Math.PI / 7
     const target = new Vector3(towerCenter.x, towerHeight / 2, towerCenter.z)
-    const offset = new Vector3(towerCenter.x, towerHeight / 2, towerCenter.z + radius)
+    const offset = new Vector3(
+      towerCenter.x,
+      towerHeight / 2 + radius * Math.sin(pitch),
+      towerCenter.z + radius * Math.cos(pitch),
+    )
     await this.animateTo(target, offset, 800)
   }
 
@@ -253,6 +274,29 @@ export class CameraController {
       y: clamp(target.y + delta.y),
       z: clamp(target.z + delta.z),
     })
+  }
+
+  /**
+   * Scale the orbit radius by `factor`, clamped to the supported range.
+   * When a screen anchor point is supplied, the world point under it stays
+   * roughly anchored while zooming, so the subject does not slide away.
+   */
+  zoomBy(factor: number): void {
+    const nextRadius = Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, this.state.radius / factor))
+    if (nextRadius === this.state.radius) return
+    this.state.radius = nextRadius
+    this.updateCameraFromState()
+    this.requestUserInteract()
+  }
+
+  /** Current radius bounds, so hosts can show a relative zoom level. */
+  getZoomRange(): { min: number; max: number } {
+    return { min: MIN_RADIUS, max: MAX_RADIUS }
+  }
+
+  /** Notify the host that the user took manual control of the camera. */
+  requestUserInteract(): void {
+    this.onUserInteract?.()
   }
 
   /** Get current camera position. */
@@ -312,11 +356,24 @@ export class CameraController {
     return new Vector3(target.x + x, target.y + y, target.z + z)
   }
 
+  private pinchCenter(touches: TouchList): { x: number; y: number } | null {
+    const first = touches[0]
+    const second = touches[1]
+    if (!first || !second) return null
+    return { x: (first.clientX + second.clientX) / 2, y: (first.clientY + second.clientY) / 2 }
+  }
+
   private pinchDistance(touches: TouchList): number {
     const first = touches[0]
     const second = touches[1]
     if (!first || !second) return 0
     return Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY)
+  }
+
+  private onWheel = (e: WheelEvent): void => {
+    if (!this.wheelZoom) return
+    e.preventDefault()
+    this.zoomBy(Math.pow(2, -e.deltaY / 400))
   }
 
   private onContextMenu = (e: MouseEvent): void => {
@@ -334,6 +391,7 @@ export class CameraController {
   private onPointerMove = (e: MouseEvent): void => {
     const dx = e.clientX - this.previousMouse.x
     const dy = e.clientY - this.previousMouse.y
+    if (Math.hypot(dx, dy) > 2) this.requestUserInteract()
     if (this.panning) this.pan(dx, dy)
     else if (this.isDragging) this.rotate(dx, dy)
     else return
@@ -344,6 +402,7 @@ export class CameraController {
     this.isDragging = false
     this.panning = false
     this.previousPinchDistance = 0
+    this.previousPinchCenter = null
   }
 
   private onTouchStart = (e: TouchEvent): void => {
@@ -363,6 +422,7 @@ export class CameraController {
       e.preventDefault()
       this.isDragging = false
       this.previousPinchDistance = this.pinchDistance(e.touches)
+      this.previousPinchCenter = this.pinchCenter(e.touches)
     }
   }
 
@@ -380,13 +440,27 @@ export class CameraController {
     if (this.pinchZoom && e.touches.length === 2 && this.previousPinchDistance > 0) {
       e.preventDefault()
       const distance = this.pinchDistance(e.touches)
-      if (distance > 0) {
-        this.state.radius = Math.max(
+      const center = this.pinchCenter(e.touches)
+      if (distance > 0 && center) {
+        // The pinch scales the radius around the gesture centre; a moving
+        // centre pans the map with both fingers.
+        const factor = distance / this.previousPinchDistance
+        const nextRadius = Math.max(
           MIN_RADIUS,
-          Math.min(MAX_RADIUS, this.state.radius * (this.previousPinchDistance / distance)),
+          Math.min(MAX_RADIUS, this.state.radius / factor),
         )
+        const prev = this.previousPinchCenter ?? center
+        if (center.x !== prev.x || center.y !== prev.y) {
+          this.pan(prev.x - center.x, prev.y - center.y)
+          this.requestUserInteract()
+        }
+        if (nextRadius !== this.state.radius) {
+          this.state.radius = nextRadius
+          this.updateCameraFromState()
+          this.requestUserInteract()
+        }
         this.previousPinchDistance = distance
-        this.updateCameraFromState()
+        this.previousPinchCenter = center
       }
       return
     }
@@ -394,6 +468,7 @@ export class CameraController {
     e.preventDefault()
     const dx = e.touches[0].clientX - this.previousMouse.x
     const dy = e.touches[0].clientY - this.previousMouse.y
+    if (Math.hypot(dx, dy) > 2) this.requestUserInteract()
     this.rotate(dx, dy)
     this.previousMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY }
   }

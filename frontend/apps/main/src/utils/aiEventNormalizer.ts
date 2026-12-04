@@ -193,7 +193,7 @@ export function normalizeAgentEvent(
       break
     }
 
-    case 'tool.progress':
+    case 'tool.progress': {
       // Backend sends structured payload (status, path, ok). Consumers handle
       // i18n; only use progress_message if explicitly provided.
       const progressMsg = event.progress_message
@@ -212,6 +212,7 @@ export function normalizeAgentEvent(
         })
       }
       break
+    }
 
     case 'plan.update': {
       // Clear the inference timer and set explicit source

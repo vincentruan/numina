@@ -99,6 +99,9 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     resize(container.clientWidth, container.clientHeight)
     observer = new ResizeObserver(() => {
       resize(container.clientWidth, container.clientHeight)
+      // Surface size changes to the host component (re-framing, FOV rules),
+      // after the renderer and camera aspect have been updated.
+      container.dispatchEvent(new CustomEvent('castle3d-resize'))
     })
     observer.observe(container)
 

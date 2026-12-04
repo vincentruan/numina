@@ -372,7 +372,7 @@ describe('OrbitCameraController', () => {
         { clientX: 100.1, clientY: 0 },
       ]),
     )
-    expect(controller.getRadius()).toBe(80)
+    expect(controller.getRadius()).toBe(130)
 
     controller.dispose(element)
   })

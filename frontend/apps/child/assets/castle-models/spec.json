@@ -1,0 +1,17 @@
+{
+  "name": "knowledge castle landmark kit",
+  "units": "m",
+  "overall": { "dims": [14, 10, 8], "tol": 1.0 },
+  "parts": {
+    "CentralKeep": { "attached_to": ["Plaza"], "dims": [7, 6, 8] },
+    "ChinesePavilion": { "attached_to": ["Plot"], "dims": [4, 4, 5] },
+    "MathAcademy": { "attached_to": ["Plot"], "dims": [4, 4, 5] },
+    "EnglishTower": { "attached_to": ["Plot"], "dims": [4, 4, 6] },
+    "EthicsHall": { "attached_to": ["Plot"], "dims": [4, 4, 5] },
+    "ArtAtelier": { "attached_to": ["Plot"], "dims": [4, 4, 5] },
+    "Stadium": { "attached_to": ["Plot"], "dims": [5, 4, 3] },
+    "CivicHall": { "attached_to": ["Plot"], "dims": [5, 4, 5] },
+    "TechObservatory": { "attached_to": ["Plot"], "dims": [4, 4, 5] },
+    "Plaza": { "ground": true, "dims": [14, 10, 0.4] }
+  }
+}
