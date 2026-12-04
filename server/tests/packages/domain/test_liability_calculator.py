@@ -176,10 +176,10 @@ def test_schedule_methods_require_total_periods():
 
 def test_valid_methods_constant():
     """VALID_METHODS contains exactly 5 methods."""
-    assert VALID_METHODS == {
+    assert {
         "equal_payment",
         "equal_principal",
         "interest_only",
         "bullet",
         "minimum_payment",
-    }
+    } == VALID_METHODS

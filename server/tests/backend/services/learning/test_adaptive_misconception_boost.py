@@ -6,7 +6,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from packages.db.models.learning.misconception import Misconception
-from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
 from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
 

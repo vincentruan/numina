@@ -165,14 +165,14 @@ def generate_report(base_dir: Path) -> str:
     lines = []
     lines.append("# 知识图谱数据质量报告 (os-taxonomy-beijing)")
     lines.append("")
-    lines.append(f"> **生成日期**: 2026-10-12")
-    lines.append(f"> **数据版本**: v1")
-    lines.append(f"> **数据源**: `server/packages/os_taxonomy/`")
+    lines.append("> **生成日期**: 2026-10-12")
+    lines.append("> **数据版本**: v1")
+    lines.append("> **数据源**: `server/packages/os_taxonomy/`")
     lines.append("")
     lines.append("## 1. 总体统计")
     lines.append("")
-    lines.append(f"| 指标 | 数量 |")
-    lines.append(f"|------|------|")
+    lines.append("| 指标 | 数量 |")
+    lines.append("|------|------|")
     lines.append(f"| 知识点 (topics) | {len(topics)} |")
     lines.append(f"| 先修关系 (dependencies) | {len(deps)} |")
     lines.append(f"| 聚类 (clusters) | {len(clusters)} |")
@@ -185,8 +185,8 @@ def generate_report(base_dir: Path) -> str:
     lines.append("## 2. 学科分布")
     lines.append("")
     subject_counts = Counter(t["subject"] for t in topics)
-    lines.append(f"| 学科 | 数量 | 占比 | 平均先修边 |")
-    lines.append(f"|------|------|------|-----------|")
+    lines.append("| 学科 | 数量 | 占比 | 平均先修边 |")
+    lines.append("|------|------|------|-----------|")
     for subject, count in subject_counts.most_common():
         pct = count / len(topics) * 100
         subject_topics = {t["id"] for t in topics if t["subject"] == subject}
@@ -199,8 +199,8 @@ def generate_report(base_dir: Path) -> str:
     lines.append("## 3. 知识点类型分布")
     lines.append("")
     type_counts = Counter(t["type"] for t in topics)
-    lines.append(f"| 类型 | 数量 | 占比 |")
-    lines.append(f"|------|------|------|")
+    lines.append("| 类型 | 数量 | 占比 |")
+    lines.append("|------|------|------|")
     for typ, count in type_counts.most_common():
         pct = count / len(topics) * 100
         lines.append(f"| {typ} | {count} | {pct:.1f}% |")
@@ -276,8 +276,8 @@ def generate_report(base_dir: Path) -> str:
     strength = analyze_strength_distribution(deps)
     lines.append("## 7. 先修关系强度分布")
     lines.append("")
-    lines.append(f"| 强度 | 数量 | 占比 |")
-    lines.append(f"|------|------|------|")
+    lines.append("| 强度 | 数量 | 占比 |")
+    lines.append("|------|------|------|")
     for s, count in sorted(strength.items()):
         pct = count / len(deps) * 100
         lines.append(f"| {s} | {count} | {pct:.1f}% |")
@@ -287,8 +287,8 @@ def generate_report(base_dir: Path) -> str:
     age_stats = analyze_age_ranges(topics)
     lines.append("## 8. 年龄范围覆盖")
     lines.append("")
-    lines.append(f"| 学科 | 数量 | 最小年龄 | 最大年龄 | 缺年龄范围 |")
-    lines.append(f"|------|------|---------|---------|-----------|")
+    lines.append("| 学科 | 数量 | 最小年龄 | 最大年龄 | 缺年龄范围 |")
+    lines.append("|------|------|---------|---------|-----------|")
     for subject, stats in sorted(age_stats.items()):
         lines.append(
             f"| {subject} | {stats['count']} | {stats['min_age']} | {stats['max_age']} | {stats['no_age_range']} |"
@@ -317,8 +317,8 @@ def generate_report(base_dir: Path) -> str:
     translation = analyze_translation_coverage(topics)
     lines.append("## 10. 中文翻译覆盖率")
     lines.append("")
-    lines.append(f"| 字段 | 已翻译 | 翻译率 |")
-    lines.append(f"|------|--------|--------|")
+    lines.append("| 字段 | 已翻译 | 翻译率 |")
+    lines.append("|------|--------|--------|")
     for field, stats in translation.items():
         lines.append(f"| {field} | {stats['count']} | {stats['rate']:.1%} |")
     lines.append("")

@@ -1,6 +1,10 @@
 """Tests for onboarding guide state user settings."""
 import pytest
-from apps.backend.app.services.config_registry import USER_SETTING_DEFINITIONS, validate_value
+
+from apps.backend.app.services.config_registry import (
+    USER_SETTING_DEFINITIONS,
+    validate_value,
+)
 
 
 def test_onboarding_settings_registered():

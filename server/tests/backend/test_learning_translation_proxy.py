@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from apps.backend.app.errors import ErrorCode
 from apps.backend.app.auth import deps
+from apps.backend.app.errors import ErrorCode
 from packages.db.models.learning.topic import LearningTopic
 from packages.db.models.user import User
 

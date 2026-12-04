@@ -264,7 +264,6 @@ class TestRollbackEndpoint:
         """POST /rollback sets is_archived=True and updates status."""
         from apps.backend.app.models.asset import Asset
         from apps.backend.app.models.category import Category
-        from apps.backend.app.models.user import User
         from apps.backend.app.utils.snowflake import next_id
 
         me_resp = client.get("/api/v1/auth/me", headers=auth_headers)
@@ -357,6 +356,7 @@ class TestExtractionHelpers:
     def test_excel_extraction(self):
         """Excel upload produces structured text."""
         import openpyxl
+
         from apps.backend.app.routers.import_report import _extract_excel_to_text
 
         wb = openpyxl.Workbook()

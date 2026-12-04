@@ -1072,8 +1072,8 @@ def test_overview_rental_cross_family_isolation(client, auth_headers, db):
     from datetime import date
 
     from apps.backend.app.models.family import Family
-    from apps.backend.app.models.user import User
     from apps.backend.app.models.rental_contract import RentalContract
+    from apps.backend.app.models.user import User
     from apps.backend.app.utils.snowflake import next_id
 
     # Create another family with a user and a rental contract

@@ -1,5 +1,7 @@
 """Tests for validation_error_handler field mapping and locale messages."""
 
+from typing import Any, cast
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -37,9 +39,8 @@ def short_endpoint(body: ShortModel):
 
 
 # Register the same handlers as the main app
-from fastapi.exceptions import RequestValidationError  # noqa: E402
 
-from typing import Any, cast
+from fastapi.exceptions import RequestValidationError  # noqa: E402
 
 from apps.backend.app.error_handlers import validation_error_handler  # noqa: E402
 

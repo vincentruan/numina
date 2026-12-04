@@ -88,21 +88,23 @@ def test_translate_endpoint_success(client, override_auth):
         "assessment_prompt_zh": "请计算",
     }
 
-    with patch.object(
-        BackendClient, "get_family_ai_config",
-        new_callable=AsyncMock,
-        return_value={"providers": [provider_config]},
-    ):
-        with patch(
+    with (
+        patch.object(
+            BackendClient, "get_family_ai_config",
+            new_callable=AsyncMock,
+            return_value={"providers": [provider_config]},
+        ),
+        patch(
             "apps.agent.routers.translate.translate_topic",
             new_callable=AsyncMock,
             return_value=translated,
-        ):
-            resp = client.post(
-                "/translate/topic",
-                json={"name": "Addition", "description": "D", "evidence": [], "assessment_prompt": ""},
-                headers=_HEADERS,
-            )
+        ),
+    ):
+        resp = client.post(
+            "/translate/topic",
+            json={"name": "Addition", "description": "D", "evidence": [], "assessment_prompt": ""},
+            headers=_HEADERS,
+        )
     assert resp.status_code == 200
     data = resp.json()
     assert data["name_zh"] == "加法"
@@ -121,19 +123,21 @@ def test_translate_endpoint_llm_failure_returns_503(client, override_auth):
         "circuit_state": "closed",
     }
 
-    with patch.object(
-        BackendClient, "get_family_ai_config",
-        new_callable=AsyncMock,
-        return_value={"providers": [provider_config]},
-    ):
-        with patch(
+    with (
+        patch.object(
+            BackendClient, "get_family_ai_config",
+            new_callable=AsyncMock,
+            return_value={"providers": [provider_config]},
+        ),
+        patch(
             "apps.agent.routers.translate.translate_topic",
             new_callable=AsyncMock,
             side_effect=ValueError("LLM API key not configured"),
-        ):
-            resp = client.post(
-                "/translate/topic",
-                json={"name": "Test", "description": "D", "evidence": [], "assessment_prompt": ""},
-                headers=_HEADERS,
-            )
+        ),
+    ):
+        resp = client.post(
+            "/translate/topic",
+            json={"name": "Test", "description": "D", "evidence": [], "assessment_prompt": ""},
+            headers=_HEADERS,
+        )
     assert resp.status_code == 503

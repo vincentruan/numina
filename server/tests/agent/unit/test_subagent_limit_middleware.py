@@ -9,7 +9,6 @@ from apps.agent.services.runtime.subagent_limit_middleware import (
     SubagentLimitMiddleware,
 )
 
-
 _REGISTRY = "apps.agent.services.runtime.subagent_registry.FamilySubagentRegistry"
 _SANDBOX_CTX = "apps.agent.services.runtime.sandbox_provider.get_family_sandbox_context"
 
@@ -101,10 +100,12 @@ class TestSubagentLimitMiddleware:
         """ContextVar fallback reads family_id when no explicit value given."""
         mw = SubagentLimitMiddleware(max_concurrent=3)  # no init family_id
 
-        with patch(_SANDBOX_CTX, return_value="cv_family"):
-            with patch(_REGISTRY) as mock_reg:
-                mock_reg.count_active_for_family.return_value = 0
-                result = mw.check_subagent_spawn()
+        with (
+            patch(_SANDBOX_CTX, return_value="cv_family"),
+            patch(_REGISTRY) as mock_reg,
+        ):
+            mock_reg.count_active_for_family.return_value = 0
+            result = mw.check_subagent_spawn()
 
         assert result.allowed is True
         mock_reg.count_active_for_family.assert_called_with("cv_family")

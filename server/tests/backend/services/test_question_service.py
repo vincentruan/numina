@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 from apps.backend.app.errors import AppError
 from apps.backend.app.services.learning.question_service import (
     create_question,
-    get_question,
     list_questions,
     validate_question,
 )

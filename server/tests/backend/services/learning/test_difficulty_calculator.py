@@ -17,7 +17,6 @@ from packages.db.models.learning.practice import PracticeAttempt
 from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -302,7 +301,7 @@ class TestBatchUpdateEmpiricalDifficulty:
             )
         db.flush()
 
-        result = batch_update_empirical_difficulty(db)
+        batch_update_empirical_difficulty(db)
 
         # Should have skipped
         db.refresh(question)

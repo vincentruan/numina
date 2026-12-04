@@ -148,6 +148,9 @@ markers = [
 [tool.ruff]
 target-version = "py312"
 line-length = 88
+# Historical Alembic revisions are immutable generated artifacts. Keep them
+# out of lint runs so schema history stays byte-for-byte reviewable.
+extend-exclude = ["apps/backend/alembic/versions/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

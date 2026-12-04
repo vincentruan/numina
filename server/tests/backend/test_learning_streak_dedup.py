@@ -1,7 +1,7 @@
 """Tests for notification dedup fix — structured child_id/topic_id + auto-resolve on pass."""
 
+
 import pytest
-from datetime import UTC, datetime
 
 from apps.backend.app.services.learning.progress_service import (
     STREAK_THRESHOLD,

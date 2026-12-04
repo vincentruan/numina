@@ -638,7 +638,7 @@ def test_approve_education_reward_uses_streak_multiplied_amount(
     10-coin chore → actual_amount 15, with rate 2 → 30.0 yuan. Proves the rate
     applies to the bonus-inclusive amount.
     """
-    from datetime import UTC, datetime, timedelta
+    from datetime import datetime, timedelta
 
     from apps.backend.app.models.activity import Activity
     from apps.backend.app.models.chore import ChoreInstance

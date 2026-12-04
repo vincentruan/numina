@@ -6,16 +6,14 @@ correct types, defaults, and nullability after the mixin extraction.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
-from packages.db.mixins import CircuitBreakerMixin
-
 # Backend models registered on the shared Base — imported for metadata.
 from apps.backend.app.models.ai_provider_config import AIProviderConfig
-from apps.backend.app.models.family_web_search_provider import FamilyWebSearchProvider
 from apps.backend.app.models.asr_provider_config import ASRProviderConfig
+from apps.backend.app.models.family_web_search_provider import FamilyWebSearchProvider
 
 # Column names the mixin must provide.
 MIXIN_COLUMNS = [
@@ -101,12 +99,14 @@ class TestMixinFSMOperations:
 
     def test_record_failure_on_ai_provider(self, packages_db):
         """Simulate a transient failure cycle on AIProviderConfig."""
-        from apps.backend.app.services.circuit_breaker.config import CircuitBreakerConfig
+        from apps.backend.app.services.circuit_breaker.config import (
+            CircuitBreakerConfig,
+        )
         from apps.backend.app.services.circuit_breaker.fsm import CircuitBreakerFSM
         from apps.backend.app.services.circuit_breaker.types import FailureKind
 
         config = CircuitBreakerConfig()
-        now = datetime(2026, 9, 15, tzinfo=timezone.utc)
+        now = datetime(2026, 9, 15, tzinfo=UTC)
 
         cfg = AIProviderConfig(
             id=1,
@@ -121,7 +121,7 @@ class TestMixinFSMOperations:
 
         # Record failures up to threshold
         for _ in range(config.transient_failure_threshold):
-            t = CircuitBreakerFSM.record_failure(cfg, FailureKind.TRANSIENT_RATE_LIMIT, config, now)
+            CircuitBreakerFSM.record_failure(cfg, FailureKind.TRANSIENT_RATE_LIMIT, config, now)
 
         assert cfg.circuit_state == "open"
         assert cfg.circuit_reason == "transient_rate_limit"

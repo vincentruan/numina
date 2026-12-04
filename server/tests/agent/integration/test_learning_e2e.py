@@ -16,7 +16,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-
 # ---------------------------------------------------------------------------
 # 1. Shared bridge defaults to Redis
 # ---------------------------------------------------------------------------
@@ -34,9 +33,11 @@ async def test_shared_bridge_defaults_to_redis():
     from packages.stream_bridge.redis import NuminaRedisStreamBridge
 
     # Patch the module-level singleton so we don't pollute other tests.
-    with patch("apps.backend.app.services.bridge_consumer._shared_bridge", None):
-        with patch.dict(os.environ, {"STREAM_BRIDGE_TYPE": "redis"}):
-            bridge = get_shared_bridge()
+    with (
+        patch("apps.backend.app.services.bridge_consumer._shared_bridge", None),
+        patch.dict(os.environ, {"STREAM_BRIDGE_TYPE": "redis"}),
+    ):
+        bridge = get_shared_bridge()
 
     assert isinstance(bridge, NuminaRedisStreamBridge), (
         f"Expected NuminaRedisStreamBridge, got {type(bridge).__name__}"

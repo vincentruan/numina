@@ -1,10 +1,11 @@
 """Tests for review dual-track: AI auto-pass + parent override + circuit breaker."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
 
+from apps.backend.app.services.learning import session_service
 from apps.backend.app.services.learning.progress_service import (
     AUTO_PASS_THRESHOLD,
     CONSECUTIVE_OVERRIDE_LIMIT,
@@ -15,7 +16,6 @@ from apps.backend.app.services.learning.progress_service import (
     is_ai_auto_pass_paused,
     override_review,
 )
-from apps.backend.app.services.learning import session_service
 from packages.db.models.learning.progress import LearningProgress
 from packages.db.models.learning.session import LearningSession
 from packages.db.models.learning.topic import LearningTopic
@@ -352,7 +352,7 @@ class TestReviewDueTopicInTodayEndpoint:
     ):
         """A mastered topic with next_review_at in the past appears as review_due_topic."""
         child_id = child_user["id"]
-        past = datetime.now(timezone.utc) - timedelta(days=1)
+        past = datetime.now(UTC) - timedelta(days=1)
         _make_progress(
             db,
             child_id,
@@ -390,7 +390,7 @@ class TestEndSessionDualTrack:
         db.add(session)
         db.flush()
 
-        result = session_service.end_session(db, session.id, score=0.85)
+        session_service.end_session(db, session.id, score=0.85)
 
         db.refresh(progress)
         assert progress.mastery_level == "mastered"
@@ -410,7 +410,7 @@ class TestEndSessionDualTrack:
         db.add(session)
         db.flush()
 
-        result = session_service.end_session(db, session.id, score=0.5)
+        session_service.end_session(db, session.id, score=0.5)
 
         db.refresh(progress)
         assert progress.mastery_level == "parent_review"

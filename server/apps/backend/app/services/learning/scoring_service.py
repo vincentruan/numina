@@ -1,7 +1,9 @@
 """Auto-grading service for practice answers."""
 
+from apps.backend.app.services.learning.symbolic_equivalence import (
+    numeric_or_symbolic_eq,
+)
 from packages.core.logging import get_logger
-from apps.backend.app.services.learning.symbolic_equivalence import numeric_or_symbolic_eq
 
 logger = get_logger(__name__)
 

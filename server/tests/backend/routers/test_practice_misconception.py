@@ -5,7 +5,10 @@ import json
 import pytest
 from sqlalchemy.orm import Session
 
-from packages.db.models.learning.misconception import Misconception, MisconceptionDetection
+from packages.db.models.learning.misconception import (
+    Misconception,
+    MisconceptionDetection,
+)
 from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
 

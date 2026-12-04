@@ -5,13 +5,10 @@ import json
 import pytest
 
 from apps.backend.app.services.learning.misconception_detector import (
-    detect_misconception,
     _extract_fractions_from_question,
-    _algo_fraction_add_numerators,
-    _algo_fraction_add_product_denominator,
+    detect_misconception,
 )
 from packages.db.models.learning.misconception import Misconception
-
 
 # The `db` fixture is provided by tests/backend/conftest.py (in-memory SQLite with tables).
 

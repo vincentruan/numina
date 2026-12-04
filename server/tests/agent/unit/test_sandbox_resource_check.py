@@ -183,6 +183,7 @@ class TestMeasureUsagePartialFailure:
         """Unreadable files are tolerated but logged at WARNING."""
         import logging
         import os
+
         from apps.agent.services.runtime.sandbox_resource_check import _measure_usage
 
         root = tmp_path / "sandbox"

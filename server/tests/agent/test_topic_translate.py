@@ -5,7 +5,6 @@ import json
 import pytest
 
 from apps.agent.services.topic_translate import (
-    TRANSLATION_SYSTEM_PROMPT,
     translate_topic,
 )
 
@@ -85,16 +84,18 @@ async def test_translate_topic_missing_key_raises():
 
     from apps.agent.core.llm import LLMClient
 
-    with patch.object(
-        LLMClient, "complete_json",
-        new_callable=AsyncMock,
-        return_value=json.dumps({"name_zh": "X"}),  # missing other keys
+    with (
+        patch.object(
+            LLMClient, "complete_json",
+            new_callable=AsyncMock,
+            return_value=json.dumps({"name_zh": "X"}),  # missing other keys
+        ),
+        pytest.raises(ValueError, match="missing required key"),
     ):
-        with pytest.raises(ValueError, match="missing required key"):
-            await translate_topic(
-                {"name": "T", "description": "D", "evidence": [], "assessment_prompt": ""},
-                _make_ai_config(),
-            )
+        await translate_topic(
+            {"name": "T", "description": "D", "evidence": [], "assessment_prompt": ""},
+            _make_ai_config(),
+        )
 
 
 @pytest.mark.asyncio
@@ -108,12 +109,11 @@ async def test_translate_topic_malformed_json_raises():
         LLMClient, "complete_json",
         new_callable=AsyncMock,
         return_value="not json at all",
-    ):
-        with pytest.raises(ValueError, match="malformed|JSON|json"):
-            await translate_topic(
-                {"name": "T", "description": "D", "evidence": [], "assessment_prompt": ""},
-                _make_ai_config(),
-            )
+    ), pytest.raises(ValueError, match="malformed|JSON|json"):
+        await translate_topic(
+            {"name": "T", "description": "D", "evidence": [], "assessment_prompt": ""},
+            _make_ai_config(),
+        )
 
 
 @pytest.mark.asyncio

@@ -19,8 +19,8 @@ from pathlib import Path
 # Ensure the server workspace is importable.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from packages.db.session import SessionLocal
 from packages.db.models.learning.topic import LearningDependency
+from packages.db.session import SessionLocal
 
 
 def update_inferred_bridges(

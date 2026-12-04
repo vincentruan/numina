@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from apps.backend.app.config import settings
 from apps.backend.app.middleware.rate_limit import RateLimitMiddleware
-from packages.core.cache import get_cache, init_cache, reset_cache
+from packages.core.cache import init_cache, reset_cache
 
 
 def _create_mock_jwt(user_id: str) -> str:

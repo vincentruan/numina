@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from packages.db.models.learning.assignment import LearningAssignment
@@ -10,7 +9,6 @@ from packages.db.models.learning.progress import LearningProgress
 from packages.db.models.learning.session import LearningSession
 from packages.db.models.learning.topic import LearningDependency, LearningTopic
 from tests.backend.conftest import child_login_two_phase
-
 
 # ── helpers ──────────────────────────────────────────────────────────────
 

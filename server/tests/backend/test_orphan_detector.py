@@ -164,20 +164,15 @@ class TestScanAndRecover:
 
         mock_db = MagicMock()
 
-        with patch(
-            "apps.backend.app.services.orphan_detector.packages.db.session.SessionLocal",
-            return_value=mock_db,
-        ) if False else patch(
-            "packages.db.session.SessionLocal",
-            return_value=mock_db,
-        ), patch(
-            "apps.backend.app.services.ai_task_service.AITaskService.get_stale_running_tasks",
-            side_effect=RuntimeError("DB unreachable"),
+        with (
+            patch("packages.db.session.SessionLocal", return_value=mock_db),
+            patch(
+                "apps.backend.app.services.ai_task_service.AITaskService.get_stale_running_tasks",
+                side_effect=RuntimeError("DB unreachable"),
+            ),
+            pytest.raises(RuntimeError),
         ):
-            # Should not raise — the exception is caught in the finally block
-            # but we need to handle it in the caller
-            with pytest.raises(RuntimeError):
-                _scan_and_recover_sync()
+            _scan_and_recover_sync()
 
         # Verify session was closed despite the exception
         mock_db.close.assert_called_once()
@@ -189,6 +184,7 @@ class TestOrphanDetectorLoop:
     async def test_loop_cancels_cleanly(self):
         """orphan_detector_loop re-raises CancelledError on shutdown."""
         import asyncio
+
         from apps.backend.app.services.orphan_detector import orphan_detector_loop
 
         with patch(
@@ -205,6 +201,7 @@ class TestOrphanDetectorLoop:
     async def test_loop_continues_after_scan_error(self):
         """When _scan_and_recover raises, the loop logs and continues."""
         import asyncio
+
         from apps.backend.app.services.orphan_detector import orphan_detector_loop
 
         call_count = 0

@@ -9,7 +9,6 @@ Verifies the U9-U21 implementation:
 Run: cd server && python tests/integration/test_v2_aitask_smoke.py
 Requires: backend on :8000, agent on :8001, frontend on :5173
 """
-import json
 import sys
 
 import httpx

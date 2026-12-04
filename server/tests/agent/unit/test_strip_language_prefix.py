@@ -1,6 +1,5 @@
 """Unit tests for ``strip_language_prefix`` and title-generation helpers."""
 
-import pytest
 
 from apps.agent.services.runtime.run_extras import (
     _text_fallback_title,
