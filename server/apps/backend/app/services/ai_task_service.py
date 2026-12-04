@@ -1,5 +1,6 @@
 """AI 任务状态服务 — 管理长任务的生命周期。"""
 
+import contextlib
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -320,10 +321,8 @@ class AITaskService:
             # Guard the rollback itself — if the session is fatally broken
             # (connection lost, pool exhausted), rollback could raise a
             # secondary exception that masks the original error.
-            try:
+            with contextlib.suppress(Exception):
                 db.rollback()
-            except Exception:
-                pass
             logger.exception(
                 "[ai-task] fail_task failed — task %s may remain in running state",
                 task_id,

@@ -6,11 +6,9 @@ import fakeredis.aioredis
 import pytest
 
 from packages.core.cache import keys
-from packages.core.cache.base import Cache
 from packages.core.cache.factory import get_cache, init_cache, reset_cache
 from packages.core.cache.memory import MemoryCache
 from packages.core.cache.redis import RedisCache
-
 
 # =============================================================================
 # MemoryCache — Value operations

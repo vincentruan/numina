@@ -1,6 +1,5 @@
 """Tests for Bayesian Knowledge Tracing (BKT) estimator."""
 
-import json
 
 import pytest
 from sqlalchemy.orm import Session
@@ -11,7 +10,6 @@ from apps.backend.app.services.learning.adaptive_service import (
 )
 from packages.db.models.family import Family
 from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
-from packages.db.models.learning.progress import LearningProgress
 from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
 from packages.db.models.user import User

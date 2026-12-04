@@ -55,4 +55,22 @@ describe('OceanNodeOverlay', () => {
     )
     expect(source).toMatch(/\.ocean-node-label\s*\{[^}]*box-sizing:\s*border-box/s)
   })
+
+  it('wraps long names instead of truncating them', () => {
+    const wrapper = mount(OceanNodeOverlay, {
+      props: {
+        labels: [{
+          id: 'long', screenX: 120, screenY: 300, displayName: '超长学科名称'.repeat(6),
+          icon: '📐', masteredCount: 2, topicCount: 5, selected: false,
+        }],
+      },
+    })
+    expect(wrapper.get('.ocean-node-label__name').text()).toBe('超长学科名称'.repeat(6))
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/learning/ocean3d/OceanNodeOverlay.vue'),
+      'utf8',
+    )
+    expect(source).toMatch(/\.ocean-node-label__name\s*\{[^}]*white-space:\s*normal/s)
+    expect(source).toMatch(/\.ocean-node-label__name\s*\{[^}]*-webkit-line-clamp:\s*2/s)
+  })
 })

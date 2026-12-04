@@ -1,7 +1,8 @@
 """Verify backend triggers agent run and subscribes to Redis directly."""
-import pytest
-from unittest.mock import AsyncMock, MagicMock
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 
 @pytest.mark.asyncio

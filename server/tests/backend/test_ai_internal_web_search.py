@@ -1,5 +1,4 @@
 # server/tests/backend/test_ai_internal_web_search.py
-from unittest.mock import patch
 
 import pytest
 
@@ -8,10 +7,10 @@ from apps.backend.app.models.family_mcp_server import FamilyMCPServer
 from apps.backend.app.models.family_web_search_provider import FamilyWebSearchProvider
 from apps.backend.app.services.ai_crypto import encrypt_api_key
 from apps.backend.app.utils.snowflake import next_id
-from packages.security.service_auth.agent_jwt import create_agent_token
 
 # Set SECRET_KEY before create_agent_token calls (singleton settings)
 from packages.core.settings import settings as _core_settings
+from packages.security.service_auth.agent_jwt import create_agent_token
 
 _core_settings.SECRET_KEY = "test-secret-key-for-jwt-tests"
 _FAMILY_ID = "1001"

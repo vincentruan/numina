@@ -249,8 +249,11 @@ def compute_next_review(progress: LearningProgress) -> datetime:
     elif stability <= 2.0:
         interval_days = 6
     else:
-        # Iₙ = Iₙ₋₁ × ease_factor, approximated via stability exponent
-        interval_days = max(1, int(6 * (ease ** (stability - 2))))
+        # Iₙ = Iₙ₋₁ × ease_factor, approximated via stability exponent.
+        # Cap at one year: an unbounded exponent can exceed
+        # datetime.timedelta's C-int range after repeated mastery transitions.
+        exponential_days = 6 * (ease ** min(stability - 2, 100))
+        interval_days = min(365, max(1, int(exponential_days)))
 
     return datetime.now(UTC) + timedelta(days=interval_days)
 

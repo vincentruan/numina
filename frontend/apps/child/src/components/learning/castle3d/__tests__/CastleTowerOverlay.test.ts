@@ -16,6 +16,8 @@ const label: CastleTowerLabel = {
   screenY: 250,
   name: '数学',
   icon: '📐',
+  accent: '#4f78c4',
+  levelLabel: 'Lv.1',
   mastered: 4,
   total: 10,
   selected: false,
@@ -41,9 +43,9 @@ describe('CastleTowerOverlay', () => {
     const wrapper = mountOverlay()
     const button = wrapper.get('[data-test="castle-tower-label"]')
     expect(button.text()).toContain('数学')
-    expect(button.text()).toContain('4/10')
+    expect(button.text()).not.toContain('4/10')
     expect(button.attributes('aria-label')).toBe(
-      '数学塔，已掌握 4 个，共 10 个',
+      '数学 Lv.1塔，已掌握 4 个，共 10 个',
     )
   })
 
@@ -59,7 +61,7 @@ describe('CastleTowerOverlay', () => {
     expect(button.attributes('type')).toBe('button')
     expect(button.attributes('style')).toContain('left: 100px')
     expect(button.attributes('style')).toContain('top: 250px')
-    expect(button.attributes('style')).toContain('width: 120px')
+    expect(button.attributes('style')).toContain('width: 88px')
     expect(button.classes()).toContain('castle-tower-label--selected')
     expect(button.attributes('aria-pressed')).toBe('true')
   })
@@ -78,12 +80,12 @@ describe('CastleTowerOverlay', () => {
     })
   })
 
-  it('matches the 120x44 collision box with bounded, ellipsized CSS', () => {
+  it('matches the 100x44 collision box with full names on two lines', () => {
     const wrapper = mountOverlay([{ ...label, name: '超长学科名称'.repeat(6) }])
     const button = wrapper.get('[data-test="castle-tower-label"]')
     const name = button.get('.castle-tower-label__name')
     // The overlay's fixed width must match the projection collision box.
-    expect(button.attributes('style')).toContain('width: 120px')
+    expect(button.attributes('style')).toContain('width: 88px')
     expect(name.text()).toBe('超长学科名称'.repeat(6))
 
     // CSS contract lives in the component file; assert declarations by
@@ -97,10 +99,11 @@ describe('CastleTowerOverlay', () => {
     const nameRule = source.match(/\.castle-tower-label__name\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(pillRule).toContain('box-sizing: border-box')
     expect(pillRule).toContain('min-height: 44px')
-    expect(pillRule).toContain('max-width: 160px')
+    expect(pillRule).toContain('max-width: 96px')
     expect(pillRule).toContain('overflow: hidden')
     expect(pillRule).toContain('transform: translate(-50%, -100%)')
     expect(nameRule).toContain('text-overflow: ellipsis')
-
+    expect(nameRule).toContain('white-space: nowrap')
+    expect(pillRule).toContain('line-height: 1.05')
   })
 })

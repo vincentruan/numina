@@ -46,6 +46,7 @@ class TestSyncBridgeRedis:
 
     def setup_method(self):
         import fakeredis.aioredis
+
         from packages.core.cache import RedisCache
 
         cache = RedisCache.__new__(RedisCache)
@@ -100,6 +101,7 @@ class TestCrossProcessSharing:
         from datetime import UTC, datetime
 
         import fakeredis.aioredis
+
         from packages.core.cache import RedisCache
 
         fake = fakeredis.aioredis.FakeRedis(decode_responses=True)

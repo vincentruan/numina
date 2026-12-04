@@ -362,7 +362,7 @@ def test_check_device_inactive_user(client, auth_headers, db):
 
 def test_check_device_rate_limited_by_ip(client, auth_headers):
     """POST /auth/device/check is rate-limited to 30/min per IP."""
-    from packages.core.cache import reset_cache, init_cache
+    from packages.core.cache import init_cache, reset_cache
     reset_cache()
     init_cache(backend='memory')
 

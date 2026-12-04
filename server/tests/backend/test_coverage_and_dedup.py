@@ -43,6 +43,7 @@ def topics_for_coverage(db: Session):
 def _make_question(db: Session, topic_id: int, stem: str, difficulty: int = 1) -> Question:
     """Helper to create a question directly."""
     import json
+
     from apps.backend.app.services.learning.question_seeder import _compute_content_hash
 
     answer = {"answer": 42}
@@ -121,7 +122,6 @@ def test_coverage_by_subject(db: Session, topics_for_coverage):
 
 def test_check_duplicate_detects_match(db: Session, topics_for_coverage):
     """check_duplicate returns True for matching stem+answer."""
-    import json
     _make_question(db, topics_for_coverage[0].id, "What is 1+1?")
 
     assert check_duplicate(db, "What is 1+1?", {"answer": 42}) is True

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from packages.db.mixins.json_text import json_text
 
 

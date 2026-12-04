@@ -16,8 +16,9 @@
           </span>
         </header>
 
-        <!-- Bricks mirror the 3D count, so the 2 states never disagree -->
-        <div class="tower-floor__bricks" :aria-label="floorA11y(floor)">
+        <!-- Bricks represent mastered topics only: learning/review-due
+             topics are shown by the window affordances below. -->
+        <div v-if="brickCount(floor) > 0" class="tower-floor__bricks" :aria-label="floorA11y(floor)">
           <i
             v-for="n in brickCount(floor)"
             :key="n"
@@ -85,9 +86,8 @@ function floorState(floor: CastleFloor): 'mastered' | 'decayed' | 'learning' | '
 }
 
 function brickCount(floor: CastleFloor): number {
-  if (floor.total_count === 0) return 0
-  const ratio = (floor.mastered_count + floor.learning_count) / floor.total_count
-  return ratio === 0 ? 0 : Math.max(1, Math.round(ratio * MAX_BRICKS_PER_FLOOR))
+  if (floor.mastered_count <= 0 || floor.total_count <= 0) return 0
+  return Math.max(1, Math.round((floor.mastered_count / floor.total_count) * MAX_BRICKS_PER_FLOOR))
 }
 
 function windowsFor(floor: CastleFloor): CastleWindow[] {
@@ -132,6 +132,7 @@ function windowA11y(win: CastleWindow): string {
   overflow-y: auto;
   overflow-x: hidden;
   padding: var(--space-md);
+  padding-bottom: calc(var(--space-md) + 72px);
   box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
 }

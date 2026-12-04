@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore, useChildAuthStore, setUser } from '@numina/auth'
+import { toChildUser } from '@/utils/childSession'
 import { getMainBaseUrl } from '@/utils/mainApp'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
@@ -212,13 +213,7 @@ async function verifyChildSession(): Promise<boolean> {
     const user = await authStore.fetchChildMe()
     if (user?.role === 'child') {
       // Populate childAuthStore so child components can access childUser
-      childAuthStore.childUser = {
-        id: String(user.id),
-        username: user.username,
-        display_name: user.display_name,
-        avatar_color: user.avatar_color,
-        is_active: true,
-      }
+      childAuthStore.childUser = toChildUser(user)
       // Cache user in child app's localStorage for subsequent checks
       setUser(user)
       childSessionVerified = true
@@ -277,6 +272,8 @@ router.beforeEach(async (to, _from, next) => {
 
   // If we already have a cached child user, proceed without API call
   if (cachedUser?.role === 'child') {
+    // Cached user is the only profile source on a refresh: hydrate the UI store.
+    useChildAuthStore().childUser = toChildUser(cachedUser)
     next()
     return
   }

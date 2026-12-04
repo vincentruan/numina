@@ -1,20 +1,20 @@
 """Tests for Phase 5 practice service additions: weak topics, history, detail."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
-from packages.db.models.learning.topic import LearningTopic
-from packages.db.models.learning.question import Question
-from packages.db.models.learning.practice import PracticeSession, PracticeAttempt
-from packages.db.models.learning.progress import LearningProgress
 from apps.backend.app.services.learning.practice_service import (
+    get_session_detail,
     get_weak_topics,
     list_sessions,
-    get_session_detail,
 )
+from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
+from packages.db.models.learning.progress import LearningProgress
+from packages.db.models.learning.question import Question
+from packages.db.models.learning.topic import LearningTopic
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def test_get_weak_topics_sorted_by_accuracy(db: Session, topic, question):
     db.flush()
 
     # Add 3 correct attempts on topic1 (across different sessions to avoid UQ)
-    for i in range(3):
+    for _i in range(3):
         s = PracticeSession(
             child_id=1, topic_id=topic.id, session_mode="practice",
             question_ids_json=json.dumps([question.id]), source="adaptive",
@@ -149,7 +149,7 @@ def test_get_weak_topics_sorted_by_accuracy(db: Session, topic, question):
         ))
 
     # Add 3 wrong attempts on topic2 (each in its own session)
-    for i in range(3):
+    for _i in range(3):
         s2 = PracticeSession(
             child_id=1, topic_id=topic2.id, session_mode="practice",
             question_ids_json=json.dumps([q2.id]), source="adaptive",

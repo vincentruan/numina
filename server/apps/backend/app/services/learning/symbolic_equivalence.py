@@ -107,12 +107,9 @@ def symbolic_eq(expr1_str: str, expr2_str: str) -> bool | None:
             return True
 
         # Method 3: Check if they have the same simplified form
-        if sympy.simplify(expr1) == sympy.simplify(expr2):
-            return True
-
         # If we get here, they're likely different
         # But we can't be 100% sure for all cases
-        return False
+        return sympy.simplify(expr1) == sympy.simplify(expr2)
 
     except Exception as e:
         logger.debug("Symbolic equivalence check failed: %s", e)

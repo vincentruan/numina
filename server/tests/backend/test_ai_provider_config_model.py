@@ -56,8 +56,9 @@ def test_ai_config_create_gemini_accepts_valid():
 
 def test_ai_config_create_gemini_rejects_base_url():
     """AIConfigCreate rejects base_url when provider is gemini."""
-    from apps.backend.app.schemas.ai_config import AIConfigCreate
     import pytest
+
+    from apps.backend.app.schemas.ai_config import AIConfigCreate
 
     with pytest.raises(Exception) as exc_info:
         AIConfigCreate(

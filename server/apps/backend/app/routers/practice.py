@@ -120,8 +120,8 @@ def batch_get_questions(
     """
     try:
         question_ids_int = [int(qid) for qid in req.question_ids]
-    except (ValueError, TypeError):
-        raise AppError(ErrorCode.VALIDATION_ERROR, details="Invalid question ID format")
+    except (ValueError, TypeError) as exc:
+        raise AppError(ErrorCode.VALIDATION_ERROR, details="Invalid question ID format") from exc
 
     questions = (
         db.query(QuestionModel)
@@ -757,8 +757,8 @@ def batch_review_questions(
     # Validate and convert string IDs to int for DB query
     try:
         question_ids_int = [int(qid) for qid in body.question_ids]
-    except (ValueError, TypeError):
-        raise AppError(ErrorCode.VALIDATION_ERROR, details="Invalid question ID format")
+    except (ValueError, TypeError) as exc:
+        raise AppError(ErrorCode.VALIDATION_ERROR, details="Invalid question ID format") from exc
 
     # Single bulk UPDATE — avoids N+1 SELECT loop.
     filter_ = [

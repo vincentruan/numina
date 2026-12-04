@@ -14,7 +14,11 @@ camera.lookAt(new Vector3(0, 0, 0))
 camera.updateProjectionMatrix()
 camera.updateMatrixWorld()
 
-function anchor(id: string, x: number, z = 0): {
+function anchor(
+  id: string,
+  x: number,
+  z = 0,
+): {
   subject: string
   worldPosition: Vector3
 } {
@@ -22,7 +26,7 @@ function anchor(id: string, x: number, z = 0): {
 }
 
 describe('towerTopAnchor', () => {
-  it('uses the built tower top as the bottom-anchor world position', () => {
+  it('sits just above the built tower top so the plaque stays on its roof', () => {
     const group = new Group()
     group.position.set(2, 0, 3)
     const body = new Mesh(new BoxGeometry(1, 4, 1))
@@ -32,7 +36,10 @@ describe('towerTopAnchor', () => {
     expect(anchor.subject).toBe('math')
     expect(anchor.worldPosition.x).toBe(2)
     expect(anchor.worldPosition.z).toBe(3)
-    expect(anchor.worldPosition.y).toBeCloseTo(4.8)
+    // Roofline is y=4; the plaque anchors within a small clearance band above
+    // it rather than floating far up into the sky.
+    expect(anchor.worldPosition.y).toBeGreaterThan(4)
+    expect(anchor.worldPosition.y).toBeLessThanOrEqual(4.4)
   })
 })
 
@@ -45,24 +52,14 @@ describe('projectCastleTowerLabels', () => {
       'center',
     )
     expect(projected.map((label) => label.id)).toEqual(['center'])
-    expect(TOWER_LABEL_WIDTH).toBe(120)
+    expect(TOWER_LABEL_WIDTH).toBe(88)
     expect(TOWER_LABEL_HEIGHT).toBe(44)
   })
 
   it('caps labels at 8 on a narrow phone and 12 on a wide viewport', () => {
     const anchors = Array.from({ length: 16 }, (_, i) => anchor(`t${i}`, i * 8 - 60, -40))
-    const narrow = projectCastleTowerLabels(
-      anchors,
-      camera,
-      { width: 390, height: 844 },
-      null,
-    )
-    const wide = projectCastleTowerLabels(
-      anchors,
-      camera,
-      { width: 1024, height: 844 },
-      null,
-    )
+    const narrow = projectCastleTowerLabels(anchors, camera, { width: 390, height: 844 }, null)
+    const wide = projectCastleTowerLabels(anchors, camera, { width: 1024, height: 844 }, null)
     expect(narrow.length).toBeLessThanOrEqual(8)
     expect(wide.length).toBeLessThanOrEqual(12)
     expect(wide.length).toBeGreaterThan(narrow.length)

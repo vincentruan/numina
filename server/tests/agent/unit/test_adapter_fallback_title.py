@@ -12,8 +12,9 @@ arrives via ``bridge.publish`` after the stream on the first turn.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from typing import Any, AsyncGenerator
+from typing import Any
 from unittest.mock import patch
 
 import pytest

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Responsive Layout Upgrade Ideation</title>
+<style>
+:root{--bg:#faf8f4;--paper:#fffdf9;--ink:#25231f;--muted:#655f55;--line:#e4ded3;--accent:#8c4b2f;--accent-soft:#f3e6dc;--blue:#3f6078;--blue-soft:#e8eff4;--green:#4e6b52;--green-soft:#e9f0e8;--shadow:0 8px 28px rgba(58,45,32,.08);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6}
+.wrap{max-width:960px;margin:0 auto;padding:48px 24px 80px}
+header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:28px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.08;margin:10px 0 12px;letter-spacing:-.03em}
+h2{font-size:26px;margin:44px 0 16px;padding-top:10px;border-top:1px solid var(--line)}
+h3{font-size:19px;margin:0 0 8px;line-height:1.3}
+p{margin:8px 0}
+.meta-line{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.chip{display:inline-block;border-radius:999px;background:var(--accent-soft);color:var(--accent);padding:3px 10px;font-size:12px;font-weight:700}
+details{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+summary{cursor:pointer;font-weight:650}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:12px 0 0;font-size:14px}
+dt{font-weight:700}dd{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.section-note{color:var(--muted);font-size:14px}
+.axes{counter-reset:axis;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.axes li{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+.axes li:before{counter-increment:axis;content:"Axis " counter(axis) " · ";font-weight:700;color:var(--accent)}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 22px}
+.jump a{font-size:13px;color:var(--blue);text-decoration:none;border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 11px}
+.jump a:hover{border-color:var(--blue)}
+article.idea{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px;margin:18px 0;box-shadow:var(--shadow);scroll-margin-top:16px}
+.rank{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.rank .num{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--accent);color:#fff;font-weight:800}
+.badges{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 14px}
+.badge{font-size:12px;padding:3px 9px;border-radius:999px;background:#f1eee8;color:var(--muted);font-weight:650}
+.badge.axis{background:var(--blue-soft);color:var(--blue)}
+.badge.conf{background:var(--green-soft);color:var(--green)}
+dl.idea-fields{grid-template-columns:110px 1fr;gap:8px 14px;font-size:14px}
+dl.idea-fields dt{color:var(--accent)}
+figure{margin:16px 0 6px;padding:12px;background:#fbfaf7;border:1px solid var(--line);border-radius:12px}
+figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+svg{display:block;width:100%;height:auto;max-width:720px;margin:0 auto}
+.label{font:600 12px ui-sans-serif,system-ui,sans-serif;fill:#25231f}
+.halo{fill:#fffdf9;stroke:#fffdf9;stroke-width:5;stroke-linejoin:round;paint-order:stroke}
+table{width:100%;border-collapse:collapse;background:var(--paper);font-size:13px}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+th{background:#f3efe8;color:var(--muted);font-size:12px;letter-spacing:.03em;text-transform:uppercase}
+.table-scroll{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#f3efe8;padding:1px 4px;border-radius:4px}
+@media(prefers-color-scheme:dark){:root{--bg:#191817;--paper:#242220;--ink:#f2ede5;--muted:#b9b0a2;--line:#3b3732;--accent:#e3a07d;--accent-soft:#463227;--blue:#9dc6e6;--blue-soft:#263947;--green:#a9caa9;--green-soft:#2b3b2b;--shadow:0 8px 28px rgba(0,0,0,.22);color-scheme:dark}figure{background:#1f1e1c}th{background:#302d2a}.halo{fill:#242220;stroke:#242220}}
+@media(max-width:600px){.wrap{padding:28px 16px 56px}dl.idea-fields{grid-template-columns:1fr;gap:2px}dl.idea-fields dt{margin-top:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="eyebrow">Ideation · grounded in the Numina frontend</div>
+<h1>Responsive Layout Upgrade</h1>
+<div class="meta-line"><span>Date: 2026-11-30</span><span>Focus: Tablet / large touch screen support, mobile-first</span></div>
+<details><summary>Document metadata</summary><dl><dt>topic</dt><dd>responsive-layout-upgrade</dd><dt>mode</dt><dd>repo-grounded</dd></dl></details>
+</header>
+
+<section id="grounding-context">
+<h2>Grounding Context</h2>
+<p>Numina is a mobile-first Vue 3 + TypeScript + Vite + Vant 4 family-finance and child-learning web app. Main and child shells use KeepAlive, fixed bottom tab bars, safe-area padding, CSS variables, scoped styles, and distinct visual languages. The brief requires phone, portrait tablet, landscape tablet, and large touch-screen support without a new UI framework, Tailwind, Options API, type escapes, duplicate components, business/API/backend changes, or mobile regressions.</p>
+<p><strong>Codebase context.</strong> Breakpoints are scattered and inconsistent: main uses 320/359/375/400/420/428/767/768 values and has overlapping <code>max-width:768</code> and <code>min-width:768</code> rules; child has only 359 and two 768 rules. There is no shared breakpoint module, no shared content shell, and no JS <code>matchMedia</code> composable. Dashboard and FinanceHub remain single-column stacks; large screens stretch cards while the tab bar remains full-width and bottom-centered. ECharts components use <code>vue-echarts autoresize</code>, but several chart heights are fixed at 200–240px. Child 3D/Tutor surfaces hard-code <code>100vh</code> or <code>calc(100vh - 50px)</code> and use window resize handlers; KnowledgeOcean caps at 560px and uses <code>dvh</code>.</p>
+<p><strong>Past learnings.</strong> Existing conventions treat tablet as an additive mobile-first layer with 768/1024 width steps and a 44×44px touch target rule. Documented failures include dark-mode inline-style specificity, Vant overlays clipped by transformed/overflow-hidden ancestors, and Cytoscape.js selected for built-in touch gestures. External evidence favors content-driven breakpoints, media features over device categories, container queries for reusable components, defined chart/map containers with resize handling, and visual contracts for rotation/dark mode.</p>
+<p class="section-note">All ideas below were critiqued against this context. Nothing here is a requirement, plan, or implementation; it is a set of directions to choose from.</p>
+</section>
+
+<section id="topic-axes">
+<h2>Topic Axes</h2>
+<ol class="axes">
+<li>Shell &amp; navigation geometry — app shell, tab bar/rail, content width, safe areas, rotation.</li>
+<li>Adult finance information density — dashboard, finance lists/forms, charts.</li>
+<li>Child learning spaces &amp; touch interaction — child home, tasks, Learning OS, maps, Tutor.</li>
+<li>Shared visualization/overlay/theme continuity — charts, Cytoscape, Vant overlays, dark mode, KeepAlive/state, visual acceptance.</li>
+</ol>
+</section>
+
+<section id="ranked-ideas">
+<h2>Ranked Ideas</h2>
+<nav class="jump" aria-label="Jump to ranked idea">
+<a href="#idea-1">1 · One geometry contract</a><a href="#idea-2">2 · Rotation-safe contract</a><a href="#idea-3">3 · Finance workspace</a><a href="#idea-4">4 · Child landscape stage</a><a href="#idea-5">5 · Breakpoint drift as failure</a><a href="#idea-6">6 · Touch-target budget</a><a href="#idea-7">7 · Overlay Safe Harbor</a>
+</nav>
+
+<article class="idea" id="idea-1">
+<div class="rank"><span class="num">1</span><h3>One geometry contract for shell, breakpoints, content, stage and QA</h3></div>
+<p><strong>Description:</strong> Treat responsive geometry as one shared contract rather than a collection of page-local literals. CSS variables and a small <code>matchMedia</code> layer publish tier, orientation, content width, navigation inset, safe-area inset, chart/stage height, and touch-target minimum. The shell consumes it for nav placement; pages consume it for density; overlays consume it for placement; QA asserts it across the six target viewports. Phone values remain exactly today’s values.</p>
+<div class="badges"><span class="badge axis">Axis 1 · Shell &amp; navigation geometry</span><span class="badge conf">Confidence 92%</span><span class="badge">Complexity High</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> <code>MainLayout.vue:59</code> reserves <code>calc(50px + env(safe-area-inset-bottom))</code>; <code>AppTabBar.vue:73-87</code> fixes the bar and uses 10px labels; <code>docs/FRONTEND_COMPONENTS.md:301</code> documents one 768px rule while the apps contain 320/359/375/400/420/428/767/768 values and overlapping 768 branches. <code>reasoned:</code> one published contract makes shell, page, overlay, chart, and stage geometry agree under rotation.</dd>
+<dt>Rationale</dt><dd>This is the leverage point behind almost every other tablet move. Without it, each page will invent its own rail, gutter, chart height, and rotation behavior, then reintroduce today’s drift at larger sizes.</dd>
+<dt>Downsides</dt><dd>A cross-app contract is an architectural choice and could overreach if it tries to standardize visual identity; migration must be incremental and phone values must stay frozen.</dd>
+</dl>
+<figure><svg viewBox="0 0 680 220" role="img" aria-label="One published geometry contract feeding shell, pages, stage, overlay and QA"><rect x="30" y="78" width="180" height="64" rx="16" fill="#f3e6dc" stroke="#8c4b2f"/><text class="label halo" x="120" y="104" text-anchor="middle">Geometry contract</text><text class="label halo" x="120" y="123" text-anchor="middle">tier · inset · measure</text><path d="M210 110H265" stroke="#8c4b2f" stroke-width="2"/><path d="M265 110v-36h55M265 110v-12h55M265 110v36h55M265 110v12h55" stroke="#8c4b2f" stroke-width="2" fill="none"/><g fill="#e8eff4" stroke="#3f6078"><rect x="320" y="58" width="120" height="38" rx="10"/><rect x="320" y="82" width="120" height="38" rx="10"/><rect x="320" y="150" width="120" height="38" rx="10"/><rect x="320" y="106" width="120" height="38" rx="10"/></g><g class="label halo" text-anchor="middle"><text x="380" y="82">Shell / nav</text><text x="380" y="106">Finance density</text><text x="380" y="130">Child stage</text><text x="380" y="174">Overlay / QA</text></g><text class="label halo" x="520" y="104">One source of truth</text><path d="M440 110h66" stroke="#3f6078" stroke-width="2" stroke-dasharray="5 4"/></svg><figcaption>Directional shape: one contract fans out to shell, content, stage, overlays and acceptance.</figcaption></figure>
+</article>
+
+<article class="idea" id="idea-2">
+<div class="rank"><span class="num">2</span><h3>Rotation-safe tablet contract: publish mode, protect charts, stages, overlays and themes</h3></div>
+<p><strong>Description:</strong> Make orientation a first-class layout input, not a side effect of width. Publish a mode such as <code>compact</code>, <code>portrait-tablet</code>, <code>landscape-tablet</code>, and <code>large-touch</code>; pair it with invariants for chart resize, child stage geometry, overlay teleportation, token-driven paint, and KeepAlive state. Acceptance becomes one rotation trace through 768×1024 → 1024×768 → 1280×800, in both themes, rather than isolated screenshots.</p>
+<div class="badges"><span class="badge axis">Axis 4 · Shared visualization/overlay/theme continuity</span><span class="badge conf">Confidence 88%</span><span class="badge">Complexity Medium</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> both shells reserve fixed 50px/tabbar insets while child stages use <code>height:100vh</code> (<code>LearningCastle3DPage.vue:226</code>, <code>LearningOcean3DPage.vue:510</code>) and <code>SmartTutorPage.vue:47</code> uses <code>calc(100vh - 50px)</code>; ECharts height is 200–240px with <code>autoresize</code>; documented clipping and inline-style failures show why overlays and themes need explicit guards. <code>reasoned:</code> the requested 768×1024 and 1024×768 pair changes height more than width, so width-only breakpoints cannot model the real constraint.</dd>
+<dt>Rationale</dt><dd>Rotation is where hard-coded viewport heights, chart sizes, Vant overlays, dark-mode inline styles, and KeepAlive caches collide. A single contract plus a rotation trace catches failures that six clean stills can miss.</dd>
+<dt>Downsides</dt><dd>More acceptance machinery and some test stability work; screenshot baselines alone cannot prove behavior.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-3">
+<div class="rank"><span class="num">3</span><h3>Adult finance workspace: capped measure, triage zones, container-driven density</h3></div>
+<p><strong>Description:</strong> Give the adult app one readable content measure, then let Dashboard and FinanceHub spend extra width on parallel finance zones: position summary, action queue, and trend/evidence. Reuse existing cards and tabs; change grid areas and card density, not data contracts. Card and chart interiors adapt to the width they are actually given via container queries and fluid height tokens, so 768 portrait, 1024 landscape, and 1440 large touch get natural density without per-page breakpoint forks.</p>
+<div class="badges"><span class="badge axis">Axis 2 · Adult finance information density</span><span class="badge conf">Confidence 85%</span><span class="badge">Complexity High</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> <code>AssetAnalyticsPage.vue:697-700</code> already switches to <code>grid-template-columns:1fr 1fr</code> at 768; <code>FinanceHubPage.vue</code> remains a full-height tab stack; <code>MainLayout.vue</code> has no content cap; chart components use fixed 200–240px heights. <code>external:</code> publishing sets a comfortable measure before adding columns; MDN container queries support component-sized adaptation.</dd>
+<dt>Rationale</dt><dd>On a wide touch screen the finance job is comparison and triage, not reading a wider phone feed. Existing self-gating and lazy-expanding cards can be rearranged without changing their APIs.</dd>
+<dt>Downsides</dt><dd>Reading order changes at wide widths; product must accept a triage eye path and decide which zone leads. Forms may need a separate master/detail rule.</dd>
+</dl>
+<figure><svg viewBox="0 0 680 240" role="img" aria-label="Landscape adult finance workspace with summary, action queue and trend lanes"><rect x="20" y="30" width="640" height="180" rx="18" fill="#faf8f4" stroke="#e4ded3"/><rect x="42" y="52" width="170" height="136" rx="12" fill="#f3e6dc" stroke="#8c4b2f"/><text class="label halo" x="127" y="118" text-anchor="middle">Position summary</text><rect x="230" y="52" width="190" height="64" rx="12" fill="#e9f0e8" stroke="#4e6b52"/><text class="label halo" x="325" y="86" text-anchor="middle">Action queue</text><rect x="230" y="124" width="190" height="64" rx="12" fill="#e9f0e8" stroke="#4e6b52"/><text class="label halo" x="325" y="158" text-anchor="middle">Narrative / coach</text><rect x="438" y="52" width="200" height="136" rx="12" fill="#e8eff4" stroke="#3f6078"/><text class="label halo" x="538" y="118" text-anchor="middle">Trend + evidence</text><text class="label halo" x="340" y="230" text-anchor="middle">Width buys parallel tasks, not wider empty cards</text></svg><figcaption>Directional shape: the extra width becomes three purposeful lanes, not a stretched mobile stack.</figcaption></figure>
+</article>
+
+<article class="idea" id="idea-4">
+<div class="rank"><span class="num">4</span><h3>Child landscape learning stage: bounded 3D, semantic side HUD, touch floor</h3></div>
+<p><strong>Description:</strong> Stop treating the child 3D stage as a full-viewport phone canvas. On wide touch screens, bound and aspect-manage the stage, derive its size from a single shell-provided inset, and move HUD, progress, and next-topic controls into reclaimed side space. Knowledge maps can show overview and detail side by side when the container supports it. Keep clay art direction, stars, badges, gestures, and all 44px touch targets intact; don’t change task state machines or tutor streaming.</p>
+<div class="badges"><span class="badge axis">Axis 3 · Child learning spaces &amp; touch interaction</span><span class="badge conf">Confidence 78%</span><span class="badge">Complexity High</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> <code>LearningOcean3DPage.vue:414-421</code> reads stage client width/height and listens to <code>window.resize</code> while <code>:510</code> sets <code>height:100vh</code>; <code>KnowledgeOcean.vue:527-537</code> already caps at 560px and uses <code>dvh</code>; <code>LearningOcean3DPage.vue:491-492</code> enforces 44px HUD controls. <code>external:</code> Cytoscape.js was chosen for zero-config touch gestures and route-level lazy loading.</dd>
+<dt>Rationale</dt><dd>A landscape tablet should show “where am I” and “what do I study next” together. A bounded stage with a side HUD uses the extra width while keeping finger controls clear of the scene.</dd>
+<dt>Downsides</dt><dd>Learning designers must accept a smaller 3D canvas and new side placement; visible letterbox margins may conflict with immersion expectations.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-5">
+<div class="rank"><span class="num">5</span><h3>Breakpoint drift becomes a build failure</h3></div>
+<p><strong>Description:</strong> Make the responsive contract executable. Add a lightweight style-check that rejects raw breakpoint literals and hard-coded viewport heights in shell, chart, and stage code, and points authors to approved tokens. New responsive code must name a token; touched files migrate incrementally. This is enforcement, not a new framework: it protects the shared contract from the next dozen page edits.</p>
+<div class="badges"><span class="badge axis">Axis 4 · Shared visualization/overlay/theme continuity</span><span class="badge conf">Confidence 80%</span><span class="badge">Complexity Medium</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> <code>docs/FRONTEND_COMPONENTS.md:301</code> documents one 768px padding rule, while the codebase contains 320/359/375/400/420/428/767/768 literals, overlapping 768 branches, and source-text-only responsive tests such as <code>ParentKnowledgeCastleLayout.test.ts:15</code>. <code>reasoned:</code> a written rule alone will not survive six-viewport QA and many page edits.</dd>
+<dt>Rationale</dt><dd>Once the project agrees on shared tiers, enforcement prevents the upgrade from decaying back into per-page quirks.</dd>
+<dt>Downsides</dt><dd>Can become bureaucratic if it bans every one-off media query; the rule needs a narrow scope and an explicit escape hatch for genuine component cases.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-6">
+<div class="rank"><span class="num">6</span><h3>Touch-target budget enforced as a token and an audit</h3></div>
+<p><strong>Description:</strong> Promote the 44×44px rule from prose to a shared token plus a rendered-DOM audit at 768, 1024, and 1280 widths. Catch both failures dense grids create: targets shrinking below the floor and targets stretched so far apart that thumb travel becomes the real cost. Keep visual marks token-driven; expand hit areas where necessary without changing child art direction.</p>
+<div class="badges"><span class="badge axis">Axis 3 · Child learning spaces &amp; touch interaction</span><span class="badge conf">Confidence 78%</span><span class="badge">Complexity Medium</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>direct:</code> the brief requires 44×44px touch targets; <code>LearningOcean3DPage.vue:491-492</code> already uses <code>min-width:44px</code> and <code>min-height:44px</code>. <code>reasoned:</code> transformed active states and fit-to-width grids can change visual geometry without preserving the intended hit box.</dd>
+<dt>Rationale</dt><dd>Tablet support is a different input geometry, not just more pixels. A machine-checked budget protects child learning and adult finance controls on wall-mounted touch screens.</dd>
+<dt>Downsides</dt><dd>Audit complexity and possible false positives for decorative or inline text controls; scope it to interactive elements.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-7">
+<div class="rank"><span class="num">7</span><h3>Overlay Safe Harbor: teleport overlays out of transformed cards</h3></div>
+<p><strong>Description:</strong> Establish a narrow, enforced rule: any Vant popup, action sheet, picker, or popover inside a transformed or overflow-hidden tablet container must render into a shell-level portal outside that containing block. Pair it with a smoke check on the finance/child surfaces most likely to gain transforms. Keep theme tokens inherited; avoid inline paint overrides.</p>
+<div class="badges"><span class="badge axis">Axis 4 · Shared visualization/overlay/theme continuity</span><span class="badge conf">Confidence 75%</span><span class="badge">Complexity Medium</span></div>
+<dl class="idea-fields">
+<dt>Basis</dt><dd><code>external:</code> the repo’s documented <code>action-sheet-clipped-in-transformed-container.md</code> shows a popup present in DOM but clipped by a transformed/overflow-hidden parent; <code>teleport="body"</code> fixes it. <code>reasoned:</code> tablet density adds more transformed cards, sticky panes, and 3D overlays, multiplying that failure surface.</dd>
+<dt>Rationale</dt><dd>A clipped-but-clickable picker is worse than a crash. This turns a known one-off fix into a release rule before new layouts reintroduce it.</dd>
+<dt>Downsides</dt><dd>A wrapper or rule adds indirection; teleporting every overlay blindly can break local positioning, so scope it to risky containers.</dd>
+</dl>
+</article>
+</section>
+
+<section id="rejection-summary">
+<h2>Rejection Summary</h2>
+<p class="section-note">42 candidates considered; 7 survivors. Rejections were not votes on taste — each had a specific reason.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>#</th><th>Idea</th><th>Reason rejected</th></tr></thead>
+<tbody>
+<tr><td>P5</td><td>3D stages and window.resize fragility</td><td>Weak basis: 100vh verified, but resize handlers were only found in Ocean, not Castle/Tutor; absorbed into ideas 2 and 4.</td></tr>
+<tr><td>P7 / I5</td><td>Overlay regression and teleport-by-default layer</td><td>Risk-based and over-broad; teleport-by-default can break local positioning. Narrowed to idea 7.</td></tr>
+<tr><td>P8</td><td>Inline JS geometry beats dark-mode CSS</td><td>Documented failure is real, but cited shell/chart code does not show inline geometry; kept as an invariant inside ideas 1 and 2.</td></tr>
+<tr><td>A5 / X4-part</td><td>Semantic zoom for knowledge ocean</td><td>Existing viewBox/touch handlers prove feasibility, not the behavior; kept as a directional option inside idea 4, not its own survivor.</td></tr>
+<tr><td>A7</td><td>Optical sizes for cards and charts</td><td>External container-query prior art is sound, but no repo <code>@container</code> usage was verified; absorbed into ideas 1 and 3.</td></tr>
+<tr><td>R4</td><td>44px as a budget, not a floor</td><td>Expanded hit slop is a preference without demonstrated need; narrowed to the measurable audit in idea 6.</td></tr>
+<tr><td>P1 / I1 / L1 / L2 / A2 / R1 / X1</td><td>Breakpoint, shell, nav and geometry bundle</td><td>Overlapping candidates; merged into idea 1, the strongest cross-cutting version.</td></tr>
+<tr><td>I7 / A1 / A8 / R7 / X2</td><td>Orientation, rotation trace and survival contract</td><td>Overlapping candidates; merged into idea 2.</td></tr>
+<tr><td>P2 / P4 / I2 / L3 / L4 / A3 / A4 / R2 / R3 / X3</td><td>Adult finance density and workspace variants</td><td>Overlapping candidates; merged into idea 3.</td></tr>
+<tr><td>I3 / I6 / L5 / L6 / A6 / R5 / X4</td><td>Child stage, HUD, learning space variants</td><td>Overlapping candidates; merged into idea 4 and, for touch enforcement, idea 6.</td></tr>
+<tr><td>I4</td><td>Breakpoint drift becomes a build failure</td><td>Survived independently: it is enforcement, not layout design, and has a distinct cost/benefit decision.</td></tr>
+<tr><td>L7</td><td>Overlay Safe Harbor</td><td>Survived independently: narrower than teleport-by-default and grounded in a verified repo failure.</td></tr>
+<tr><td>L8 / R6</td><td>Resize as state / responsive survival spec</td><td>Absorbed into ideas 1, 2 and 7; too broad as standalone directions.</td></tr>
+</tbody>
+</table></div>
+</section>
+
+<footer class="composition-signal">Composed 2026-11-30T12:07Z by ce-ideate from the user’s responsive-layout upgrade request and local repository grounding.</footer>
+</div>
+</body>
+</html>

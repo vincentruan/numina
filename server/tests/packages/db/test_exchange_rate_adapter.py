@@ -6,7 +6,7 @@ Covers:
 - fetch_and_store_rates(): writes ExchangeRate rows, adds Currency rows
 - Unified Cache integration: populate writes, TTL matches 4h
 """
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 
@@ -108,7 +108,6 @@ def test_get_cached_rate_missing_returns_none(adapter):
 
 def test_get_cached_rate_from_unified_cache(adapter):
     """Adapter reads from unified Cache (via SyncCacheBridge)."""
-    from packages.core.cache import get_cache
     from packages.core.cache.sync_bridge import SyncCacheBridge
 
     bridge = SyncCacheBridge.from_cache()

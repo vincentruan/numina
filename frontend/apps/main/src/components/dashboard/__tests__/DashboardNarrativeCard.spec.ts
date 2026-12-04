@@ -64,7 +64,7 @@ describe('DashboardNarrativeCard — thinking elapsed persistence', () => {
       },
     })
 
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as Record<string, unknown>
 
     // Simulate cache-hit: content arrived, generatedAt set, timer never ran
     vm.narrative = 'Test narrative content'
@@ -98,7 +98,7 @@ describe('DashboardNarrativeCard — thinking elapsed persistence', () => {
       },
     })
 
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as Record<string, unknown>
 
     // Simulate active streaming: timer started 5s ago
     vm.thinkingStart = Date.now() - 5000
@@ -131,7 +131,7 @@ describe('DashboardNarrativeCard — thinking elapsed persistence', () => {
       },
     })
 
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as Record<string, unknown>
     vm.narrative = 'Content without timestamp'
     vm.generatedAt = null
     vm.loading = false

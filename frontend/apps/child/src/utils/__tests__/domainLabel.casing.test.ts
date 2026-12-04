@@ -36,8 +36,15 @@ describe('domainLabel case tolerance', () => {
     expect(domainLabel(t, 'Geometry')).toBe('几何')
   })
 
-  it('still returns the raw string for unknown domains', () => {
+  it('normalizes taxonomy slugs into readable Chinese labels', () => {
     const t = translator('zh-CN')
-    expect(domainLabel(t, 'unknown_domain')).toBe('unknown_domain')
+    expect(domainLabel(t, 'arithmetic')).toBe('算术')
+    expect(domainLabel(t, 'chinese_math_culture')).toBe('中国数学文化')
+  })
+
+  it('genericizes unknown snake_case slugs but keeps readable unknown domains', () => {
+    const t = translator('zh-CN')
+    expect(domainLabel(t, 'unknown_domain')).toBe('其他')
+    expect(domainLabel(t, 'Unclustered Domain')).toBe('Unclustered Domain')
   })
 })

@@ -1,15 +1,14 @@
 """Tests for Phase 5 practice GET endpoints."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
-from apps.backend.app.models.user import User
-from packages.db.models.learning.topic import LearningTopic
+from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
 from packages.db.models.learning.question import Question
-from packages.db.models.learning.practice import PracticeSession, PracticeAttempt
+from packages.db.models.learning.topic import LearningTopic
 
 
 @pytest.fixture

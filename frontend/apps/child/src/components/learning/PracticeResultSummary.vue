@@ -107,7 +107,7 @@ function goToTeachBack(): void {
 
 function goToCastle(): void {
   if (!props.topicId) return
-  router.push(`/learning/castle?new=${props.topicId}`)
+  router.push(`/learning/castle-3d?new=${props.topicId}`)
 }
 
 const scorePercent = computed(() => Math.round(props.result.total_score * 100))

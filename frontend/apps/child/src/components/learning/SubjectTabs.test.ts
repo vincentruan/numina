@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import zhCN from '@/i18n/locales/zh-CN'
@@ -17,6 +18,37 @@ function mountTabs(tabs: Array<{ subject: string; count: number }>, selected = t
     global: { plugins: [i18n] },
   })
 }
+
+describe('SubjectTabs — Vant scrolling tabs', () => {
+  it('keeps every subject reachable through Vant scrolling tabs', () => {
+    const wrapper = mountTabs([
+      { subject: 'art', count: 15 },
+      { subject: 'biology', count: 185 },
+      { subject: 'chemistry', count: 157 },
+      { subject: 'chinese', count: 372 },
+    ])
+
+    expect(wrapper.findComponent({ name: 'VanTabs' }).exists()).toBe(true)
+    expect(wrapper.findAllComponents({ name: 'VanTab' })).toHaveLength(4)
+  })
+
+  it('emits the selected subject when a Vant tab changes', async () => {
+    const wrapper = mountTabs([
+      { subject: 'art', count: 15 },
+      { subject: 'biology', count: 185 },
+    ])
+
+    wrapper.findComponent({ name: 'VanTabs' }).vm.$emit('update:active', 'biology')
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')).toEqual([['biology']])
+  })
+
+  it('reuses the ocean island icon for the selected subject', () => {
+    const wrapper = mountTabs([{ subject: 'art', count: 15 }])
+
+    expect(wrapper.find('.subject-tab__icon').text()).toBe('🎨')
+  })
+})
 
 describe('SubjectTabs — badge (#246 A)', () => {
   it.each([0, 9, 99, 358, 1234])('renders the badge for count %i on exactly one line', (count) => {

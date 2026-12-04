@@ -44,7 +44,6 @@ sys.path.insert(0, ".")
 
 from apps.agent.app.config import settings
 from apps.agent.core.backend_client import BackendClient
-from packages.security.service_auth.agent_jwt import create_agent_token
 from apps.agent.schemas.context import FamilyContext
 from apps.agent.services.deerflow_adapter.active_skill_context import (
     set_active_skill,

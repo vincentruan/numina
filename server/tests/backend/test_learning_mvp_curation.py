@@ -70,7 +70,10 @@ class TestSelectMVPTopics:
 
 class TestValidateMVPCuration:
     def test_valid_curation_passes(self, db: Session, mvp_topics):
-        from scripts.seed_learning_topics import select_mvp_topics, validate_mvp_curation
+        from scripts.seed_learning_topics import (
+            select_mvp_topics,
+            validate_mvp_curation,
+        )
 
         ids = select_mvp_topics(db)
         errors = validate_mvp_curation(db, ids)

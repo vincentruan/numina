@@ -1,18 +1,26 @@
 <template>
   <div class="subject-tabs">
-    <div class="subject-tabs__scroll">
-      <button
+    <van-tabs
+      :active="modelValue"
+      shrink
+      :ellipsis="false"
+      class="subject-tabs__van"
+      @update:active="$emit('update:modelValue', String($event))"
+    >
+      <van-tab
         v-for="tab in tabs"
         :key="tab.subject"
-        class="subject-tab"
-        :class="{ active: tab.subject === modelValue }"
-        @click="$emit('update:modelValue', tab.subject)"
+        :name="tab.subject"
       >
-        <span class="subject-tab__icon">{{ subjectIcon(tab.subject) }}</span>
-        <span class="subject-tab__label">{{ subjectLabel(tab.subject) }}</span>
-        <span class="subject-tab__badge">{{ tab.count }}</span>
-      </button>
-    </div>
+        <template #title>
+          <span class="subject-tab">
+            <span class="subject-tab__icon">{{ subjectIcon(tab.subject) }}</span>
+            <span class="subject-tab__label">{{ subjectLabel(tab.subject) }}</span>
+            <span class="subject-tab__badge">{{ tab.count }}</span>
+          </span>
+        </template>
+      </van-tab>
+    </van-tabs>
   </div>
 </template>
 
@@ -20,6 +28,7 @@
 defineOptions({ name: 'SubjectTabs' })
 
 import { useI18n } from 'vue-i18n'
+import { getContinentTheme } from '@/data/continentThemes'
 
 export interface SubjectTab {
   subject: string
@@ -45,37 +54,7 @@ function subjectLabel(subject: string): string {
 }
 
 function subjectIcon(subject: string): string {
-  const icons: Record<string, string> = {
-    mathematics: '🔢',
-    math: '🔢',
-    science: '🔬',
-    english: '📖',
-    language: '📖',
-    chinese: '📚',
-    history: '🏛️',
-    personal_social: '🤝',
-    life_skills: '🌱',
-    computing: '💻',
-    learning_to_learn: '🧠',
-    arts: '🎨',
-    art: '🎨',
-    music: '🎵',
-    coding: '💻',
-    life: '🌱',
-    // Beijing taxonomy subjects
-    ethics_law: '⚖️',
-    physics: '⚡',
-    chemistry: '🧪',
-    biology: '🧬',
-    geography: '🌍',
-    information_technology: '💻',
-    general_technology: '🔧',
-    pe_health: '🏃',
-    labor: '🛠️',
-    politics: '🏛️',
-    comprehensive_practical: '🔗',
-  }
-  return icons[subject.toLowerCase()] || '📚'
+  return getContinentTheme(subject).icon
 }
 </script>
 
@@ -88,21 +67,29 @@ function subjectIcon(subject: string): string {
   padding: 8px 0;
 }
 
-.subject-tabs__scroll {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 0 var(--space-md);
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+.subject-tabs__van {
+  --van-tabs-bottom-bar-color: transparent;
+  --van-tabs-nav-background: transparent;
 }
 
-.subject-tabs__scroll::-webkit-scrollbar {
+.subject-tabs__van :deep(.van-tabs__nav--line) {
+  height: 44px;
+  padding-right: var(--space-md);
+  padding-bottom: 0;
+  padding-left: var(--space-md);
+}
+
+.subject-tabs__van :deep(.van-tab) {
+  flex: none;
+  padding: 0;
+}
+
+.subject-tabs__van :deep(.van-tabs__line) {
   display: none;
 }
 
 .subject-tab {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
@@ -114,16 +101,10 @@ function subjectIcon(subject: string): string {
   font-weight: 500;
   color: var(--color-body);
   white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.15s;
   min-height: 36px;
 }
 
-.subject-tab:active {
-  transform: scale(0.96);
-}
-
-.subject-tab.active {
+.subject-tabs__van :deep(.van-tab--active) .subject-tab {
   background: var(--color-primary);
   color: var(--color-on-dark);
   border-color: var(--color-primary);
@@ -138,9 +119,6 @@ function subjectIcon(subject: string): string {
   line-height: 1;
 }
 
-/* #246 A: content-sized, never a fixed capsule. A pinned height plus a
-   10px radius made every three-digit count read as a squashed pill. Sizing
-   comes from padding so 0 / 9 / 99 / 358 / 1234 all stay on one line. */
 .subject-tab__badge {
   display: inline-flex;
   align-items: center;
@@ -155,12 +133,11 @@ function subjectIcon(subject: string): string {
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  /* Tabular figures: the badge width must not jitter as counts update. */
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
 }
 
-.subject-tab.active .subject-tab__badge {
+.subject-tabs__van :deep(.van-tab--active) .subject-tab__badge {
   background: var(--color-surface-card);
   color: var(--color-ink);
 }

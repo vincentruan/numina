@@ -463,7 +463,7 @@ def action_summary(
                     "max",
                     "nulls",
                 ]
-                for label, val in zip(labels, stats):
+                for label, val in zip(labels, stats, strict=True):
                     if isinstance(val, float):
                         output_parts.append(f"  {label:<8}: {val:,.4f}")
                     else:

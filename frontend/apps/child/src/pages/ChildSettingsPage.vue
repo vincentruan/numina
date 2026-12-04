@@ -14,6 +14,9 @@
         <div class="profile-info">
           <div class="profile-name">{{ childAuthStore.childUser?.display_name }}</div>
           <div class="profile-username">@{{ childAuthStore.childUser?.username }}</div>
+          <div class="profile-edit-hint">
+            {{ t('profileEdit.title') }} <span aria-hidden="true">›</span>
+          </div>
         </div>
       </div>
 
@@ -224,5 +227,17 @@ async function handleLogout() {
 .profile-username {
   font-size: 13px;
   color: var(--color-muted);
+}
+.profile-edit-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--color-surface-soft);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 </style>

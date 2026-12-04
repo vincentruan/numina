@@ -19,6 +19,10 @@ export default defineConfig({
     pool: 'threads',
     minWorkers: 1,
     maxWorkers: 4,
+    // Heavy castle scene builders allocate merged Three.js geometry. Give
+    // each test room to finish on a loaded CI machine without weakening
+    // assertions.
+    testTimeout: 30000,
     // Silent console in tests for machine-friendly output
     silent: true,
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],

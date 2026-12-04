@@ -16,5 +16,14 @@ explicitly (kept for standalone `pytest tests/backend` runs).
 """
 
 import os
+import tempfile
 
 os.environ.setdefault("AI_ENCRYPTION_KEY", "TWkvLCaoHF_ZlwIUzytBOveIw5wmZj4ggVjWMgJr9BM=")
+
+# Isolate settings before any test module imports the singleton. Subdirectory
+# conftests load lazily during collection, so settings imported by earlier test
+# directories would otherwise read the developer's root `.env` and pin backend
+# tests to PostgreSQL/Redis (shared auth rate limits then cause cascade 429s).
+_TEST_LIFESPAN_DIR = tempfile.mkdtemp(prefix="numina-tests-")
+os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_LIFESPAN_DIR}/lifespan.db"
+os.environ["CACHE_BACKEND"] = "memory"

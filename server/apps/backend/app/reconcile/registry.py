@@ -212,8 +212,8 @@ def _db_seed_resources() -> list[Resource]:
         return None
 
     def _check_expense_categories(db: Session) -> ResourceResult | None:
-        from packages.db.models.expense_category import ExpenseCategory
         from apps.backend.app.seed.expense_categories import SYSTEM_EXPENSE_CATEGORIES
+        from packages.db.models.expense_category import ExpenseCategory
 
         cats = (
             db.query(ExpenseCategory.name, ExpenseCategory.icon)

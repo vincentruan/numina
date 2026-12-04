@@ -11,10 +11,16 @@ config.global.stubs = {
   VanTabBar: { template: '<nav class="van-tabbar"><slot /></nav>' },
   VanTabBarItem: { template: '<div class="van-tabbar-item"><slot /></div>' },
   VanTabs: {
+    name: 'VanTabs',
     template: '<div class="van-tabs"><slot /></div>',
-    props: ['active', 'animated', 'swipeable'],
+    props: ['active', 'animated', 'swipeable', 'modelValue'],
+    emits: ['change', 'update:active', 'update:modelValue'],
   },
-  VanTab: { template: '<div class="van-tab"><slot /></slot>', props: ['title', 'name'] },
+  VanTab: {
+    name: 'VanTab',
+    template: '<div class="van-tab"><slot name="title">{{ title }}</slot><slot /></div>',
+    props: ['title', 'name'],
+  },
   VanPopup: { template: '<div class="van-popup"><slot /></div>', props: ['show', 'position', 'round'] },
   VanDialog: {
     template: '<div class="van-dialog"><slot /></div>',

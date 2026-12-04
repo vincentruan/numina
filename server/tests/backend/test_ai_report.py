@@ -157,8 +157,8 @@ def test_generate_report_creates_pending_then_completes(client, auth_headers, db
 
     async def _fake_sse():
         # Simulate the bridge consumer completing the task on end event
-        from apps.backend.app.services.ai_task_service import AITaskService
         from apps.backend.app.database import SessionLocal
+        from apps.backend.app.services.ai_task_service import AITaskService
 
         yield "event: custom\ndata: {\"type\":\"report.step2_json\"}\n\n"
         _db = SessionLocal()
@@ -177,7 +177,7 @@ def test_generate_report_creates_pending_then_completes(client, auth_headers, db
         return StreamingResponse(_fake_sse(), media_type="text/event-stream")
 
     with (
-        patch("apps.backend.app.routers.ai_report.AgentClient") as mock_cls,
+        patch("apps.backend.app.routers.ai_report.AgentClient"),
         patch("apps.backend.app.routers.ai_report.trigger_and_stream", side_effect=_mock_trigger_and_stream),
     ):
         resp = client.post("/api/v1/ai/report/generate/events?force=true", headers=auth_headers)
@@ -218,7 +218,7 @@ def test_generate_report_requires_owner(client, auth_headers, db):
         return StreamingResponse(_empty(), media_type="text/event-stream")
 
     with (
-        patch("apps.backend.app.routers.ai_report.AgentClient") as mock_cls,
+        patch("apps.backend.app.routers.ai_report.AgentClient"),
         patch("apps.backend.app.routers.ai_report.trigger_and_stream", side_effect=_mock_trigger_and_stream),
     ):
         resp = client.post("/api/v1/ai/report/generate/events?force=true", headers=auth_headers)
@@ -263,7 +263,7 @@ def test_generate_report_resumes_running_task(client, auth_headers, db):
         return StreamingResponse(_empty(), media_type="text/event-stream")
 
     with (
-        patch("apps.backend.app.routers.ai_report.AgentClient") as mock_cls,
+        patch("apps.backend.app.routers.ai_report.AgentClient"),
         patch("apps.backend.app.routers.ai_report.trigger_and_stream", side_effect=_mock_trigger_and_stream),
     ):
         # No force=true — should resume existing task
@@ -307,7 +307,7 @@ def test_generate_report_force_cancels_zombie_task(client, auth_headers, db):
         return StreamingResponse(_empty(), media_type="text/event-stream")
 
     with (
-        patch("apps.backend.app.routers.ai_report.AgentClient") as mock_cls,
+        patch("apps.backend.app.routers.ai_report.AgentClient"),
         patch("apps.backend.app.routers.ai_report.trigger_and_stream", side_effect=_mock_trigger_and_stream),
     ):
         resp = client.post("/api/v1/ai/report/generate/events?force=true", headers=auth_headers)
@@ -362,7 +362,7 @@ def test_generate_report_timeout_cancels_stale_task(client, auth_headers, db):
         return StreamingResponse(_empty(), media_type="text/event-stream")
 
     with (
-        patch("apps.backend.app.routers.ai_report.AgentClient") as mock_cls,
+        patch("apps.backend.app.routers.ai_report.AgentClient"),
         patch("apps.backend.app.routers.ai_report.trigger_and_stream", side_effect=_mock_trigger_and_stream),
     ):
         # No force=true — the stale task should be auto-timeout'd
@@ -379,9 +379,8 @@ def test_generate_report_marks_error_on_agent_failure(client, auth_headers, db):
     """If agent trigger fails (non-200), the route emits an SSE error frame (200)
     and the lifecycle consumer transitions the AITask to ``failed``.
     """
-    from apps.backend.app.models.ai_task import AITask
 
-    family_id = _enable_ai(db, auth_headers, client)
+    _enable_ai(db, auth_headers, client)
 
     # Make trigger_and_stream raise to simulate agent trigger failure
     async def _mock_trigger_fails(**kwargs):

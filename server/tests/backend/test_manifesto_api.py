@@ -3,8 +3,8 @@
 import pytest
 
 from apps.backend.app.auth.deps import create_access_token
-from apps.backend.app.models.manifesto import ManifestoVersion
 from apps.backend.app.models.family import Family
+from apps.backend.app.models.manifesto import ManifestoVersion
 from apps.backend.app.models.user import User
 from apps.backend.app.utils.snowflake import next_id
 from tests.backend.conftest import child_login_two_phase

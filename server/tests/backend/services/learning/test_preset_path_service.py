@@ -10,10 +10,9 @@ from apps.backend.app.services.learning.preset_path_service import (
     generate_preset_paths,
     list_preset_paths,
 )
-from packages.db.models.learning.path import LearningPath, LearningPathItem
+from packages.db.models.learning.path import LearningPathItem
 from packages.db.models.learning.preset_path import PresetLearningPath
 from packages.db.models.learning.topic import LearningDependency, LearningTopic
-from packages.db.models.user import User
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -36,7 +35,6 @@ def child_user(db: Session, client, auth_headers):
     )
     assert resp.status_code == 201
     child_id = int(resp.json()["data"]["id"])
-    child = db.query(User).filter(User.id == child_id).first()
     db.flush()
     return {"id": child_id, "parent_id": int(auth_headers.get("X-User-Id", "0"))}
 

@@ -96,7 +96,9 @@ def test_get_rate_adapter_stale_cache_falls_through_to_db(packages_db):
     from packages.core.cache import get_cache
     bridge = SyncCacheBridge(get_cache())
     bridge.set("fxrate:GBP", {"rate": 8.0, "fetched_at": datetime.now(UTC).isoformat()}, ttl=1)
-    import time; time.sleep(1.1)
+    import time
+
+    time.sleep(1.1)
 
     _add_rate(packages_db, "GBP", 8.8)
     rate, _ = ExchangeRateService.get_rate("GBP", packages_db, adapter=adapter)

@@ -10,28 +10,25 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from apps.backend.app.errors import AppError, ErrorCode
+from apps.backend.app.errors import AppError
 from apps.backend.app.schemas.learning import SessionCreate
 from apps.backend.app.services.learning import (
     practice_service,
     progress_service,
     session_service,
-    stats_service,
 )
 from apps.backend.app.services.learning.adaptive_service import (
-    BayesianKnowledgeTracingEstimator,
     RuleBasedMasteryEstimator,
     select_questions,
 )
 from apps.backend.app.services.learning.practice_progress_integration import (
     update_progress_from_session,
 )
-from apps.backend.app.services.learning.progress_service import (
-    compute_next_review,
-    update_sm2_after_session,
-)
-from apps.backend.app.services.learning.question_service import create_question
 from packages.db.models.child_economy.coin_transaction import CoinTransaction
+from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
+from packages.db.models.learning.progress import LearningProgress
+from packages.db.models.learning.question import Question
+from packages.db.models.learning.topic import LearningDependency, LearningTopic
 
 
 def _child_login_two_phase(client, username: str, password: str,
@@ -54,13 +51,6 @@ def _child_login_two_phase(client, username: str, password: str,
     )
     assert step2.status_code == 200, f"step2 failed: {step2.text}"
     return str(step2.json()["data"]["access_token"])
-from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
-from packages.db.models.learning.progress import LearningProgress
-from packages.db.models.learning.question import Question
-from packages.db.models.learning.session import LearningSession
-from packages.db.models.learning.stats import ChildLearningStats
-from packages.db.models.learning.topic import LearningDependency, LearningTopic
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -284,7 +274,7 @@ def test_scenario_b_consecutive_correct(db, client, auth_headers, topic_with_que
     assert result["total_score"] == 1.0, "All correct => score should be 1.0"
 
     # Update progress from session (mastery integration)
-    progress_result = update_progress_from_session(db, result.get("session_id") or
+    update_progress_from_session(db, result.get("session_id") or
         db.query(PracticeSession).filter_by(child_id=child_id).order_by(
             PracticeSession.started_at.desc()
         ).first().id, child_id)
@@ -297,7 +287,6 @@ def test_scenario_b_consecutive_correct(db, client, auth_headers, topic_with_que
     )
 
     # XP should be available via stats
-    stats = db.query(ChildLearningStats).filter_by(child_id=child_id).first()
     # stats may or may not exist yet depending on whether mastery_changed triggered XP
 
     # Test adaptive difficulty: after correct answers, the estimator should
@@ -307,7 +296,7 @@ def test_scenario_b_consecutive_correct(db, client, auth_headers, topic_with_que
     assert mastery_est > 0.5, f"Expected high mastery estimate after 5 correct, got {mastery_est}"
 
     # Questions selected after good performance should include harder ones
-    harder_questions = _make_questions(db, topic.id, count=5, difficulty=3,
+    _make_questions(db, topic.id, count=5, difficulty=3,
                                        answer={"answer": 99})
     db.flush()
     selected = select_questions(
@@ -379,7 +368,9 @@ def test_scenario_c_consecutive_wrong(db, client, auth_headers, topic_with_quest
     db.add(dep)
     db.flush()
 
-    from apps.backend.app.services.learning.adaptive_service import find_weak_prerequisites
+    from apps.backend.app.services.learning.adaptive_service import (
+        find_weak_prerequisites,
+    )
     weak_prereqs = find_weak_prerequisites(db, dependent_topic.id, child_id)
     assert len(weak_prereqs) > 0, "Should recommend weak prerequisite"
     assert weak_prereqs[0]["topic_id"] == topic.id
@@ -411,7 +402,7 @@ def test_scenario_d_review_sm2(db, client, auth_headers, topic_with_questions):
     ).all()
     q_ids = [q.id for q in all_questions]
 
-    result = _run_practice_session(db, child_id, topic.id, q_ids[:3],
+    _run_practice_session(db, child_id, topic.id, q_ids[:3],
                                   correct_mask=[True, True, False])
 
     # Update progress via integration
@@ -468,7 +459,9 @@ def test_scenario_e_no_questions(db, client, auth_headers):
 
     # The practice session creation should raise PRACTICE_NO_QUESTIONS_AVAILABLE
     # (tested via the API, which raises AppError)
-    from apps.backend.app.services.learning.adaptive_service import select_questions as sq
+    from apps.backend.app.services.learning.adaptive_service import (
+        select_questions as sq,
+    )
     result = sq(
         db, topic.id, mastery_level="learning",
         count=5, exclude_question_ids=[], exclude_recent_days=7,
@@ -654,7 +647,7 @@ def test_scenario_i_duplicate_finish(db, client, auth_headers, topic_with_questi
     q_ids = [q.id for q in all_q[:3]]
 
     # Create and finish session
-    result = _run_practice_session(db, child_id, topic.id, q_ids,
+    _run_practice_session(db, child_id, topic.id, q_ids,
                                   correct_mask=[True] * 3)
     ps = db.query(PracticeSession).filter_by(child_id=child_id).order_by(
         PracticeSession.started_at.desc()
@@ -709,7 +702,7 @@ def test_scenario_j_transaction_consistency(db, client, auth_headers, topic_with
         )
 
     # Finish session
-    result = practice_service.finish_session(db, session.id, child_id)
+    practice_service.finish_session(db, session.id, child_id)
     db.commit()
 
     # Verify all-or-nothing: session has ended_at, score, AND all attempts exist
@@ -724,7 +717,7 @@ def test_scenario_j_transaction_consistency(db, client, auth_headers, topic_with
     )
 
     # Verify the progress integration also works atomically
-    progress_result = update_progress_from_session(db, session.id, child_id)
+    update_progress_from_session(db, session.id, child_id)
     # Progress should have been updated
     db.refresh(progress)
     assert progress.mastery_score is not None

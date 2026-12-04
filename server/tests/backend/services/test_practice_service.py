@@ -6,7 +6,6 @@ from apps.backend.app.errors import AppError
 from apps.backend.app.services.learning.practice_service import (
     create_session,
     finish_session,
-    get_session,
     submit_answer,
 )
 from packages.db.models.learning.progress import LearningProgress

@@ -8,12 +8,12 @@ closed. POST returned 201 but GET returned 404.
 import pytest
 from sqlalchemy.orm import Session
 
+from apps.backend.app.schemas.learning import SessionCreate
 from apps.backend.app.services.learning import (
     practice_service,
     progress_service,
     session_service,
 )
-from apps.backend.app.schemas.learning import SessionCreate
 from packages.db.models.family import Family
 from packages.db.models.learning.topic import LearningTopic
 from packages.db.models.user import User

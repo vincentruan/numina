@@ -13,17 +13,17 @@ import json
 import pytest
 from sqlalchemy.orm import Session
 
-from packages.db.models.learning.progress import LearningProgress
-from packages.db.models.learning.question import Question
-from packages.db.models.learning.topic import LearningTopic
+from apps.backend.app.services.learning.practice_progress_integration import (
+    update_progress_from_session,
+)
 from apps.backend.app.services.learning.practice_service import (
     create_session,
     finish_session,
     submit_answer,
 )
-from apps.backend.app.services.learning.practice_progress_integration import (
-    update_progress_from_session,
-)
+from packages.db.models.learning.progress import LearningProgress
+from packages.db.models.learning.question import Question
+from packages.db.models.learning.topic import LearningTopic
 
 
 @pytest.fixture

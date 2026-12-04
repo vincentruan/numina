@@ -46,7 +46,7 @@ describe('castle facade picking', () => {
   it('tags the visible facade shell with its tower subject', () => {
     const group = buildTower(tower, 0)
     const shell = group.children.find(
-      (child) => (child.userData as { type?: string }).type === 'tower-shell',
+      (child) => (child.userData as { type?: string }).type === 'plot-gate',
     )
     expect(shell?.userData.subject).toBe('mathematics')
   })

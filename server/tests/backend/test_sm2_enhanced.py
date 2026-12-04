@@ -1,6 +1,6 @@
 """Tests for enhanced SM-2 (ease_factor) and error review queue."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy.orm import Session
@@ -10,7 +10,6 @@ from apps.backend.app.services.learning.adaptive_service import (
 )
 from apps.backend.app.services.learning.progress_service import (
     compute_next_review,
-    update_stability,
 )
 from packages.db.models.family import Family
 from packages.db.models.learning.practice import PracticeAttempt, PracticeSession

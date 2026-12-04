@@ -1,8 +1,8 @@
 """Tests for question and practice ORM models."""
 import pytest
 
-from packages.db.models.learning.question import Question, QuestionKnowledgePoint
-from packages.db.models.learning.practice import PracticeSession, PracticeAttempt
+from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
+from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
 
 

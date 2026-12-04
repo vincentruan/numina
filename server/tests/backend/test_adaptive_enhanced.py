@@ -1,6 +1,5 @@
 """Tests for enhanced MasteryEstimator and adaptive question selection."""
 
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -9,11 +8,13 @@ from apps.backend.app.services.learning.adaptive_service import (
     RuleBasedMasteryEstimator,
     select_questions,
 )
+from packages.db.models.family import Family
 from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
 from packages.db.models.learning.question import Question
 from packages.db.models.learning.topic import LearningTopic
-from packages.db.models.family import Family
 from packages.db.models.user import User
+
+
 @pytest.fixture
 def parent_records(db: Session):
     """Create Family + Users for child_id FK."""

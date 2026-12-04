@@ -240,3 +240,10 @@ scripts/page-agent-e2e/.env
 # Sim test runtime workspace (iteration artifacts)
 .claude/skills/numina-sim-test-workspace/
 docs/residual-review-findings/
+
+# Local 3D castle review artifacts (screenshots, acceptance reports)
+docs/knowledge-castle-review/
+
+# Local UI audit reports and skill manager lockfile
+frontend/apps/child/tests/reports/
+skills-lock.json

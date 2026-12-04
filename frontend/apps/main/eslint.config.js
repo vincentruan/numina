@@ -21,7 +21,10 @@ export default tseslint.config(
         extraFileExtensions: ['.vue'],
       },
       // Browser globals for Vue SFCs (window, document, HTMLElement, etc.)
-      globals: globals.browser,
+      globals: {
+        ...globals.browser,
+        __APP_VERSION__: 'readonly',
+      },
     },
     rules: {
       // Relax rules that conflict with Vue auto-import pattern (Vant)

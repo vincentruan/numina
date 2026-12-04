@@ -1,16 +1,17 @@
 """Tests for Phase 5b: prerequisite weak practice."""
 
 import json
+
 import pytest
 from sqlalchemy.orm import Session
 
-from packages.db.models.learning.topic import LearningTopic, LearningDependency
-from packages.db.models.learning.question import Question
-from packages.db.models.learning.practice import PracticeSession, PracticeAttempt
-from packages.db.models.learning.progress import LearningProgress
 from apps.backend.app.services.learning.adaptive_service import (
     find_weak_prerequisites,
 )
+from packages.db.models.learning.practice import PracticeAttempt, PracticeSession
+from packages.db.models.learning.progress import LearningProgress
+from packages.db.models.learning.question import Question
+from packages.db.models.learning.topic import LearningDependency, LearningTopic
 
 
 @pytest.fixture
@@ -199,7 +200,7 @@ def test_find_weak_prerequisites_sorted_by_accuracy(
     db.add(q1)
     db.flush()
 
-    for attempt_idx in range(2):
+    for _attempt_idx in range(2):
         s1 = PracticeSession(
             child_id=1, topic_id=prereq1.id, session_mode="practice",
             question_ids_json=json.dumps([q1.id]), source="adaptive",

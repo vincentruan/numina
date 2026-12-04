@@ -7,7 +7,6 @@ from apps.backend.app.services.notification.sender import (
     render_template,
 )
 
-
 # ── _normalize_locale ────────────────────────────────────────────────────────────
 
 

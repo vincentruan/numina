@@ -5,7 +5,6 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
 from sqlalchemy.orm import Session
 
 from packages.db.models.learning.topic import LearningCluster, LearningTopic
