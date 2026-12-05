@@ -285,18 +285,12 @@ watch(
   color: var(--color-muted);
 }
 
-/* --- horizontal strip (native overflow + scroll-snap, per plan) --- */
+/* --- responsive equal-column castle field --- */
 .castle-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
-  overflow-x: auto;
   padding-bottom: var(--space-md);
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.castle-strip::-webkit-scrollbar {
-  display: none;
 }
 
 /* --- tower --- */
@@ -304,9 +298,7 @@ watch(
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 0 auto;
-  min-width: 120px;
-  scroll-snap-align: start;
+  min-width: 0;
 }
 .tower__cap {
   font-size: 26px;
@@ -330,6 +322,9 @@ watch(
   margin: 6px 0 0;
   font-size: 12px;
   color: var(--color-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

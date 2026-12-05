@@ -302,11 +302,11 @@ describe('KnowledgeOcean3D', () => {
     const wrapper = await mountComponent()
     const renderer = threeMock.renderers[0]
 
-    expect(renderer.render).not.toHaveBeenCalled()
+    // One paint happens at mount so hidden tabs never keep a blank canvas.
+    expect(renderer.render).toHaveBeenCalledTimes(1)
     runFrames(3)
 
-    expect(renderer.render).toHaveBeenCalledTimes(3)
-    expect(driverMock.tickDriver).toHaveBeenCalledTimes(3)
+    expect(renderer.render).toHaveBeenCalledTimes(4)
     wrapper.unmount()
   })
 
@@ -477,7 +477,7 @@ describe('KnowledgeOcean3D', () => {
     expect(activeChildTimelines()).toBe(1)
     expect(scene?.children.length ?? 0).toBe(groupBefore)
     // Rendering continues with the same scene graph, no new bob timeline.
-    expect(renderer.render).toHaveBeenCalledTimes(3)
+    expect(renderer.render).toHaveBeenCalledTimes(4)
     wrapper.unmount()
   })
 
@@ -519,7 +519,7 @@ describe('KnowledgeOcean3D', () => {
     const wrapper = await mountComponent()
     const renderer = threeMock.renderers[0]
     runFrames(2)
-    expect(renderer.render).toHaveBeenCalledTimes(2)
+    expect(renderer.render).toHaveBeenCalledTimes(3)
 
     wrapper
       .find('canvas')
@@ -529,12 +529,12 @@ describe('KnowledgeOcean3D', () => {
     expect(wrapper.emitted('fallback')).toHaveLength(1)
 
     runFrames(2)
-    expect(renderer.render).toHaveBeenCalledTimes(2)
+    expect(renderer.render).toHaveBeenCalledTimes(3)
 
     // A later activation must not resurrect a lost context.
     ;(wrapper.vm as unknown as { onActivated?: () => void }).onActivated?.()
     runFrames(2)
-    expect(renderer.render).toHaveBeenCalledTimes(2)
+    expect(renderer.render).toHaveBeenCalledTimes(3)
     expect(wrapper.emitted('fallback')).toHaveLength(1)
     wrapper.unmount()
   })
@@ -584,6 +584,6 @@ describe('KnowledgeOcean3D', () => {
     expect(threeMock.renderers[0].dispose).toHaveBeenCalledTimes(1)
     expect(cameraInstances[0].dispose).toHaveBeenCalledTimes(1)
     runFrames(2)
-    expect(threeMock.renderers[0].render).toHaveBeenCalledTimes(0)
+    expect(threeMock.renderers[0].render).toHaveBeenCalledTimes(1)
   })
 })

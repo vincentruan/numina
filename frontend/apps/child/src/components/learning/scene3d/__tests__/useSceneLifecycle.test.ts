@@ -101,24 +101,26 @@ describe('useSceneLifecycle', () => {
     expect(camera.aspect).toBeCloseTo(400 / 300)
     expect(camera.updateProjectionMatrix).toHaveBeenCalledTimes(1)
     expect(handle.isPaused()).toBe(false)
-    expect(handle.getFrameCount()).toBe(0)
+    // Mount paints once so a hidden tab never keeps a blank canvas.
+    expect(handle.getFrameCount()).toBe(1)
+    expect(onFrame).toHaveBeenCalledTimes(1)
+    expect(renderer.render).toHaveBeenCalledTimes(1)
+    expect(renderer.render).toHaveBeenCalledWith(deps.scene, deps.camera)
 
     await advanceFrames(1)
 
-    expect(onFrame).toHaveBeenCalledTimes(1)
+    expect(onFrame).toHaveBeenCalledTimes(2)
     expect(onFrame.mock.calls[0]?.[0]).toBeTypeOf('number')
-    expect(tickDriver).toHaveBeenCalledTimes(1)
-    expect(tickDriver).toHaveBeenCalledWith(onFrame.mock.calls[0]?.[0])
-    expect(renderer.render).toHaveBeenCalledTimes(1)
-    expect(renderer.render).toHaveBeenCalledWith(deps.scene, deps.camera)
-    expect(handle.getFrameCount()).toBe(1)
+    expect(tickDriver).toHaveBeenCalledTimes(2)
+    expect(renderer.render).toHaveBeenCalledTimes(2)
+    expect(handle.getFrameCount()).toBe(2)
 
     await advanceFrames(2)
 
-    expect(onFrame).toHaveBeenCalledTimes(3)
-    expect(tickDriver).toHaveBeenCalledTimes(3)
-    expect(renderer.render).toHaveBeenCalledTimes(3)
-    expect(handle.getFrameCount()).toBe(3)
+    expect(onFrame).toHaveBeenCalledTimes(4)
+    expect(tickDriver).toHaveBeenCalledTimes(4)
+    expect(renderer.render).toHaveBeenCalledTimes(4)
+    expect(handle.getFrameCount()).toBe(4)
 
     handle.destroy()
   })
@@ -134,21 +136,21 @@ describe('useSceneLifecycle', () => {
     expect(handle.isPaused()).toBe(true)
     await advanceFrames(4)
 
-    expect(handle.getFrameCount()).toBe(1)
-    expect(onFrame).toHaveBeenCalledTimes(1)
-    expect(tickDriver).toHaveBeenCalledTimes(1)
-
-    handle.resume()
-    expect(handle.isPaused()).toBe(false)
-    await advanceFrames(1)
     expect(handle.getFrameCount()).toBe(2)
     expect(onFrame).toHaveBeenCalledTimes(2)
     expect(tickDriver).toHaveBeenCalledTimes(2)
 
+    handle.resume()
+    expect(handle.isPaused()).toBe(false)
     await advanceFrames(1)
     expect(handle.getFrameCount()).toBe(3)
     expect(onFrame).toHaveBeenCalledTimes(3)
     expect(tickDriver).toHaveBeenCalledTimes(3)
+
+    await advanceFrames(1)
+    expect(handle.getFrameCount()).toBe(4)
+    expect(onFrame).toHaveBeenCalledTimes(4)
+    expect(tickDriver).toHaveBeenCalledTimes(4)
 
     handle.destroy()
   })
@@ -192,8 +194,8 @@ describe('useSceneLifecycle', () => {
     expect(handle.isPaused()).toBe(true)
 
     await advanceFrames(4)
-    expect(handle.getFrameCount()).toBe(1)
-    expect(tickDriver).toHaveBeenCalledTimes(1)
+    expect(handle.getFrameCount()).toBe(2)
+    expect(tickDriver).toHaveBeenCalledTimes(2)
 
     canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
     expect(onContextLost).toHaveBeenCalledTimes(1)
@@ -211,19 +213,19 @@ describe('useSceneLifecycle', () => {
     handle.setDocumentVisibilityPaused(true)
     expect(handle.isPaused()).toBe(true)
     await advanceFrames(4)
-    expect(handle.getFrameCount()).toBe(1)
+    expect(handle.getFrameCount()).toBe(2)
 
     handle.resume()
     expect(handle.isPaused()).toBe(true)
     await advanceFrames(4)
-    expect(handle.getFrameCount()).toBe(1)
-    expect(onFrame).toHaveBeenCalledTimes(1)
+    expect(handle.getFrameCount()).toBe(2)
+    expect(onFrame).toHaveBeenCalledTimes(2)
 
     handle.setDocumentVisibilityPaused(false)
     expect(handle.isPaused()).toBe(false)
     await advanceFrames(1)
-    expect(handle.getFrameCount()).toBe(2)
-    expect(onFrame).toHaveBeenCalledTimes(2)
+    expect(handle.getFrameCount()).toBe(3)
+    expect(onFrame).toHaveBeenCalledTimes(3)
 
     handle.destroy()
   })

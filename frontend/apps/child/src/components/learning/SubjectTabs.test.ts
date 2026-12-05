@@ -19,8 +19,8 @@ function mountTabs(tabs: Array<{ subject: string; count: number }>, selected = t
   })
 }
 
-describe('SubjectTabs — Vant scrolling tabs', () => {
-  it('keeps every subject reachable through Vant scrolling tabs', () => {
+describe('SubjectTabs — wrapping chips', () => {
+  it('keeps every subject in a wrapping chip row', () => {
     const wrapper = mountTabs([
       { subject: 'art', count: 15 },
       { subject: 'biology', count: 185 },
@@ -28,17 +28,16 @@ describe('SubjectTabs — Vant scrolling tabs', () => {
       { subject: 'chinese', count: 372 },
     ])
 
-    expect(wrapper.findComponent({ name: 'VanTabs' }).exists()).toBe(true)
-    expect(wrapper.findAllComponents({ name: 'VanTab' })).toHaveLength(4)
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(4)
   })
 
-  it('emits the selected subject when a Vant tab changes', async () => {
+  it('emits the selected subject when a chip is tapped', async () => {
     const wrapper = mountTabs([
       { subject: 'art', count: 15 },
       { subject: 'biology', count: 185 },
     ])
 
-    wrapper.findComponent({ name: 'VanTabs' }).vm.$emit('update:active', 'biology')
+    await wrapper.findAll('[role="tab"]')[1].trigger('click')
     await nextTick()
     expect(wrapper.emitted('update:modelValue')).toEqual([['biology']])
   })

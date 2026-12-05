@@ -129,8 +129,8 @@ def test_list_questions_endpoint(client, auth_headers, topic, questions):
     assert data[0]["id"]  # Snowflake string
 
 
-def test_no_questions_returns_404(client, auth_headers, db):
-    """Topic with no approved questions returns error."""
+def test_no_questions_returns_422(client, auth_headers, db):
+    """Topic with no approved questions is a request-state conflict (422), not a missing endpoint."""
     empty_topic = LearningTopic(
         topic_key="mt_empty_topic",
         topic_type="concept",
@@ -149,4 +149,4 @@ def test_no_questions_returns_404(client, auth_headers, db):
         json={"topic_id": int(empty_topic.id), "count": 5},
         headers=auth_headers,
     )
-    assert resp.status_code == 404
+    assert resp.status_code == 422

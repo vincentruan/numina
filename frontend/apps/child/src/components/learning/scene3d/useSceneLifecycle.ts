@@ -60,6 +60,20 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     deps.camera.updateProjectionMatrix()
   }
 
+  /**
+   * Draw exactly one frame when the scene mounts. rAF does not run in hidden
+   * tabs, so waiting for the first loop leaves the canvas blank when a page is
+   * restored in the background or captured by an automated browser.
+   */
+  function renderFirstFrame(): void {
+    const deps = currentDeps
+    if (!deps || destroyed) return
+    frameCount++
+    deps.onFrame?.(performance.now())
+    tickDriver(performance.now())
+    deps.renderer.render(deps.scene, deps.camera)
+  }
+
   function renderLoop(now: number): void {
     frameId = 0
     if (!canRun()) return
@@ -118,6 +132,7 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     }
     canvas.addEventListener('webglcontextlost', contextLostHandler)
 
+    renderFirstFrame()
     startLoop()
   }
 

@@ -59,12 +59,16 @@
       v-else-if="chores.length === 0"
       :illustration="noTasksSvg"
       :text="t('empty.noTasks')"
+      :action-text="t('empty.noTasksAction')"
+      action-to="/learning"
     />
 
     <EmptyState
       v-else-if="allDone"
       :illustration="allDoneSvg"
       :text="t('empty.allDone')"
+      :action-text="t('empty.allDoneAction')"
+      action-to="/wishes"
     />
 
     <div v-else-if="!allDone">

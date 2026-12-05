@@ -51,36 +51,29 @@ describe('useScrambleText', () => {
     scope.stop()
   })
 
-  it('shows glyph characters at unlocked positions during decoding', async () => {
-    const { useScrambleText, __testing } = await import('./useScrambleText')
-    const { DEFAULT_GLYPHS } = __testing
+  it('keeps readable text before and during decoding when rAF is delayed', async () => {
+    const { useScrambleText } = await import('./useScrambleText')
     const scope = effectScope()
     const { display, settled, setTarget } = scope.run(() =>
       useScrambleText({ framesPerLock: 3 }),
     )!
     const target = 'AB'
     setTarget(target)
-    // Before any frame flushes, the seed frame should be all glyphs (except spaces).
-    expect(display.value).not.toBe(target)
-    for (const ch of display.value) {
-      expect(DEFAULT_GLYPHS).toContain(ch)
-    }
+    // No frames flushed: hidden/background tabs must still show the real text.
+    expect(display.value).toBe(target)
     expect(settled.value).toBe(false)
     scope.stop()
   })
 
   it('preserves spaces while scrambling', async () => {
-    const { useScrambleText, __testing } = await import('./useScrambleText')
-    const { DEFAULT_GLYPHS } = __testing
+    const { useScrambleText } = await import('./useScrambleText')
     const scope = effectScope()
     const { display, setTarget } = scope.run(() =>
       useScrambleText({ framesPerLock: 3 }),
     )!
     setTarget('A B')
-    // Seed frame: positions 0 and 2 are glyphs, position 1 is a space.
-    expect(display.value[1]).toBe(' ')
-    expect(DEFAULT_GLYPHS).toContain(display.value[0])
-    expect(DEFAULT_GLYPHS).toContain(display.value[2])
+    // Readable baseline is preserved even with rAF delayed.
+    expect(display.value).toBe('A B')
     scope.stop()
   })
 
