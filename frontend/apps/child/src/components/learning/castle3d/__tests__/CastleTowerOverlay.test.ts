@@ -61,7 +61,7 @@ describe('CastleTowerOverlay', () => {
     expect(button.attributes('type')).toBe('button')
     expect(button.attributes('style')).toContain('left: 100px')
     expect(button.attributes('style')).toContain('top: 250px')
-    expect(button.attributes('style')).toContain('width: 88px')
+    expect(button.attributes('style')).toContain('width: 96px')
     expect(button.classes()).toContain('castle-tower-label--selected')
     expect(button.attributes('aria-pressed')).toBe('true')
   })
@@ -85,7 +85,7 @@ describe('CastleTowerOverlay', () => {
     const button = wrapper.get('[data-test="castle-tower-label"]')
     const name = button.get('.castle-tower-label__name')
     // The overlay's fixed width must match the projection collision box.
-    expect(button.attributes('style')).toContain('width: 88px')
+    expect(button.attributes('style')).toContain('width: 96px')
     expect(name.text()).toBe('超长学科名称'.repeat(6))
 
     // CSS contract lives in the component file; assert declarations by

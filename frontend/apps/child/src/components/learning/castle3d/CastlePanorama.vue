@@ -11,7 +11,7 @@
       :aria-label="t('learning.castle.a11yLabel')"
     />
     <CastleTowerOverlay
-      :labels="[]"
+      :labels="towerLabels"
       :zoom-level="zoomLevel"
       @select="emit('towerSelect', $event)"
     />
@@ -1263,11 +1263,6 @@ function updateOverlayLabels(): void {
   const width = container.clientWidth
   const height = container.clientHeight
   if (width <= 0 || height <= 0) return
-  if (width < 700) {
-    towerLabels.value = []
-    return
-  }
-
   const cam = camera as Parameters<typeof projectCastleTowerLabels>[1]
   cam.updateMatrixWorld()
 
@@ -1355,8 +1350,12 @@ async function focusTowerLocal(subject: string): Promise<void> {
   const box = new Box3().setFromObject(group)
   const size = box.getSize(new Vector3())
   const center = box.getCenter(new Vector3())
-  const height = Math.max(size.y, size.x * 0.75, 3)
-  await cameraController.transitionToTower(center, height * 1.25)
+  // The whole plot group includes trees, flags and progress bricks. Framing
+  // the full box would press the camera into the facade; the visible landmark
+  // height is the vertical extent above the plot floor.
+  const height = Math.max(size.y, 3.2)
+  const focusCenter = new Vector3(center.x, box.min.y, center.z)
+  await cameraController.transitionToTower(focusCenter, height * 1.2)
   cameraMode.value = 'subject-focus'
   selectedTower.value = subject
 }
@@ -1474,31 +1473,11 @@ defineExpose({
   height: 100%;
 }
 
-/* v63 plaque legibility: scoped deep selectors only — the child component,
-   its 44px hit target and projection logic stay untouched. */
-.castle-panorama :deep(.castle-tower-label) {
-  opacity: 1;
-  border-color: #7d4f1f;
-  background: linear-gradient(180deg, #ffe9b4 0%, #e3b96e 48%, #bd883f 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 249 222 / 95%),
-    inset 0 -2px 0 rgb(92 56 20 / 34%),
-    0 3px 0 #6d4720,
-    0 8px 14px rgb(62 36 10 / 32%);
-}
-
-.castle-panorama :deep(.castle-tower-label__name) {
-  color: #3d2109;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 0 rgb(255 239 190 / 95%);
-}
-
-.castle-panorama :deep(.castle-tower-label__meta) {
-  color: #744314;
-  font-size: 9px;
-  font-weight: 900;
+/* Subject landmarks: the plaque inherits its subject accent from the
+   projection layer; the parent only adds the selected-state emphasis. */
+.castle-panorama :deep(.castle-tower-label--selected) {
+  transform: translate(-50%, -100%) scale(1.08);
+  box-shadow: 0 6px 0 rgb(87 60 33 / 32%), 0 10px 22px rgb(30 55 40 / 26%);
 }
 
 </style>

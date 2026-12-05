@@ -2,7 +2,7 @@
 import { Box3, Vector3, type Object3D, type PerspectiveCamera } from 'three'
 import { projectSceneLabels, resolveSceneLabelVisibility } from '../scene3d/projectSceneLabels'
 
-export const TOWER_LABEL_WIDTH = 88
+export const TOWER_LABEL_WIDTH = 96
 export const TOWER_LABEL_HEIGHT = 44
 const SMALL_VIEWPORT_WIDTH = 640
 const MAX_VISIBLE_SMALL = 8
@@ -102,16 +102,16 @@ export function projectCastleTowerLabels(
     // two rows leave the middle of the landscape visible on a narrow screen.
     // Cap the right edge before the 56px vertical toolbar.
     const toolbarSafeRight = viewport.width - 72
-    const columns = [0.13, 0.35, 0.57, 0.79]
-    const rows = [viewport.height * 0.43, viewport.height * 0.62]
+    const columns = [0.16, 0.44, 0.72]
+    const rows = [viewport.height * 0.42, viewport.height * 0.55, viewport.height * 0.68]
     const labelsBySubject = new Map(featured.map((label) => [label.id, label]))
     FEATURED_LABEL_ORDER.forEach((subject, index) => {
       const label = labelsBySubject.get(subject)
       if (!label) return
-      const column = index % 4
-      const row = Math.floor(index / 4)
+      const column = index % 3
+      const row = Math.floor(index / 3)
       label.x = Math.min(viewport.width * columns[column], toolbarSafeRight - TOWER_LABEL_WIDTH / 2)
-      label.y = rows[row] + (column % 2 === 0 ? 0 : 14)
+      label.y = rows[row] + (column === 1 ? 8 : 0)
     })
   }
   const cap = smallViewport

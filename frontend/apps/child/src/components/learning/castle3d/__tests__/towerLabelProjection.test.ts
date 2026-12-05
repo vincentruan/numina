@@ -52,7 +52,7 @@ describe('projectCastleTowerLabels', () => {
       'center',
     )
     expect(projected.map((label) => label.id)).toEqual(['center'])
-    expect(TOWER_LABEL_WIDTH).toBe(88)
+    expect(TOWER_LABEL_WIDTH).toBe(96)
     expect(TOWER_LABEL_HEIGHT).toBe(44)
   })
 

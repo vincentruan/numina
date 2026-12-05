@@ -155,6 +155,60 @@ export class CameraController {
     if (this.transitionTimeline) this.releaseTimeline(this.transitionTimeline)
   }
 
+  /** Smoothly animate an orbit state. Unlike animateTo this keeps theta. */
+  animateState(
+    radius: number,
+    theta: number,
+    phi: number,
+    target: Vector3,
+    duration: number = 800,
+  ): Promise<void> {
+    if (this.instant) {
+      this.writeState(radius, theta, phi, target)
+      return Promise.resolve()
+    }
+
+    return new Promise<void>((resolve) => {
+      const timeline = createChildTimeline()
+      this.transitionTimeline = timeline
+      const animState = {
+        radius: this.state.radius,
+        theta: this.state.theta,
+        phi: this.state.phi,
+        targetX: this.state.target.x,
+        targetY: this.state.target.y,
+        targetZ: this.state.target.z,
+      }
+      timeline.add(
+        animState,
+        {
+          radius,
+          theta,
+          phi,
+          targetX: target.x,
+          targetY: target.y,
+          targetZ: target.z,
+          duration,
+          ease: 'inOutCubic',
+          onUpdate: () => {
+            this.writeState(animState.radius, animState.theta, animState.phi, {
+              x: animState.targetX,
+              y: animState.targetY,
+              z: animState.targetZ,
+            })
+          },
+        },
+        0,
+      )
+      timeline.add({}, { duration: 0 }, duration)
+      getRootTimeline()?.sync(timeline, 0)
+      void timeline.then(() => {
+        if (this.transitionTimeline === timeline) this.releaseTimeline(timeline)
+      })
+      setTimeout(() => resolve(), duration + 50)
+    })
+  }
+
   /** Smoothly animate camera to a new position. */
   animateTo(target: Vector3, position: Vector3, duration: number = 800): Promise<void> {
     // Cancel any ongoing transition. A completed transition may already be
@@ -237,22 +291,21 @@ export class CameraController {
 
   /** Transition to tower view (close-up framing the whole tower height). */
   async transitionToTower(towerCenter: Vector3, towerHeight: number): Promise<void> {
-    // Frame the tower the same way the panorama is framed — a tall tower
-    // needs to back off further than a short one. The camera looks down at
-    // roughly a third of the panorama's pitch so the close-up shows the
-    // facade and the roofline together instead of pressing into a wall.
-    const halfHeight = (Math.max(towerHeight, 2) / 2) * FRAME_MARGIN
+    // Landmark focus shows the whole building with some neighbourhood, not
+    // a wall-sized close-up. The old framing used the bounding-box height
+    // directly, so decorative props could put the camera almost inside the
+    // facade and the wide angle stretched the architecture.
+    const height = Math.max(2, towerHeight)
     const vFov = (this.camera.fov * Math.PI) / 180
-    const radius = Math.max(halfHeight / Math.tan(vFov / 2), 6)
+    const fitRadius = (height * 0.7) / Math.tan(vFov / 2)
+    const radius = Math.max(fitRadius, 12)
 
-    const pitch = Math.PI / 7
-    const target = new Vector3(towerCenter.x, towerHeight / 2, towerCenter.z)
-    const offset = new Vector3(
-      towerCenter.x,
-      towerHeight / 2 + radius * Math.sin(pitch),
-      towerCenter.z + radius * Math.cos(pitch),
-    )
-    await this.animateTo(target, offset, 800)
+    // phi is measured from +Y. Roughly 30 degrees above the horizon keeps
+    // the facade readable while preserving the model's silhouette.
+    const theta = this.state.theta
+    const phi = Math.PI * 0.36
+    const target = new Vector3(towerCenter.x, height * 0.42, towerCenter.z)
+    await this.animateState(radius, theta, phi, target, 800)
   }
 
   /** Translate the orbit target along the camera right/up plane, bounded. */

@@ -23,6 +23,7 @@
         top: `${label.screenY}px`,
         width: `${TOWER_LABEL_WIDTH}px`,
         '--plaque-accent': label.accent,
+        '--plaque-icon': `'${label.icon}'`,
       }"
       @click="emit('select', label.id)"
     >
@@ -31,6 +32,7 @@
         <strong class="castle-tower-label__name">{{ label.name }}</strong>
         <span class="castle-tower-label__meta">{{ label.levelLabel }}</span>
       </span>
+      <span class="castle-tower-label__pointer" aria-hidden="true"></span>
     </button>
   </div>
 </template>
@@ -84,22 +86,22 @@ const emit = defineEmits<{
   min-width: 44px;
   min-height: 44px;
   max-width: 96px;
-  padding: 3px 7px;
-  border: 1px solid rgb(255 255 255 / 62%);
-  border-radius: 999px;
-  background: rgb(255 253 246 / 86%);
-  box-shadow: 0 3px 12px rgb(30 55 40 / 18%);
-  color: #3b4e43;
+  padding: 5px 8px 6px;
+  border: 2px solid var(--plaque-accent, #d4a85f);
+  border-radius: 12px 12px 10px 10px;
+  background: #fffaf0;
+  box-shadow: 0 5px 0 rgb(87 60 33 / 30%), 0 8px 16px rgb(30 55 40 / 22%);
+  color: #2d3b34;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.05;
-  opacity: 0.96;
+  opacity: 1;
   overflow: hidden;
   cursor: pointer;
   pointer-events: auto;
   transform: translate(-50%, -100%);
-  backdrop-filter: blur(6px);
-  transition: background 0.15s ease, box-shadow 0.15s ease;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .castle-tower-label--selected {
@@ -108,8 +110,27 @@ const emit = defineEmits<{
 }
 
 .castle-tower-label__icon {
+  display: grid;
   flex: none;
-  font-size: 12px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--plaque-accent, #d4a85f);
+  font-size: 14px;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 12%);
+}
+
+.castle-tower-label__pointer {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--plaque-accent, #d4a85f);
+  border-bottom: 2px solid var(--plaque-accent, #d4a85f);
+  background: #fffaf0;
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .castle-tower-label__main {
@@ -124,16 +145,16 @@ const emit = defineEmits<{
   min-width: 0;
   display: block;
   overflow: hidden;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 900;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .castle-tower-label__meta {
   font-size: 9px;
-  font-weight: 700;
-  color: #6e8173;
+  font-weight: 800;
+  color: #617469;
 }
 
 @media (prefers-reduced-motion: reduce) {

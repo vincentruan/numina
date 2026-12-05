@@ -377,3 +377,18 @@ describe('OrbitCameraController', () => {
     controller.dispose(element)
   })
 })
+
+
+describe('tower focus framing', () => {
+  it('keeps a safe distance and a gentle pitch when framing a tower', async () => {
+    const camera = new PerspectiveCamera(46, 1.5, 0.1, 240)
+    const controller = new CameraController(camera)
+    await controller.transitionToTower(new Vector3(2, 0, 3), 4)
+    const state = controller.getStateSnapshot()
+    expect(state.radius).toBeGreaterThanOrEqual(10)
+    expect(state.phi).toBeLessThan(Math.PI / 2.4)
+    expect(state.phi).toBeGreaterThan(Math.PI / 4)
+    expect(state.target.y).toBeGreaterThan(0)
+    controller.dispose()
+  })
+})

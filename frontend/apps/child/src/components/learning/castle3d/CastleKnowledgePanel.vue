@@ -147,11 +147,11 @@ const selectedTopicId = ref<string | null>(null)
 const selectedTopic = ref<TopicResponse | null>(null)
 const graph = ref<TopicGraphResponse | null>(null)
 
-const TABBAR_CLEARANCE_PX = 50
-const MAX_PANEL_HEIGHT_PX = 600
+const TABBAR_CLEARANCE_PX = 8
+const MAX_PANEL_HEIGHT_PX = 480
 
 const viewportHeight = ref(typeof window === 'undefined' ? 900 : window.innerHeight)
-const panelHeight = computed(() => `${Math.min(Math.round(viewportHeight.value * 0.78), MAX_PANEL_HEIGHT_PX, viewportHeight.value - TABBAR_CLEARANCE_PX)}px`)
+const panelHeight = computed(() => `${Math.min(Math.round(viewportHeight.value * 0.52), MAX_PANEL_HEIGHT_PX, viewportHeight.value - TABBAR_CLEARANCE_PX)}px`)
 const panelBottomOffset = computed(() => `calc(${TABBAR_CLEARANCE_PX}px + env(safe-area-inset-bottom))`)
 
 function onViewportResize(): void {
@@ -346,6 +346,14 @@ watch(
 <style scoped>
 .castle-knowledge-popup {
   max-width: none;
+  --van-popup-background: transparent;
+  background: linear-gradient(180deg, rgb(255 253 246 / 0%), rgb(255 253 246 / 96%) 14%);
+  border-top: 1px solid rgb(255 255 255 / 90%);
+  box-shadow: 0 -10px 30px rgb(28 48 42 / 18%);
+}
+
+.castle-knowledge-popup :deep(.van-popup__header) {
+  padding-top: 4px;
 }
 
 .castle-knowledge {

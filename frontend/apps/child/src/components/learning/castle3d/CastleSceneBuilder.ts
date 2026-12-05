@@ -63,6 +63,23 @@ const FEATURED_SUBJECTS = [
   'information_technology',
 ]
 
+/** Stable identity colors for the eight storybook landmarks. */
+const LANDMARK_ACCENTS: Record<string, string> = {
+  chinese: '#c85d5d',
+  mathematics: '#4f78c4',
+  math: '#4f78c4',
+  english: '#8b74c4',
+  ethics_law: '#d3a15c',
+  politics: '#d3a15c',
+  art: '#d97591',
+  music: '#b06fc4',
+  pe_health: '#63b79b',
+  physical_education: '#63b79b',
+  personal_social: '#d6a45c',
+  information_technology: '#4aa6b8',
+  computing: '#4aa6b8',
+}
+
 /** Visual growth stages — 1 thatch hut … 5 grand palace (matches the HUD). */
 export type CastleStage = 1 | 2 | 3 | 4 | 5
 
@@ -799,6 +816,17 @@ export function buildCastleScene(
     if ((!namedSlot || canonicalAlias.has(tower.subject)) && count > 1) {
       group.scale.setScalar(0.58)
       group.position.y = 0.32
+    }
+    // A single elevated pennant repeats the subject accent above every
+    // landmark. It makes the building itself readable from the overview even
+    // when the DOM plaque is hidden by collision avoidance.
+    if (FEATURED_SUBJECTS.includes(tower.subject as never) || canonicalAlias.has(tower.subject)) {
+      const accent = LANDMARK_ACCENTS[tower.subject] ?? '#d4a85f'
+      const pole = addMesh(group, new CylinderGeometry(0.035, 0.04, 2.6, 8), '#fff5df', 'landmark-pennant-pole', 1.15, 3.7, -0.6)
+      const cloth = addMesh(group, new ConeGeometry(0.5, 1.05, 3), accent, 'landmark-pennant', 1.65, 4.55, -0.6)
+      cloth.rotation.z = Math.PI / 2
+      pole.userData.castleArt = true
+      cloth.userData.castleArt = true
     }
     town.add(group)
     towers.set(tower.subject, group)
