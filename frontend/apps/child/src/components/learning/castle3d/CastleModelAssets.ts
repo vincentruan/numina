@@ -10,6 +10,14 @@
  * learning data remain owned by the native Three.js scene.
  */
 import { Vector3, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
+import {
+  clamp,
+  float,
+  materialColor,
+  positionGeometry,
+  sin,
+} from 'three/tsl'
+import type { Node } from 'three/webgpu'
 import type { CastleIndex } from '@/api/learning'
 
 export interface CastleModelSet {
@@ -22,10 +30,12 @@ export const GROWTH_STAGES = 5
 
 const finishedMaterials = new WeakSet<MeshStandardMaterial>()
 
+type NodeFinishMaterial = MeshStandardMaterial & { colorNode?: Node }
+
 /**
  * Add object-space material variation to a PBR material without needing UVs.
- * The Blender GLBs have no texture coordinates, so a small procedural shader
- * patch is the only way to break up their flat base-colour fills. It keeps
+ * The Blender GLBs have no texture coordinates, so a small procedural node
+ * graph is the only way to break up their flat base-colour fills. It keeps
  * three.js lighting/shadows/fog intact and costs no texture downloads.
  */
 export function applyCastleMaterialFinish(mat: MeshStandardMaterial): void {
@@ -52,29 +62,24 @@ export function applyCastleMaterialFinish(mat: MeshStandardMaterial): void {
     mat.metalness = 0.18
     mat.roughness = 0.32
   }
-  mat.customProgramCacheKey = () => `castle-finish-v3-${kind}`
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'varying vec3 vCastlePos;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vCastlePos = position;')
-    const variation = {
-      roof: 'shade *= 0.94 + 0.08 * sin(vCastlePos.y * 34.0) * sin(vCastlePos.x * 11.0);',
-      thatch: 'shade *= 0.90 + 0.12 * sin(vCastlePos.y * 46.0 + sin(vCastlePos.x * 13.0) * 2.0);',
-      wood: 'shade *= 0.95 + 0.06 * sin(vCastlePos.y * 19.0);',
-      stone: 'shade *= 0.97 + 0.04 * sin(vCastlePos.y * 9.0) * sin(vCastlePos.x * 7.0);',
-      plain: '',
-    }[kind]
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'varying vec3 vCastlePos;\nvoid main() {')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         float shade = 1.0;
-         ${variation}
-         diffuseColor.rgb *= clamp(shade, 0.85, 1.08);`,
-      )
-  }
-  mat.needsUpdate = true
+  const local = positionGeometry
+  const shade = {
+    // `materialColor` already includes material.map and vertex colours.
+    roof: float(1).add(
+      sin(local.y.mul(34)).mul(sin(local.x.mul(11))).mul(0.08),
+    ).sub(0.06),
+    thatch: float(1).add(
+      sin(local.y.mul(46).add(sin(local.x.mul(13)).mul(2))).mul(0.12),
+    ).sub(0.1),
+    wood: float(1).add(sin(local.y.mul(19)).mul(0.06)).sub(0.05),
+    stone: float(1).add(
+      sin(local.y.mul(9)).mul(sin(local.x.mul(7))).mul(0.04),
+    ).sub(0.03),
+    plain: float(1),
+  }[kind]
+  ;(mat as NodeFinishMaterial).colorNode = materialColor.mul(
+    clamp(shade, float(0.85), float(1.08)),
+  )
 }
 
 const MODEL_SUBJECTS = [

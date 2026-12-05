@@ -13,10 +13,10 @@ LearningCastle3DPage        route /learning/castle-3d
 └── TowerInterior           L1 — one tower: floors, bricks, windows (2D overlay)
 ```
 
-`CastlePanorama` owns the WebGL renderer and is kept mounted (`v-show`) while a
-tower is open, so returning from a tower does not rebuild the scene. `TowerInterior`
-is a DOM overlay — it reuses the same brick-count rule as the 3D scene, so the two
-views can never disagree.
+`CastlePanorama` owns the WebGPURenderer (with automatic WebGL2 backend fallback)
+and is kept mounted (`v-show`) while a tower is open, so returning from a tower
+does not rebuild the scene. `TowerInterior` is a DOM overlay — it reuses the same
+brick-count rule as the 3D scene, so the two views can never disagree.
 
 ## Modules
 
@@ -49,9 +49,11 @@ query param is stripped after first read so a later visit animates nothing.
 landing plane) and frees both on settle *or* abort. Pass an `AbortSignal` and abort
 it in `onBeforeUnmount` — otherwise a drop in flight outlives the world it points at.
 
-**Degradation.** `LearningCastle3DPage` checks `isWebGLAvailable()` before importing
-three.js at all. No WebGL → the existing 2D `KnowledgeCastle.vue` renders unchanged.
-`webglcontextlost` stops the render loop instead of crashing.
+**Degradation.** `LearningCastle3DPage` falls back to the 2D `KnowledgeCastle.vue`
+only when neither WebGPU nor WebGL2 is available. `CastlePanorama` initializes
+`WebGPURenderer` asynchronously, reports the selected backend on
+`data-renderer`, and uses a TSL `RenderPipeline` for bloom and optional GTAO.
+WebGPU device loss or `webglcontextlost` stops the render loop instead of crashing.
 
 **Reduced motion.** Physics still runs (the brick does fall), but the settle bounce
 is skipped and the brick is placed at its target instantly.
@@ -60,10 +62,10 @@ is skipped and the brick is placed at its target instantly.
 
 | Event | Action |
 |-------|--------|
-| `onMounted` | `initRapier()` → build scene → enable camera → start loop |
+| `onMounted` | `initRapier()` → build scene → `await renderer.init()` → enable camera → start loop |
 | `onActivated` | Resume loop |
 | `onDeactivated` | Pause loop |
-| `onBeforeUnmount` | Abort in-flight drop → dispose controller → dispose geometries/materials → dispose renderer + force context loss |
+| `onBeforeUnmount` | Abort in-flight drop → dispose controller → dispose geometries/materials → dispose TSL pipeline → `await renderer.dispose()` |
 
 ## Touch handling
 

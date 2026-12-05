@@ -20,7 +20,7 @@
       </div>
 
       <KnowledgeCastle
-        v-else-if="!webglAvailable"
+        v-else-if="!renderApiAvailable"
         :castle="castle"
         :state="state"
         :new-topic-id="newTopicId"
@@ -78,7 +78,13 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const webglAvailable = ref(isWebGLAvailable())
+// WebGPU and WebGL2 both support the panorama renderer; only downgrade to
+// the 2D castle when neither rendering API is present.
+const renderApiAvailable = ref(
+  typeof navigator !== 'undefined' && 'gpu' in navigator
+    ? true
+    : isWebGLAvailable(),
+)
 const castle = ref<CastleIndex | null>(null)
 const state = ref<'loading' | 'error' | 'content'>('loading')
 const selectedSubject = ref<string | null>(null)

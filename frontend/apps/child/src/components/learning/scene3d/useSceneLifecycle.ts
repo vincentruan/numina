@@ -5,14 +5,24 @@
  * Pause (manual/deactivation) and document visibility are independent flags:
  * the loop runs only when both are clear and the handle is mounted.
  */
-import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import type { PerspectiveCamera, Scene } from 'three'
+import type { Renderer } from 'three/webgpu'
 import { tickDriver } from '@/motion/animeDriver'
+
+export type SceneRenderer = Pick<
+  Renderer,
+  'render' | 'setSize' | 'setPixelRatio' | 'getPixelRatio'
+>
 
 export interface SceneLifecycleDeps {
   THREE: typeof import('three')
   scene: Scene
   camera: PerspectiveCamera
-  renderer: WebGLRenderer
+  renderer: SceneRenderer
+  /** Optional render override (e.g. a TSL render pipeline instead of renderer.render). */
+  render?: () => void
+  /** Optional pixel-ratio policy; overrides the renderer's existing ratio when absent. */
+  getPixelRatio?: () => number
   onFrame?: (now: number) => void
   onContextLost?: (event: Event) => void
 }
@@ -55,7 +65,9 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     if (!deps || width <= 0 || height <= 0) return
 
     deps.renderer.setSize(width, height)
-    deps.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    deps.renderer.setPixelRatio(
+      deps.getPixelRatio?.() ?? Math.min(window.devicePixelRatio, 2),
+    )
     deps.camera.aspect = width / height
     deps.camera.updateProjectionMatrix()
   }
@@ -71,7 +83,8 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     frameCount++
     deps.onFrame?.(performance.now())
     tickDriver(performance.now())
-    deps.renderer.render(deps.scene, deps.camera)
+    if (deps.render) deps.render()
+    else deps.renderer.render(deps.scene, deps.camera)
   }
 
   function renderLoop(now: number): void {
@@ -84,7 +97,8 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     frameCount++
     deps.onFrame?.(now)
     tickDriver(now)
-    deps.renderer.render(deps.scene, deps.camera)
+    if (deps.render) deps.render()
+    else deps.renderer.render(deps.scene, deps.camera)
 
     if (canRun()) {
       frameId = requestAnimationFrame(renderLoop)

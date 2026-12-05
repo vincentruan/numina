@@ -125,6 +125,24 @@ describe('useSceneLifecycle', () => {
     handle.destroy()
   })
 
+  it('uses the optional render override for first frame and loop', async () => {
+    const { canvas, container } = createElements()
+    const { deps, renderer } = createDeps()
+    const render = vi.fn()
+    const handle = useSceneLifecycle()
+
+    handle.mount(canvas, container, { ...deps, render })
+
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(renderer.render).not.toHaveBeenCalled()
+
+    await advanceFrames(1)
+    expect(render).toHaveBeenCalledTimes(2)
+    expect(renderer.render).not.toHaveBeenCalled()
+
+    handle.destroy()
+  })
+
   it('pause cancels the loop and resume starts exactly one loop', async () => {
     const { canvas, container } = createElements()
     const { deps, onFrame } = createDeps()

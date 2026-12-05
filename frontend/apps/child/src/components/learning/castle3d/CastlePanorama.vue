@@ -1,5 +1,5 @@
 <template>
-  <div ref="containerRef" class="castle-panorama">
+  <div ref="containerRef" class="castle-panorama" :data-renderer="renderBackend">
     <canvas
       ref="canvasRef"
       class="castle-panorama__canvas"
@@ -45,11 +45,30 @@ import {
   type Object3D,
   type PerspectiveCamera,
   type Scene,
-  type WebGLRenderer,
 } from 'three'
-import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import type { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
-import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import {
+  clamp,
+  color,
+  dot,
+  float,
+  floor,
+  fract,
+  materialColor,
+  mix,
+  positionGeometry,
+  rangeFogFactor,
+  sin,
+  uniform,
+  vec3,
+} from 'three/tsl'
+import type {
+  Node,
+  PassNode as WebGPUPassNode,
+  RenderPipeline,
+  TextureNode,
+  UniformNode,
+  WebGPURenderer,
+} from 'three/webgpu'
 import { CameraController, type OrbitState } from '../scene3d/OrbitCameraController'
 import CastleTowerOverlay, { type CastleTowerLabel } from './CastleTowerOverlay.vue'
 import CastleToolbar from './CastleToolbar.vue'
@@ -87,6 +106,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const reducedMotion = useReducedMotion()
 
+/** Selected renderer backend, surfaced on the root element for inspection/tests. */
+const renderBackend = ref<'webgpu' | 'webgl2' | 'unavailable'>('unavailable')
+
 const containerRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
@@ -97,7 +119,7 @@ const handle = useSceneLifecycle()
 let lifecycleMounted = false
 let contextLost = false
 let mountGeneration = 0
-let renderer: WebGLRenderer | null = null
+let renderer: WebGPURenderer | null = null
 let camera: unknown = null
 let skyGroup: Object3D | null = null
 let raycaster: unknown = null
@@ -111,11 +133,15 @@ let qualityTier: QualityTier = 'high'
 let frameCostEMA = 16
 let slowFrameStreak = 0
 let lastTierChange = 0
-let composer: EffectComposer | null = null
-let aoPass: GTAOPass | null = null
-let bloomPass: UnrealBloomPass | null = null
+let pipeline: RenderPipeline | null = null
+let postScenePass: WebGPUPassNode | null = null
+let postAoNode: { dispose: () => void } | null = null
+let postBloomNode: { dispose: () => void } | null = null
+let aoStrength: UniformNode<'float'> = uniform(0)
+let bloomStrength: UniformNode<'float'> = uniform(0.08)
 
 type FinishKind = 'water' | 'foliage' | 'stone' | 'roof' | 'wood' | 'ground'
+type NodeColorMaterial = Material & { colorNode?: Node }
 const finishNormalMaps = new Map<FinishKind, DataTexture>()
 const finishVariation = new WeakSet<MeshStandardMaterial>()
 
@@ -190,42 +216,24 @@ function getFinishNormalMap(kind: FinishKind): DataTexture {
 function applyFinishVariation(mat: MeshStandardMaterial, kind: FinishKind): void {
   if (!FINISH_SPECS[kind].patched || finishVariation.has(mat)) return
   finishVariation.add(mat)
-  const variation = {
-    foliage: 'shade *= 0.94 + 0.1 * grain + 0.04 * blotch;',
-    stone: 'shade *= 0.88 + 0.17 * grain + 0.09 * block;',
-    roof: 'shade *= 0.93 + 0.1 * grain + 0.06 * block;',
-    wood: 'shade *= 0.95 + 0.08 * grain + 0.05 * streak;',
-    ground: 'shade *= 0.95 + 0.08 * grain + 0.03 * blotch;',
-    water: '',
-  }[kind]
-  if (!variation) return
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'varying vec3 vCastleFinishPos;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vCastleFinishPos = position;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        'void main() {',
-        `varying vec3 vCastleFinishPos;
-         float castleFinishHash(vec3 p) {
-           return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-         }
-         void main() {`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         float grain = castleFinishHash(floor(vCastleFinishPos * 6.0));
-         float blotch = castleFinishHash(floor(vCastleFinishPos * 1.6));
-         float block = castleFinishHash(floor(vCastleFinishPos * vec3(2.4, 3.2, 2.4)));
-         float streak = sin(vCastleFinishPos.y * 19.0 + sin(vCastleFinishPos.x * 7.0) * 2.0) * 0.5 + 0.5;
-         float shade = 1.0;
-         ${variation}
-         diffuseColor.rgb *= clamp(shade, 0.86, 1.12);`,
-      )
+  const local = positionGeometry
+  const hash = (scale: number | readonly [number, number, number]) => {
+    const scaled = typeof scale === 'number' ? local.mul(scale) : local.mul(vec3(scale[0], scale[1], scale[2]))
+    return fract(sin(dot(floor(scaled), vec3(127.1, 311.7, 74.7))).mul(43758.5453))
   }
-  mat.customProgramCacheKey = () => `castle-v83-finish-${kind}`
-  mat.needsUpdate = true
+  const grain = hash(6)
+  const blotch = hash(1.6)
+  const block = hash([2.4, 3.2, 2.4])
+  const streak = sin(local.y.mul(19).add(sin(local.x.mul(7)).mul(2))).mul(0.5).add(0.5)
+  const shade = {
+    foliage: float(0.94).add(grain.mul(0.1)).add(blotch.mul(0.04)),
+    stone: float(0.88).add(grain.mul(0.17)).add(block.mul(0.09)),
+    roof: float(0.93).add(grain.mul(0.1)).add(block.mul(0.06)),
+    wood: float(0.95).add(grain.mul(0.08)).add(streak.mul(0.05)),
+    ground: float(0.95).add(grain.mul(0.08)).add(blotch.mul(0.03)),
+    water: float(1),
+  }[kind]
+  ;(mat as NodeColorMaterial).colorNode = materialColor.mul(clamp(shade, float(0.86), float(1.12)))
 }
 
 function desiredPixelRatio(requested: number): number {
@@ -236,93 +244,32 @@ function desiredPixelRatio(requested: number): number {
 }
 
 function disposePostProcessing(): void {
-  if (!composer) return
-  composer.passes.forEach((pass) => pass.dispose())
-  composer.dispose()
-  composer = null
-  aoPass = null
-  bloomPass = null
+  pipeline?.dispose()
+  pipeline = null
+  postScenePass?.dispose()
+  postScenePass = null
+  postAoNode?.dispose()
+  postAoNode = null
+  postBloomNode?.dispose()
+  postBloomNode = null
 }
 
-/** Route the shared loop through the composer while keeping direct render as fallback. */
-let lastRenderStats = { drawCalls: 0, triangles: 0 }
-
-function realInfoProxy(info: WebGLRenderer['info']): WebGLRenderer['info'] {
-  return new Proxy(info, {
-    get(target, prop) {
-      if (prop !== 'render') {
-        const value = Reflect.get(target, prop, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      }
-      const renderInfo = target.render
-      return new Proxy(renderInfo, {
-        get(renderTarget, renderProp) {
-          if (renderProp === 'calls' && lastRenderStats.drawCalls > 1) return lastRenderStats.drawCalls
-          if (renderProp === 'triangles' && lastRenderStats.triangles > 1) return lastRenderStats.triangles
-          const value = Reflect.get(renderTarget, renderProp, renderTarget)
-          return typeof value === 'function' ? value.bind(renderTarget) : value
-        },
-      })
-    },
-  })
-}
-
-function createRenderProxy(real: WebGLRenderer): WebGLRenderer {
-  return new Proxy(real, {
-    get(target, prop) {
-      if (prop === 'setPixelRatio') {
-        return (value: number) => {
-          const ratio = desiredPixelRatio(value)
-          target.setPixelRatio(ratio)
-          composer?.setPixelRatio(ratio)
-        }
-      }
-      if (prop === 'setSize') {
-        return (width: number, height: number, updateStyle?: boolean) => {
-          target.setSize(width, height, updateStyle)
-          composer?.setSize(width, height)
-        }
-      }
-      if (prop === 'render') {
-        return (renderScene: Scene, renderCamera: PerspectiveCamera) => {
-          if (!composer) {
-            target.render(renderScene, renderCamera)
-            lastRenderStats = {
-              drawCalls: target.info.render.calls,
-              triangles: target.info.render.triangles,
-            }
-            return
-          }
-          try {
-            const originalRender = target.render.bind(target)
-            target.render = (scene, cameraToUse) => {
-              originalRender(scene, cameraToUse)
-              if (target.info.render.calls > 1) {
-                lastRenderStats = {
-                  drawCalls: target.info.render.calls,
-                  triangles: target.info.render.triangles,
-                }
-              }
-            }
-            try {
-              composer.render(1 / 60)
-            } finally {
-              target.render = originalRender
-            }
-          } catch {
-            console.warn('[CastlePanorama] composer failed; using direct rendering')
-            disposePostProcessing()
-            target.render(renderScene, renderCamera)
-          }
-        }
-      }
-      if (prop === 'info') {
-        return realInfoProxy(target.info)
-      }
-      const value = Reflect.get(target, prop, target)
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  }) as WebGLRenderer
+function renderFrame(): void {
+  const activeRenderer = renderer
+  const targetScene = renderScene
+  const targetCamera = camera as PerspectiveCamera | null
+  if (!activeRenderer || !targetScene || !targetCamera) return
+  if (!pipeline) {
+    activeRenderer.render(targetScene, targetCamera)
+    return
+  }
+  try {
+    pipeline.render()
+  } catch (error) {
+    console.warn('[CastlePanorama] TSL pipeline failed; using direct rendering', error)
+    disposePostProcessing()
+    activeRenderer.render(targetScene, targetCamera)
+  }
 }
 
 /** Drop the pixel ratio one tier; stable (hysteresis, cooldown) adjustments. */
@@ -331,14 +278,10 @@ function applyQualityTier(tier: QualityTier): void {
   qualityTier = tier
   lastTierChange = performance.now()
   if (tier === 'fast') disposePostProcessing()
-  if (aoPass) aoPass.enabled = tier === 'high'
-  if (bloomPass) {
-    bloomPass.strength = tier === 'high' ? 0.14 : 0.08
-    if (renderScene) applySelectiveBloom(renderScene, bloomPass.strength)
-  }
+  aoStrength.value = tier === 'high' ? 1 : 0
+  bloomStrength.value = tier === 'high' ? 0.14 : 0.08
+  if (renderScene && pipeline) applySelectiveBloom(renderScene, bloomStrength.value)
   renderer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
-  const container = containerRef.value
-  if (composer && container) composer.setSize(container.clientWidth, container.clientHeight)
 }
 
 /** Feed each frame's cost; step down after a sustained slow streak only. */
@@ -443,93 +386,76 @@ const TOWER_LABEL_ACCENTS: Record<string, string> = {
   biology: '#6fae65',
 }
 
-type AddonPass = { dispose: () => void }
-
 /**
- * WebGL2-only post pipeline. GTAO is optional; bloom and output are the
- * baseline. Any construction/render failure leaves the direct renderer path
- * intact, so the 3D view never depends on an addon working.
+ * TSL render pipeline: one scene pass with MRT for emissive bloom and
+ * optional GTAO. Construction failures leave the direct renderer path intact.
  */
 async function setupPostProcessing(
-  THREE: typeof import('three'),
-  realRenderer: WebGLRenderer,
+  activeRenderer: WebGPURenderer,
   targetScene: Scene,
   targetCamera: PerspectiveCamera,
-  width: number,
-  height: number,
   generation: number,
 ): Promise<void> {
-  if (qualityTier === 'fast' || typeof WebGL2RenderingContext === 'undefined') return
-  if (!realRenderer.capabilities.isWebGL2) return
+  if (qualityTier === 'fast') return
 
-  let nextComposer: EffectComposer | null = null
-  const nextPasses: AddonPass[] = []
+  let nextPipeline: RenderPipeline | null = null
+  let nextPass: WebGPUPassNode
+  const disposable: Array<{ dispose: () => void }> = []
   try {
     const [
-      { EffectComposer },
-      { RenderPass },
-      { GTAOPass },
-      { UnrealBloomPass },
-      { OutputPass },
+      webgpu,
+      tsl,
+      { bloom },
+      { ao },
     ] = await Promise.all([
-      import('three/addons/postprocessing/EffectComposer.js'),
-      import('three/addons/postprocessing/RenderPass.js'),
-      import('three/addons/postprocessing/GTAOPass.js'),
-      import('three/addons/postprocessing/UnrealBloomPass.js'),
-      import('three/addons/postprocessing/OutputPass.js'),
+      import('three/webgpu'),
+      import('three/tsl'),
+      import('three/addons/tsl/display/BloomNode.js'),
+      import('three/addons/tsl/display/GTAONode.js'),
     ])
     if (generation !== mountGeneration) return
 
-    const supportsMsaa = realRenderer.capabilities.maxSamples >= 4
-    const supportsHalfFloat =
-      realRenderer.extensions.has('EXT_color_buffer_float') ||
-      realRenderer.extensions.has('EXT_color_buffer_half_float')
-    const target = new THREE.WebGLRenderTarget(width, height, {
-      type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      samples: supportsMsaa ? 4 : 0,
-    })
-    nextComposer = new EffectComposer(realRenderer, target)
-    nextComposer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
-    nextComposer.setSize(width, height)
+    nextPass = tsl.pass(targetScene, targetCamera)
+    nextPass.setMRT(tsl.mrt({ output: tsl.output, normal: tsl.normalView, emissive: tsl.emissive }))
+    disposable.push(nextPass)
 
-    const renderPass = new RenderPass(targetScene, targetCamera)
-    nextComposer.addPass(renderPass)
-    nextPasses.push(renderPass)
+    const sceneColor = nextPass.getTextureNode('output')
+    const emissiveTexture = nextPass.getTextureNode('emissive')
+    const nextAoStrength = uniform(qualityTier === 'high' ? 1 : 0)
+    bloomStrength.value = qualityTier === 'high' ? 0.14 : 0.08
 
-    let nextAoPass: GTAOPass | null = null
-    if (qualityTier === 'high') {
-      try {
-        const candidate = new GTAOPass(targetScene, targetCamera, width, height)
-        candidate.output = GTAOPass.OUTPUT.Default
-        candidate.blendIntensity = 0.72
-        candidate.updateGtaoMaterial({ radius: 0.5, samples: 12, scale: 1.05, thickness: 1.2 })
-        candidate.updatePdMaterial({ radius: 5, samples: 8, rings: 2 })
-        nextComposer.addPass(candidate)
-        nextPasses.push(candidate)
-        nextAoPass = candidate
-      } catch {
-        // AO is optional; the bloom-only pipeline stays stable.
-      }
-    }
+    // Keep GTAO in the graph on balanced tier; the strength uniform disables it.
+    const nextAoNode = ao(nextPass.getTextureNode('depth'), nextPass.getTextureNode('normal'), targetCamera)
+    postAoNode = nextAoNode
+    disposable.push(nextAoNode)
+    nextPass.contextNode = tsl.builtinAOContext(
+      tsl.mix(tsl.float(1), nextAoNode.getTextureNode().sample(tsl.screenUV).r, nextAoStrength),
+    )
 
-    const nextBloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.08, 0.18, 1.25)
-    nextComposer.addPass(nextBloomPass)
-    nextPasses.push(nextBloomPass)
+    const nextBloomNode = bloom(emissiveTexture, bloomStrength, 0.18, 1.25)
+    disposable.push(nextBloomNode)
 
-    const outputPass = new OutputPass()
-    nextComposer.addPass(outputPass)
-    nextPasses.push(outputPass)
+    nextPipeline = new webgpu.RenderPipeline(activeRenderer)
+    // Runtime r187 BloomNode exposes getTextureNode(); its @types still only
+    // declare the older getTexture() name, which returns the same texture node.
+    const bloomTexture = (
+      nextBloomNode as typeof nextBloomNode & { getTextureNode: () => TextureNode }
+    ).getTextureNode()
+    nextPipeline.outputNode = sceneColor.add(bloomTexture)
 
-    composer = nextComposer
-    aoPass = nextAoPass
-    bloomPass = nextBloomPass
-    applyQualityTier(qualityTier)
-  } catch {
-    nextPasses.forEach((pass) => pass.dispose())
-    nextComposer?.dispose()
-    composer = null
-    aoPass = null
-    bloomPass = null
+    pipeline = nextPipeline
+    postScenePass = nextPass
+    postBloomNode = nextBloomNode
+    aoStrength = nextAoStrength
+    if (renderScene) applySelectiveBloom(renderScene, bloomStrength.value)
+  } catch (error) {
+    console.warn('[CastlePanorama] TSL post pipeline unavailable', error)
+    nextPipeline?.dispose()
+    disposable.forEach((node) => node.dispose())
+    pipeline = null
+    postScenePass = null
+    postAoNode = null
+    postBloomNode = null
   }
 }
 
@@ -787,22 +713,42 @@ async function mount(): Promise<void> {
   // Renderer
   const isSmallDevice =
     window.innerWidth < 640 || (navigator.hardwareConcurrency ?? 8) <= 4
-  const newRenderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: true,
-    powerPreference: 'high-performance',
-  })
+  const { WebGPURenderer } = await import('three/webgpu')
+  let newRenderer: WebGPURenderer
+  try {
+    newRenderer = new WebGPURenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    })
+    newRenderer.onDeviceLost = (info) => {
+      if (info.originalEvent instanceof Event) onContextLost(info.originalEvent)
+      else onContextLost(new Event('webglcontextlost', { cancelable: true }))
+    }
+    await newRenderer.init()
+  } catch (error) {
+    console.error('[CastlePanorama] renderer initialization failed', error)
+    renderBackend.value = 'unavailable'
+    return
+  }
+  if (generation !== mountGeneration) {
+    void newRenderer.dispose()
+    return
+  }
+
   qualityTier = isSmallDevice ? 'balanced' : 'high'
-  newRenderer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
   newRenderer.toneMapping = THREE.ACESFilmicToneMapping
   newRenderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer = createRenderProxy(newRenderer)
+  newRenderer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
   newRenderer.setSize(width, height)
   newRenderer.toneMappingExposure = 1.02
-  newRenderer.outputColorSpace = THREE.SRGBColorSpace
   newRenderer.shadowMap.enabled = true
   newRenderer.shadowMap.type = THREE.PCFShadowMap
+  renderer = newRenderer
+  renderBackend.value = (newRenderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend
+    ? 'webgpu'
+    : 'webgl2'
 
   // Brighten the lit faces with a warm key while the cool sky fill and a
   // restrained hemisphere keep contact shadows from turning into black facets.
@@ -869,17 +815,13 @@ async function mount(): Promise<void> {
       // CastleModelAssets; skip both normal maps and the variation patch here.
       if (mesh.userData?.castleArt) return
       if (type === 'mountain' || type === 'distant-mountain') {
-        if (mat instanceof THREE.MeshBasicMaterial && mat.fog) {
+        if (mat instanceof MeshBasicMaterial && mat.fog) {
           const mountainFog = type === 'distant-mountain' ? 0.58 : 0.3
-          mat.onBeforeCompile = (shader) => {
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <fog_fragment>',
-              `#include <fog_fragment>
-               gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, ${mountainFog.toFixed(2)} * fogFactor);`,
-            )
-          }
-          mat.customProgramCacheKey = () => `castle-mountain-fog-${mountainFog.toFixed(2)}`
-          mat.needsUpdate = true
+          const fogFactor = rangeFogFactor(150, 240)
+          const combined = fogFactor.add(float(mountainFog).mul(fogFactor).mul(fogFactor.oneMinus()))
+          const fogColorNode = color('#bed3ca')
+          mat.fog = false
+          ;(mat as NodeColorMaterial).colorNode = mix(materialColor, fogColorNode, combined)
         }
       }
       if (!(mat instanceof MeshStandardMaterial)) return
@@ -932,7 +874,7 @@ async function mount(): Promise<void> {
   cameraController.setPanoramaState(computeAutoFitState(scene, width, height))
   cameraController.enable(canvas)
 
-  await setupPostProcessing(THREE, newRenderer, newScene, newCamera, width, height, generation)
+  await setupPostProcessing(newRenderer, newScene, newCamera, generation)
   if (generation !== mountGeneration) return
 
   // Raycaster for picking
@@ -951,7 +893,8 @@ async function mount(): Promise<void> {
       newScene,
       newCamera,
       newRenderer,
-      renderProxy: renderer,
+      renderBackend: renderBackend.value,
+      pipeline,
       cameraController,
       THREE,
     }
@@ -961,7 +904,9 @@ async function mount(): Promise<void> {
     THREE,
     scene: newScene,
     camera: newCamera,
-    renderer: renderer,
+    renderer: newRenderer,
+    render: renderFrame,
+    getPixelRatio: () => desiredPixelRatio(window.devicePixelRatio),
     onFrame,
     onContextLost,
   })
@@ -1217,9 +1162,11 @@ function onPointerUp(e: PointerEvent): void {
 }
 
 function onContextLost(e: Event): void {
+  if (contextLost) return
   e.preventDefault()
   contextLost = true
-  console.error('[CastlePanorama] WebGL context lost')
+  handle.pause()
+  console.error('[CastlePanorama] renderer context lost')
 }
 
 /**
@@ -1479,10 +1426,11 @@ function teardown(): void {
   disposePostProcessing()
 
   if (renderer) {
-    renderer.dispose()
-    renderer.forceContextLoss()
+    void renderer.dispose()
     renderer = null
   }
+  renderBackend.value = 'unavailable'
+  contextLost = false
 
   camera = null
 }

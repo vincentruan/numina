@@ -7,6 +7,17 @@
  */
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
+  Fn,
+  cos,
+  float,
+  max,
+  positionGeometry,
+  sin,
+  uniform,
+  vec3,
+} from 'three/tsl'
+import type { Node as WebGPUNode, UniformNode } from 'three/webgpu'
+import {
   Group,
   MeshStandardMaterial,
   DataTexture,
@@ -17,7 +28,6 @@ import {
   SRGBColorSpace,
   Mesh,
   MeshBasicMaterial,
-  MeshDepthMaterial,
   PlaneGeometry,
   BoxGeometry,
   ConeGeometry,
@@ -33,7 +43,6 @@ import {
   Vector3,
   Box3,
   DoubleSide,
-  RGBADepthPacking,
   type Material,
   type Object3D,
 } from 'three'
@@ -576,34 +585,35 @@ export function buildingStage(tower: CastleTower): CastleStage {
 const landscapeTemplates = new Map<number, Group>()
 
 /** Shared clock for tree-crown sway; the render loop owns the only writer. */
-export const castleWindUniform = { value: 0 }
+export const castleWindUniform: UniformNode<'float'> = uniform(0)
+
+type NodePositionMaterial = Material & {
+  positionNode?: WebGPUNode
+  castShadowPositionNode?: WebGPUNode
+}
 
 const windPatchedMaterials = new WeakSet<Material>()
-const treeDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking })
-const WIND_VERTEX_PATCH = `
-  transformed.x += sin(uCastleWindTime + position.x * 0.45 + position.z * 0.6) * max(0.0, position.y - 0.75) * 0.045;
-  transformed.z += cos(uCastleWindTime * 0.83 + position.x * 0.5) * max(0.0, position.y - 0.9) * 0.02;
-`
+const treeWindPosition = Fn(() => {
+  const local = positionGeometry
+  const swayX = sin(
+    castleWindUniform.add(local.x.mul(0.45)).add(local.z.mul(0.6)),
+  ).mul(max(local.y.sub(0.75), float(0))).mul(0.045)
+  const swayZ = cos(
+    castleWindUniform.mul(0.83).add(local.x.mul(0.5)),
+  ).mul(max(local.y.sub(0.9), float(0))).mul(0.02)
+  return local.add(vec3(swayX, 0, swayZ))
+})()
 function patchTreeWind(mat: Material): void {
   if (windPatchedMaterials.has(mat)) return
   windPatchedMaterials.add(mat)
-  const previousCompile = mat.onBeforeCompile.bind(mat)
-  const previousKey = mat.customProgramCacheKey.bind(mat)
-  mat.customProgramCacheKey = () => `${previousKey()}|castle-wind-v1`
-  mat.onBeforeCompile = (shader, renderer) => {
-    previousCompile(shader, renderer)
-    shader.uniforms.uCastleWindTime = castleWindUniform
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'uniform float uCastleWindTime;\nvoid main() {')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND_VERTEX_PATCH}`)
-  }
-  mat.needsUpdate = true
+  const nodeMaterial = mat as NodePositionMaterial
+  nodeMaterial.positionNode = treeWindPosition
+  // WebGPU shadow passes use this node, falling back to positionNode.
+  nodeMaterial.castShadowPositionNode = treeWindPosition
 }
 function applyTreeWind(mesh: Mesh): void {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
   materials.forEach((mat) => { if (mat) patchTreeWind(mat) })
-  patchTreeWind(treeDepthMaterial)
-  mesh.customDepthMaterial = treeDepthMaterial
 }
 
 function attachSharedLandscape(root: Group, towerCount: number, stage: CastleStage): void {
