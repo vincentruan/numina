@@ -1,14 +1,14 @@
 <template>
-  <div class="challenge-section">
+  <div
+    v-if="loading || error || challenges.length > 0"
+    class="challenge-section"
+  >
     <div v-if="loading" class="loading-state">
       <van-loading size="24" />
     </div>
     <div v-else-if="error" class="error-state">
       <p class="error-text">{{ t('toast.loadFailed') }}</p>
       <button class="retry-btn" @click="load">{{ t('common.retry') }}</button>
-    </div>
-    <div v-else-if="challenges.length === 0" class="section-card empty-state">
-      <p class="empty-text">✨ {{ t('challenge.emptyState') }}</p>
     </div>
     <div v-else class="challenge-list">
       <div v-for="ch in challenges" :key="ch.id" class="challenge-card" :class="ch.status">
@@ -106,13 +106,6 @@ defineExpose({ load })
   margin-top: var(--space-lg);
 }
 
-.section-card {
-  padding: var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg, 16px);
-  background: var(--color-surface-card);
-}
-
 .loading-state {
   display: flex;
   justify-content: center;
@@ -137,16 +130,6 @@ defineExpose({ load })
   padding: 8px 16px;
   font-size: 14px;
   cursor: pointer;
-}
-
-.empty-state {
-  text-align: center;
-  color: var(--color-muted-soft);
-  font-size: 14px;
-}
-
-.empty-text {
-  margin: 0;
 }
 
 .challenge-list {
