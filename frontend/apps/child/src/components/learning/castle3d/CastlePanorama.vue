@@ -1,5 +1,10 @@
 <template>
-  <div ref="containerRef" class="castle-panorama" :data-renderer="renderBackend">
+  <div
+    ref="containerRef"
+    class="castle-panorama"
+    :data-renderer="renderBackend"
+    data-test="castle-panorama"
+  >
     <canvas
       ref="canvasRef"
       class="castle-panorama__canvas"
@@ -47,19 +52,13 @@ import {
   type Scene,
 } from 'three'
 import {
-  clamp,
   color,
-  dot,
   float,
-  floor,
-  fract,
   materialColor,
   mix,
-  positionGeometry,
   rangeFogFactor,
   sin,
   uniform,
-  vec3,
 } from 'three/tsl'
 import type {
   Node,
@@ -77,6 +76,7 @@ import type { CastleIndex, CastleTower, CastleWindow } from '@/api/learning'
 import { getContinentTheme } from '@/data/continentThemes'
 import { FEATURED_LABEL_ORDER } from './towerLabelProjection'
 import { useSceneLifecycle } from '../scene3d/useSceneLifecycle'
+import { applyCastleMaterialFinish } from './CastleModelAssets'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 import { stepPhysics } from '@/physics/rapierWorld'
 import {
@@ -216,24 +216,7 @@ function getFinishNormalMap(kind: FinishKind): DataTexture {
 function applyFinishVariation(mat: MeshStandardMaterial, kind: FinishKind): void {
   if (!FINISH_SPECS[kind].patched || finishVariation.has(mat)) return
   finishVariation.add(mat)
-  const local = positionGeometry
-  const hash = (scale: number | readonly [number, number, number]) => {
-    const scaled = typeof scale === 'number' ? local.mul(scale) : local.mul(vec3(scale[0], scale[1], scale[2]))
-    return fract(sin(dot(floor(scaled), vec3(127.1, 311.7, 74.7))).mul(43758.5453))
-  }
-  const grain = hash(6)
-  const blotch = hash(1.6)
-  const block = hash([2.4, 3.2, 2.4])
-  const streak = sin(local.y.mul(19).add(sin(local.x.mul(7)).mul(2))).mul(0.5).add(0.5)
-  const shade = {
-    foliage: float(0.94).add(grain.mul(0.1)).add(blotch.mul(0.04)),
-    stone: float(0.88).add(grain.mul(0.17)).add(block.mul(0.09)),
-    roof: float(0.93).add(grain.mul(0.1)).add(block.mul(0.06)),
-    wood: float(0.95).add(grain.mul(0.08)).add(streak.mul(0.05)),
-    ground: float(0.95).add(grain.mul(0.08)).add(blotch.mul(0.03)),
-    water: float(1),
-  }[kind]
-  ;(mat as NodeColorMaterial).colorNode = materialColor.mul(clamp(shade, float(0.86), float(1.12)))
+  applyCastleMaterialFinish(mat, 1.08)
 }
 
 function desiredPixelRatio(requested: number): number {
@@ -716,15 +699,18 @@ async function mount(): Promise<void> {
   const { WebGPURenderer } = await import('three/webgpu')
   let newRenderer: WebGPURenderer
   try {
-    newRenderer = new WebGPURenderer({
+    const devInjected = (window as unknown as {
+      __castleRendererCtor?: typeof WebGPURenderer
+    }).__castleRendererCtor
+    const RendererCtor = import.meta.env.DEV && devInjected ? devInjected : WebGPURenderer
+    newRenderer = new RendererCtor({
       canvas,
       antialias: true,
       alpha: true,
       powerPreference: 'high-performance',
     })
-    newRenderer.onDeviceLost = (info) => {
-      if (info.originalEvent instanceof Event) onContextLost(info.originalEvent)
-      else onContextLost(new Event('webglcontextlost', { cancelable: true }))
+    newRenderer.onDeviceLost = () => {
+      canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
     }
     await newRenderer.init()
   } catch (error) {
@@ -1431,6 +1417,11 @@ function teardown(): void {
   }
   renderBackend.value = 'unavailable'
   contextLost = false
+  const devHook = window as unknown as { __castleScene?: unknown; __castleRendererCtor?: unknown }
+  if (import.meta.env.DEV) {
+    delete devHook.__castleScene
+    delete devHook.__castleRendererCtor
+  }
 
   camera = null
 }

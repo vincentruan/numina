@@ -1,27 +1,32 @@
 <template>
   <div class="subject-tabs">
-    <div class="subject-tabs__row" role="tablist">
-      <button
+    <van-tabs
+      v-model:active="activeTab"
+      shrink
+      :ellipsis="false"
+      class="subject-tabs__van"
+    >
+      <van-tab
         v-for="tab in tabs"
         :key="tab.subject"
-        type="button"
-        class="subject-tab"
-        :class="{ 'subject-tab--active': tab.subject === modelValue }"
-        role="tab"
-        :aria-selected="tab.subject === modelValue"
-        @click="$emit('update:modelValue', tab.subject)"
+        :name="tab.subject"
       >
-        <span class="subject-tab__icon">{{ subjectIcon(tab.subject) }}</span>
-        <span class="subject-tab__label">{{ subjectLabel(tab.subject) }}</span>
-        <span class="subject-tab__badge">{{ tab.count }}</span>
-      </button>
-    </div>
+        <template #title>
+          <span class="subject-tab">
+            <span class="subject-tab__icon">{{ subjectIcon(tab.subject) }}</span>
+            <span class="subject-tab__label">{{ subjectLabel(tab.subject) }}</span>
+            <span class="subject-tab__badge">{{ tab.count }}</span>
+          </span>
+        </template>
+      </van-tab>
+    </van-tabs>
   </div>
 </template>
 
 <script setup lang="ts">
 defineOptions({ name: 'SubjectTabs' })
 
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getContinentTheme } from '@/data/continentThemes'
 
@@ -30,16 +35,21 @@ export interface SubjectTab {
   count: number
 }
 
-defineProps<{
+const { t } = useI18n()
+
+const props = defineProps<{
   modelValue: string
   tabs: SubjectTab[]
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const { t } = useI18n()
+const activeTab = computed({
+  get: () => props.modelValue,
+  set: (value: string | number) => emit('update:modelValue', String(value)),
+})
 
 function subjectLabel(subject: string): string {
   const key = `learning.subject.${subject}`
@@ -62,18 +72,32 @@ function subjectIcon(subject: string): string {
   padding: 8px 0;
 }
 
-.subject-tabs__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0 var(--space-md);
+.subject-tabs__van {
+  --van-tabs-bottom-bar-color: transparent;
+  --van-tabs-nav-background: transparent;
+}
+
+.subject-tabs__van :deep(.van-tabs__nav--line) {
+  height: 44px;
+  padding-right: var(--space-md);
+  padding-bottom: 0;
+  padding-left: var(--space-md);
+}
+
+.subject-tabs__van :deep(.van-tab) {
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.subject-tabs__van :deep(.van-tabs__line) {
+  display: none;
 }
 
 .subject-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 14px;
+  padding: 8px 14px;
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-pill);
   background: var(--color-surface-card);
@@ -83,10 +107,9 @@ function subjectIcon(subject: string): string {
   color: var(--color-body);
   white-space: nowrap;
   min-height: 44px;
-  cursor: pointer;
 }
 
-.subject-tab--active {
+.subject-tabs__van :deep(.van-tab--active) .subject-tab {
   background: var(--color-primary);
   color: var(--color-on-dark);
   border-color: var(--color-primary);
@@ -119,7 +142,7 @@ function subjectIcon(subject: string): string {
   font-feature-settings: 'tnum';
 }
 
-.subject-tab--active .subject-tab__badge {
+.subject-tabs__van :deep(.van-tab--active) .subject-tab__badge {
   background: var(--color-surface-card);
   color: var(--color-ink);
 }

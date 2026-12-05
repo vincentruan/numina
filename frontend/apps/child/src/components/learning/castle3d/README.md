@@ -53,7 +53,11 @@ it in `onBeforeUnmount` — otherwise a drop in flight outlives the world it poi
 only when neither WebGPU nor WebGL2 is available. `CastlePanorama` initializes
 `WebGPURenderer` asynchronously, reports the selected backend on
 `data-renderer`, and uses a TSL `RenderPipeline` for bloom and optional GTAO.
-WebGPU device loss or `webglcontextlost` stops the render loop instead of crashing.
+WebGPU device loss is routed through the same `webglcontextlost` lifecycle path as
+WebGL2: the handler cancels the event, stops the rAF loop, and keeps the renderer paused
+until the page is reloaded or the panorama remounts. `data-renderer` is the observed
+backend attribute for inspection and tests; in dev builds,
+`window.__castleRendererCtor` can inject a renderer constructor for backend tests.
 
 **Reduced motion.** Physics still runs (the brick does fall), but the settle bounce
 is skipped and the brick is placed at its target instantly.

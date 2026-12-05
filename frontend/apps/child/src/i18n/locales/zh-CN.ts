@@ -457,7 +457,6 @@ export default {
       subtitle: '看看你建造了什么',
       entryTitle: '我的知识城堡',
       entryCta: '进去看看 →',
-      mapAction: '去看看知识地图',
       towers: '{mastered}/{total}',
       a11yLabel: '知识城堡地图',
       towerA11y: '{subject}塔，已掌握 {mastered} 个，共 {total} 个',

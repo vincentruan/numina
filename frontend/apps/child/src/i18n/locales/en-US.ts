@@ -472,7 +472,6 @@ export default {
       subtitle: 'See what you have built',
       entryTitle: 'My Knowledge Castle',
       entryCta: 'Take a look →',
-      mapAction: 'Open the knowledge map',
       towers: '{mastered}/{total}',
       a11yLabel: 'Knowledge castle map',
       towerA11y: '{subject} tower, {mastered} of {total} mastered',

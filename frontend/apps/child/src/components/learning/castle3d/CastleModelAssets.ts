@@ -38,7 +38,7 @@ type NodeFinishMaterial = MeshStandardMaterial & { colorNode?: Node }
  * graph is the only way to break up their flat base-colour fills. It keeps
  * three.js lighting/shadows/fog intact and costs no texture downloads.
  */
-export function applyCastleMaterialFinish(mat: MeshStandardMaterial): void {
+export function applyCastleMaterialFinish(mat: MeshStandardMaterial, tint = 1): void {
   if (finishedMaterials.has(mat)) return
   finishedMaterials.add(mat)
 
@@ -78,7 +78,7 @@ export function applyCastleMaterialFinish(mat: MeshStandardMaterial): void {
     plain: float(1),
   }[kind]
   ;(mat as NodeFinishMaterial).colorNode = materialColor.mul(
-    clamp(shade, float(0.85), float(1.08)),
+    clamp(shade.mul(tint), float(0.85), float(1.08)),
   )
 }
 

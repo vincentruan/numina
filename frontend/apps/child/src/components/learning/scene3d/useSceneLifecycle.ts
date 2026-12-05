@@ -77,14 +77,18 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
    * tabs, so waiting for the first loop leaves the canvas blank when a page is
    * restored in the background or captured by an automated browser.
    */
+  function drawFrame(deps: SceneLifecycleDeps): void {
+    if (deps.render) deps.render()
+    else deps.renderer.render(deps.scene, deps.camera)
+  }
+
   function renderFirstFrame(): void {
     const deps = currentDeps
     if (!deps || destroyed) return
     frameCount++
     deps.onFrame?.(performance.now())
     tickDriver(performance.now())
-    if (deps.render) deps.render()
-    else deps.renderer.render(deps.scene, deps.camera)
+    drawFrame(deps)
   }
 
   function renderLoop(now: number): void {
@@ -97,8 +101,7 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     frameCount++
     deps.onFrame?.(now)
     tickDriver(now)
-    if (deps.render) deps.render()
-    else deps.renderer.render(deps.scene, deps.camera)
+    drawFrame(deps)
 
     if (canRun()) {
       frameId = requestAnimationFrame(renderLoop)

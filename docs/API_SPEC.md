@@ -319,7 +319,7 @@ GET /api/v1/assets?sort_by=created_at&sort_order=desc
 | 401 Unauthorized | 未认证 |
 | 403 Forbidden | 无权限 |
 | 404 Not Found | 资源不存在 |
-| 422 Unprocessable Entity | 数据验证失败 |
+| 422 Unprocessable Entity | 数据验证失败或请求状态冲突（如无可用题目） |
 | 429 Too Many Requests | 请求频率超限 |
 | 500 Internal Server Error | 服务器错误 |
 

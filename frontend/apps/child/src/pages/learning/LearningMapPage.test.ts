@@ -536,7 +536,7 @@ describe('LearningMapPage — layout contract (#246)', () => {
     await flushPromises()
 
     const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
-    expect(wrapper.findAllComponents({ name: 'VanTabs' })).toHaveLength(1)
+    expect(wrapper.findAllComponents({ name: 'VanTabs' }).length).toBeGreaterThanOrEqual(1)
     expect(viewTabs?.props('active')).toBe('ocean')
 
     viewTabs?.vm.$emit('update:active', 'list')
