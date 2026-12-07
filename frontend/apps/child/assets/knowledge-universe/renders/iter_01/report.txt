@@ -1,0 +1,129 @@
+GEOMETRY CHECK: 30 errors, 1 warnings
+  overall size (m): (2.286, 1.350, 0.720)  parts: 59  contact tol: 0.0300
+  [ERROR] FLOATING: [ScalePan_0.18] is not connected to the main body. Closest gap 0.0300 m between ScalePan_0.18 (center (0.300, 0.520, 0.310)) and ScaleBeam.
+  [ERROR] Overall size off spec: X 2.286 vs 2.400; Y 1.350 vs 1.800; Z 0.720 vs 0.900 (m).
+  [ERROR] Book dimensions off spec: Z 0.070 vs 0.090 (m).
+  [ERROR] BookPage dimensions off spec: Z 0.025 vs 0.030 (m).
+  [ERROR] TreeTrunk dimensions off spec: X 0.067 vs 0.080; Y 0.067 vs 0.080 (m).
+  [ERROR] NOT ATTACHED: TreeTrunk should touch GroundPad; gap 0.0918 m.
+  [ERROR] TreeCrown dimensions off spec: X 0.300 vs 0.320; Y 0.300 vs 0.320; Z 0.300 vs 0.320 (m).
+  [ERROR] GeometryBlock dimensions off spec: X 0.240 vs 0.260; Y 0.240 vs 0.260; Z 0.240 vs 0.260 (m).
+  [ERROR] NOT ATTACHED: GeometryBlock should touch GroundPad; gap 0.2780 m.
+  [ERROR] LetterPlate dimensions off spec: X 0.280 vs 0.300; Y 0.050 vs 0.060; Z 0.300 vs 0.340 (m).
+  [ERROR] NOT ATTACHED: LetterPlate should touch GroundPad; gap 0.5440 m.
+  [ERROR] ScaleBeam dimensions off spec: X 0.420 vs 0.460; Y 0.040 vs 0.050; Z 0.040 vs 0.050 (m).
+  [ERROR] ScalePost dimensions off spec: Z 0.340 vs 0.360 (m).
+  [ERROR] NOT ATTACHED: ScalePost should touch GroundPad; gap 0.9353 m.
+  [ERROR] Palette dimensions off spec: X 0.295 vs 0.340; Y 0.300 vs 0.240; Z 0.050 vs 0.060 (m).
+  [ERROR] NOT ATTACHED: Palette should touch GroundPad; gap 1.0966 m.
+  [ERROR] Track dimensions off spec: X 0.400 vs 0.600; Z 0.025 vs 0.040 (m).
+  [ERROR] NOT ATTACHED: Track should touch GroundPad; gap 1.3242 m.
+  [ERROR] HouseBody dimensions off spec: X 0.300 vs 0.340; Y 0.260 vs 0.300; Z 0.240 vs 0.280 (m).
+  [ERROR] NOT ATTACHED: HouseBody should touch GroundPad; gap 1.6541 m.
+  [ERROR] HouseRoof dimensions off spec: X 0.460 vs 0.400; Y 0.460 vs 0.360; Z 0.120 vs 0.140 (m).
+  [ERROR] RobotBody dimensions off spec: X 0.200 vs 0.240; Y 0.160 vs 0.200; Z 0.260 vs 0.300 (m).
+  [ERROR] NOT ATTACHED: RobotBody should touch GroundPad; gap 0.7450 m.
+  [ERROR] RobotHead dimensions off spec: X 0.180 vs 0.200; Y 0.150 vs 0.180; Z 0.140 vs 0.160 (m).
+  [ERROR] IslandRock dimensions off spec: Z 0.340 vs 0.440 (m).
+  [ERROR] IslandGrass dimensions off spec: Z 0.100 vs 0.120 (m).
+  [ERROR] StageBasic dimensions off spec: Z 0.200 vs 0.280 (m).
+  [ERROR] StageAdvanced dimensions off spec: Y 0.236 vs 0.220; Z 0.280 vs 0.360 (m).
+  [ERROR] Missing part from spec: 'StageChallenge'.
+  [ERROR] StagePath dimensions off spec: Z 0.040 vs 0.050 (m).
+  [WARNING] Asset does not sit on the ground: lowest point z = -0.0700 m (expected 0).
+  [INFO] GroundPad: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.001: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.002: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.003: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.004: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.005: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.006: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.007: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.008: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.009: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.010: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.011: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.012: 2 n-gons (matters only before subdivision).
+  [INFO] GroundPad.013: 2 n-gons (matters only before subdivision).
+  [INFO] TreeTrunk: 2 n-gons (matters only before subdivision).
+  [INFO] ScalePost: 2 n-gons (matters only before subdivision).
+  [INFO] ScalePan_-0.18: 2 n-gons (matters only before subdivision).
+  [INFO] ScalePan_0.18: 2 n-gons (matters only before subdivision).
+  [INFO] Palette: 2 n-gons (matters only before subdivision).
+  [INFO] Track: 2 n-gons (matters only before subdivision).
+  [INFO] TrackInner: 2 n-gons (matters only before subdivision).
+  [INFO] IslandRock: 2 n-gons (matters only before subdivision).
+  [INFO] IslandGrass: 2 n-gons (matters only before subdivision).
+  [INFO] IslandSoil: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_chinese: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_mathematics: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_english: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_ethics_law: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_art: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_pe_health: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_personal_social: 2 n-gons (matters only before subdivision).
+  [INFO] Landmark_information_technology: 2 n-gons (matters only before subdivision).
+  [INFO] StageBasic: 2 n-gons (matters only before subdivision).
+  [INFO] StageAdvanced: 2 n-gons (matters only before subdivision).
+  [INFO] Contacts: GroundPad-GroundPad.001 flush; GroundPad-Book flush; GroundPad.001-GroundPad.002 flush; GroundPad.001-Book flush; GroundPad.001-TreeTrunk flush; GroundPad.002-GroundPad.003 flush; GroundPad.002-GeometryBlock flush; GroundPad.002-LetterPlate flush; GroundPad.003-GroundPad.004 flush; GroundPad.003-LetterPlate flush; GroundPad.003-LetterBar_0 flush; GroundPad.003-LetterBar_1 flush; GroundPad.003-LetterBar_2 flush; GroundPad.003-IslandRock flush; GroundPad.003-IslandSoil flush; GroundPad.004-GroundPad.005 flush; GroundPad.004-LetterPlate flush; GroundPad.004-LetterBar_2 flush; GroundPad.004-ScalePost flush; GroundPad.004-Palette flush; GroundPad.004-IslandRock flush; GroundPad.004-IslandSoil flush; GroundPad.005-GroundPad.006 flush; GroundPad.005-Palette flush; GroundPad.005-Track flush; GroundPad.005-TrackInner flush; GroundPad.006-GroundPad.007 flush; GroundPad.006-Palette flush; GroundPad.006-Track flush; GroundPad.006-TrackInner flush; GroundPad.006-HouseBody flush; GroundPad.007-Track flush; GroundPad.007-TrackInner flush; GroundPad.007-HouseBody flush; GroundPad.008-GroundPad.009 flush; GroundPad.008-RobotBody flush; GroundPad.009-GroundPad.010 flush; GroundPad.009-UnknownSeed flush; GroundPad.009-IslandRock flush; GroundPad.010-GroundPad.011 flush; GroundPad.010-IslandRock flush; GroundPad.010-IslandSoil flush; GroundPad.011-GroundPad.012 flush; GroundPad.011-IslandRock flush; GroundPad.011-IslandSoil flush; GroundPad.012-GroundPad.013 flush; LetterPlate-LetterBar_0 flush; LetterPlate-LetterBar_1 flush; LetterPlate-LetterBar_2 flush; LetterPlate-ScalePan_-0.18 flush; LetterBar_1-LetterBar_2 flush; LetterBar_2-ScalePan_-0.18 flush; ScalePan_-0.18-IslandGrass flush; Palette-PaintDot_0 flush; Palette-PaintDot_1 flush; Palette-PaintDot_2 flush; Palette-PaintDot_3 flush; Palette-Track flush; Palette-TrackInner flush; PaintDot_0-Track flush; Track-TrackInner flush; Track-HouseBody flush; TrackInner-HouseBody flush; IslandRock-IslandSoil flush; IslandRock-StagePath flush; IslandRock-StageBasic flush; IslandRock-StageBasicOrb flush; IslandRock-StageAdvancedOrb embedded 0.065 m; IslandRock-StageChallengePost_-0.11 flush; IslandRock-StageChallengeTop flush; IslandGrass-Landmark_chinese flush; IslandGrass-Landmark_mathematics flush; IslandGrass-Landmark_english flush; IslandGrass-Landmark_ethics_law flush; IslandGrass-Landmark_art flush; IslandGrass-Landmark_pe_health flush; IslandGrass-Landmark_personal_social flush; IslandGrass-Landmark_information_technology flush; IslandGrass-StageBasicOrb flush; IslandGrass-StageAdvanced flush; IslandGrass-StageAdvancedOrb flush; IslandGrass-StageChallengePost_-0.11 flush; IslandGrass-StageChallengeTop flush; IslandSoil-StagePath flush; IslandSoil-StageBasic flush; IslandSoil-StageAdvanced flush; IslandSoil-StageChallengePost_-0.11 flush; Landmark_chinese-Landmark_mathematics flush; Landmark_chinese-Landmark_information_technology flush; Landmark_chinese-StageChallengeTop flush; Landmark_mathematics-Landmark_english flush; Landmark_english-Landmark_ethics_law flush; Landmark_ethics_law-Landmark_art flush; Landmark_art-Landmark_pe_health flush; Landmark_pe_health-Landmark_personal_social flush; Landmark_personal_social-Landmark_information_technology flush; StageBasic-StageBasicOrb flush; StageAdvanced-StageAdvancedOrb flush; StageChallengePost_-0.11-StageChallengeTop flush; StageChallengePost_0.11-StageChallengeTop flush
+  [INFO] 11 expected embedded contacts (expect_embedded).
+  objects:
+    GroundPad: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.001: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.002: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.003: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.004: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.005: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.006: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.007: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.008: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.009: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.010: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.011: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.012: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    GroundPad.013: dims (0.312, 0.320, 0.030) verts 84 faces 72 islands 1
+    Book: dims (0.340, 0.260, 0.070) verts 56 faces 54 islands 1
+    BookPage: dims (0.300, 0.220, 0.025) verts 56 faces 54 islands 1
+    TreeTrunk: dims (0.068, 0.068, 0.300) verts 168 faces 158 islands 1
+    TreeCrown: dims (0.300, 0.300, 0.300) verts 182 faces 200 islands 1
+    GeometryBlock: dims (0.240, 0.240, 0.240) verts 56 faces 54 islands 1
+    LetterPlate: dims (0.280, 0.050, 0.300) verts 56 faces 54 islands 1
+    LetterBar_0: dims (0.055, 0.035, 0.200) verts 56 faces 54 islands 1
+    LetterBar_1: dims (0.055, 0.035, 0.230) verts 56 faces 54 islands 1
+    LetterBar_2: dims (0.055, 0.035, 0.260) verts 56 faces 54 islands 1
+    ScalePost: dims (0.058, 0.058, 0.340) verts 168 faces 158 islands 1
+    ScaleBeam: dims (0.420, 0.040, 0.040) verts 56 faces 54 islands 1
+    ScalePan_-0.18: dims (0.137, 0.140, 0.020) verts 84 faces 72 islands 1
+    ScalePan_0.18: dims (0.137, 0.140, 0.020) verts 84 faces 72 islands 1
+    Palette: dims (0.295, 0.300, 0.050) verts 108 faces 92 islands 1
+    PaintDot_0: dims (0.053, 0.056, 0.056) verts 72 faces 80 islands 1
+    PaintDot_1: dims (0.053, 0.056, 0.056) verts 72 faces 80 islands 1
+    PaintDot_2: dims (0.053, 0.056, 0.056) verts 72 faces 80 islands 1
+    PaintDot_3: dims (0.053, 0.056, 0.056) verts 72 faces 80 islands 1
+    Track: dims (0.400, 0.400, 0.025) verts 120 faces 102 islands 1
+    TrackInner: dims (0.230, 0.230, 0.027) verts 120 faces 102 islands 1
+    HouseBody: dims (0.300, 0.260, 0.240) verts 56 faces 54 islands 1
+    HouseRoof: dims (0.460, 0.460, 0.120) verts 5 faces 5 islands 1
+    RobotBody: dims (0.200, 0.160, 0.260) verts 56 faces 54 islands 1
+    RobotHead: dims (0.180, 0.150, 0.140) verts 56 faces 54 islands 1
+    RobotVisor: dims (0.130, 0.020, 0.050) verts 56 faces 54 islands 1
+    UnknownSeed: dims (0.175, 0.180, 0.180) verts 100 faces 112 islands 1
+    IslandRock: dims (0.816, 0.837, 0.340) verts 84 faces 72 islands 1
+    IslandGrass: dims (0.867, 0.880, 0.100) verts 108 faces 92 islands 1
+    IslandSoil: dims (0.773, 0.793, 0.120) verts 84 faces 72 islands 1
+    Landmark_chinese: dims (0.163, 0.163, 0.140) verts 168 faces 158 islands 1
+    Landmark_mathematics: dims (0.164, 0.164, 0.190) verts 168 faces 158 islands 1
+    Landmark_english: dims (0.164, 0.164, 0.240) verts 168 faces 158 islands 1
+    Landmark_ethics_law: dims (0.163, 0.163, 0.140) verts 168 faces 158 islands 1
+    Landmark_art: dims (0.164, 0.164, 0.190) verts 168 faces 158 islands 1
+    Landmark_pe_health: dims (0.164, 0.164, 0.240) verts 168 faces 158 islands 1
+    Landmark_personal_social: dims (0.163, 0.163, 0.140) verts 168 faces 158 islands 1
+    Landmark_information_technology: dims (0.164, 0.164, 0.190) verts 168 faces 158 islands 1
+    StagePath: dims (1.200, 0.260, 0.040) verts 56 faces 54 islands 1
+    StageBasic: dims (0.198, 0.198, 0.200) verts 168 faces 158 islands 1
+    StageBasicOrb: dims (0.105, 0.110, 0.110) verts 72 faces 80 islands 1
+    StageAdvanced: dims (0.231, 0.236, 0.280) verts 84 faces 72 islands 1
+    StageAdvancedOrb: dims (0.124, 0.130, 0.130) verts 72 faces 80 islands 1
+    StageChallengePost_-0.11: dims (0.045, 0.080, 0.340) verts 56 faces 54 islands 1
+    StageChallengePost_0.11: dims (0.045, 0.080, 0.340) verts 56 faces 54 islands 1
+    StageChallengeTop: dims (0.280, 0.090, 0.050) verts 56 faces 54 islands 1

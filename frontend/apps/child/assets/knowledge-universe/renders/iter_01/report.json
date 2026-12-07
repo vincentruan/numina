@@ -1,0 +1,2126 @@
+{
+  "objects": {
+    "GroundPad": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.001": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.002": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.003": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.004": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.005": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.006": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.007": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.008": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.009": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.010": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.011": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.012": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "GroundPad.013": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002291941,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.312,
+        0.32,
+        0.03
+      ],
+      "islands": 1
+    },
+    "Book": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.006078933,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.34,
+        0.26,
+        0.07
+      ],
+      "islands": 1
+    },
+    "BookPage": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.00162751,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.3,
+        0.22,
+        0.025
+      ],
+      "islands": 1
+    },
+    "TreeTrunk": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.001058143,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0675,
+        0.0675,
+        0.3
+      ],
+      "islands": 1
+    },
+    "TreeCrown": {
+      "verts": 182,
+      "faces": 200,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.013565474,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "islands": 1
+    },
+    "GeometryBlock": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.012002096,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.24,
+        0.24,
+        0.24
+      ],
+      "islands": 1
+    },
+    "LetterPlate": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.004097682,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.28,
+        0.05,
+        0.3
+      ],
+      "islands": 1
+    },
+    "LetterBar_0": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.000364431,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.055,
+        0.035,
+        0.2
+      ],
+      "islands": 1
+    },
+    "LetterBar_1": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.000419931,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.055,
+        0.035,
+        0.23
+      ],
+      "islands": 1
+    },
+    "LetterBar_2": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.000475432,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.055,
+        0.035,
+        0.26
+      ],
+      "islands": 1
+    },
+    "ScalePost": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.000876841,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0576,
+        0.0576,
+        0.34
+      ],
+      "islands": 1
+    },
+    "ScaleBeam": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.000591613,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.42,
+        0.04,
+        0.04
+      ],
+      "islands": 1
+    },
+    "ScalePan_-0.18": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.000280204,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1365,
+        0.14,
+        0.02
+      ],
+      "islands": 1
+    },
+    "ScalePan_0.18": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.000280204,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1365,
+        0.14,
+        0.02
+      ],
+      "islands": 1
+    },
+    "Palette": {
+      "verts": 108,
+      "faces": 92,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.003424779,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.2954,
+        0.3,
+        0.05
+      ],
+      "islands": 1
+    },
+    "PaintDot_0": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 8.2746e-05,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0533,
+        0.056,
+        0.056
+      ],
+      "islands": 1
+    },
+    "PaintDot_1": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 8.2746e-05,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0533,
+        0.056,
+        0.056
+      ],
+      "islands": 1
+    },
+    "PaintDot_2": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 8.2746e-05,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0533,
+        0.056,
+        0.056
+      ],
+      "islands": 1
+    },
+    "PaintDot_3": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 8.2746e-05,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.0533,
+        0.056,
+        0.056
+      ],
+      "islands": 1
+    },
+    "Track": {
+      "verts": 120,
+      "faces": 102,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.003039024,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.4,
+        0.4,
+        0.025
+      ],
+      "islands": 1
+    },
+    "TrackInner": {
+      "verts": 120,
+      "faces": 102,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.001074261,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.23,
+        0.23,
+        0.027
+      ],
+      "islands": 1
+    },
+    "HouseBody": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.018589001,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.3,
+        0.26,
+        0.24
+      ],
+      "islands": 1
+    },
+    "HouseRoof": {
+      "verts": 5,
+      "faces": 5,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.004232,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        0.12
+      ],
+      "islands": 1
+    },
+    "RobotBody": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.008219368,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.2,
+        0.16,
+        0.26
+      ],
+      "islands": 1
+    },
+    "RobotHead": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.003704675,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.18,
+        0.15,
+        0.14
+      ],
+      "islands": 1
+    },
+    "RobotVisor": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.00012206,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.13,
+        0.02,
+        0.05
+      ],
+      "islands": 1
+    },
+    "UnknownSeed": {
+      "verts": 100,
+      "faces": 112,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.002839785,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1755,
+        0.18,
+        0.18
+      ],
+      "islands": 1
+    },
+    "IslandRock": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.157276436,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.8161,
+        0.8371,
+        0.34
+      ],
+      "islands": 1
+    },
+    "IslandGrass": {
+      "verts": 108,
+      "faces": 92,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.059480484,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.8666,
+        0.88,
+        0.1
+      ],
+      "islands": 1
+    },
+    "IslandSoil": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.049919108,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.7729,
+        0.7927,
+        0.12
+      ],
+      "islands": 1
+    },
+    "Landmark_chinese": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.001680459,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1629,
+        0.1629,
+        0.14
+      ],
+      "islands": 1
+    },
+    "Landmark_mathematics": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.00228525,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1635,
+        0.1635,
+        0.19
+      ],
+      "islands": 1
+    },
+    "Landmark_english": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002890185,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1643,
+        0.1643,
+        0.24
+      ],
+      "islands": 1
+    },
+    "Landmark_ethics_law": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.001680459,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1629,
+        0.1629,
+        0.14
+      ],
+      "islands": 1
+    },
+    "Landmark_art": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.00228525,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1635,
+        0.1635,
+        0.19
+      ],
+      "islands": 1
+    },
+    "Landmark_pe_health": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.002890185,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1643,
+        0.1643,
+        0.24
+      ],
+      "islands": 1
+    },
+    "Landmark_personal_social": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.001680459,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1629,
+        0.1629,
+        0.14
+      ],
+      "islands": 1
+    },
+    "Landmark_information_technology": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.00228525,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1635,
+        0.1635,
+        0.19
+      ],
+      "islands": 1
+    },
+    "StagePath": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.01179542,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        1.2,
+        0.26,
+        0.04
+      ],
+      "islands": 1
+    },
+    "StageBasic": {
+      "verts": 168,
+      "faces": 158,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.005951355,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1975,
+        0.1975,
+        0.2
+      ],
+      "islands": 1
+    },
+    "StageBasicOrb": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.000627138,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1046,
+        0.11,
+        0.11
+      ],
+      "islands": 1
+    },
+    "StageAdvanced": {
+      "verts": 84,
+      "faces": 72,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 2,
+      "closed": true,
+      "volume": 0.007121348,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.2305,
+        0.2365,
+        0.28
+      ],
+      "islands": 1
+    },
+    "StageAdvancedOrb": {
+      "verts": 72,
+      "faces": 80,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.001035179,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.1236,
+        0.13,
+        0.13
+      ],
+      "islands": 1
+    },
+    "StageChallengePost_-0.11": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.001149518,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.045,
+        0.08,
+        0.34
+      ],
+      "islands": 1
+    },
+    "StageChallengePost_0.11": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.001149518,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.045,
+        0.08,
+        0.34
+      ],
+      "islands": 1
+    },
+    "StageChallengeTop": {
+      "verts": 56,
+      "faces": 54,
+      "open_boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "ngons": 0,
+      "closed": true,
+      "volume": 0.001046284,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dimensions": [
+        0.28,
+        0.09,
+        0.05
+      ],
+      "islands": 1
+    }
+  },
+  "errors": [
+    "FLOATING: [ScalePan_0.18] is not connected to the main body. Closest gap 0.0300 m between ScalePan_0.18 (center (0.300, 0.520, 0.310)) and ScaleBeam.",
+    "Overall size off spec: X 2.286 vs 2.400; Y 1.350 vs 1.800; Z 0.720 vs 0.900 (m).",
+    "Book dimensions off spec: Z 0.070 vs 0.090 (m).",
+    "BookPage dimensions off spec: Z 0.025 vs 0.030 (m).",
+    "TreeTrunk dimensions off spec: X 0.067 vs 0.080; Y 0.067 vs 0.080 (m).",
+    "NOT ATTACHED: TreeTrunk should touch GroundPad; gap 0.0918 m.",
+    "TreeCrown dimensions off spec: X 0.300 vs 0.320; Y 0.300 vs 0.320; Z 0.300 vs 0.320 (m).",
+    "GeometryBlock dimensions off spec: X 0.240 vs 0.260; Y 0.240 vs 0.260; Z 0.240 vs 0.260 (m).",
+    "NOT ATTACHED: GeometryBlock should touch GroundPad; gap 0.2780 m.",
+    "LetterPlate dimensions off spec: X 0.280 vs 0.300; Y 0.050 vs 0.060; Z 0.300 vs 0.340 (m).",
+    "NOT ATTACHED: LetterPlate should touch GroundPad; gap 0.5440 m.",
+    "ScaleBeam dimensions off spec: X 0.420 vs 0.460; Y 0.040 vs 0.050; Z 0.040 vs 0.050 (m).",
+    "ScalePost dimensions off spec: Z 0.340 vs 0.360 (m).",
+    "NOT ATTACHED: ScalePost should touch GroundPad; gap 0.9353 m.",
+    "Palette dimensions off spec: X 0.295 vs 0.340; Y 0.300 vs 0.240; Z 0.050 vs 0.060 (m).",
+    "NOT ATTACHED: Palette should touch GroundPad; gap 1.0966 m.",
+    "Track dimensions off spec: X 0.400 vs 0.600; Z 0.025 vs 0.040 (m).",
+    "NOT ATTACHED: Track should touch GroundPad; gap 1.3242 m.",
+    "HouseBody dimensions off spec: X 0.300 vs 0.340; Y 0.260 vs 0.300; Z 0.240 vs 0.280 (m).",
+    "NOT ATTACHED: HouseBody should touch GroundPad; gap 1.6541 m.",
+    "HouseRoof dimensions off spec: X 0.460 vs 0.400; Y 0.460 vs 0.360; Z 0.120 vs 0.140 (m).",
+    "RobotBody dimensions off spec: X 0.200 vs 0.240; Y 0.160 vs 0.200; Z 0.260 vs 0.300 (m).",
+    "NOT ATTACHED: RobotBody should touch GroundPad; gap 0.7450 m.",
+    "RobotHead dimensions off spec: X 0.180 vs 0.200; Y 0.150 vs 0.180; Z 0.140 vs 0.160 (m).",
+    "IslandRock dimensions off spec: Z 0.340 vs 0.440 (m).",
+    "IslandGrass dimensions off spec: Z 0.100 vs 0.120 (m).",
+    "StageBasic dimensions off spec: Z 0.200 vs 0.280 (m).",
+    "StageAdvanced dimensions off spec: Y 0.236 vs 0.220; Z 0.280 vs 0.360 (m).",
+    "Missing part from spec: 'StageChallenge'.",
+    "StagePath dimensions off spec: Z 0.040 vs 0.050 (m)."
+  ],
+  "warnings": [
+    "Asset does not sit on the ground: lowest point z = -0.0700 m (expected 0)."
+  ],
+  "info": [
+    "GroundPad: 2 n-gons (matters only before subdivision).",
+    "GroundPad.001: 2 n-gons (matters only before subdivision).",
+    "GroundPad.002: 2 n-gons (matters only before subdivision).",
+    "GroundPad.003: 2 n-gons (matters only before subdivision).",
+    "GroundPad.004: 2 n-gons (matters only before subdivision).",
+    "GroundPad.005: 2 n-gons (matters only before subdivision).",
+    "GroundPad.006: 2 n-gons (matters only before subdivision).",
+    "GroundPad.007: 2 n-gons (matters only before subdivision).",
+    "GroundPad.008: 2 n-gons (matters only before subdivision).",
+    "GroundPad.009: 2 n-gons (matters only before subdivision).",
+    "GroundPad.010: 2 n-gons (matters only before subdivision).",
+    "GroundPad.011: 2 n-gons (matters only before subdivision).",
+    "GroundPad.012: 2 n-gons (matters only before subdivision).",
+    "GroundPad.013: 2 n-gons (matters only before subdivision).",
+    "TreeTrunk: 2 n-gons (matters only before subdivision).",
+    "ScalePost: 2 n-gons (matters only before subdivision).",
+    "ScalePan_-0.18: 2 n-gons (matters only before subdivision).",
+    "ScalePan_0.18: 2 n-gons (matters only before subdivision).",
+    "Palette: 2 n-gons (matters only before subdivision).",
+    "Track: 2 n-gons (matters only before subdivision).",
+    "TrackInner: 2 n-gons (matters only before subdivision).",
+    "IslandRock: 2 n-gons (matters only before subdivision).",
+    "IslandGrass: 2 n-gons (matters only before subdivision).",
+    "IslandSoil: 2 n-gons (matters only before subdivision).",
+    "Landmark_chinese: 2 n-gons (matters only before subdivision).",
+    "Landmark_mathematics: 2 n-gons (matters only before subdivision).",
+    "Landmark_english: 2 n-gons (matters only before subdivision).",
+    "Landmark_ethics_law: 2 n-gons (matters only before subdivision).",
+    "Landmark_art: 2 n-gons (matters only before subdivision).",
+    "Landmark_pe_health: 2 n-gons (matters only before subdivision).",
+    "Landmark_personal_social: 2 n-gons (matters only before subdivision).",
+    "Landmark_information_technology: 2 n-gons (matters only before subdivision).",
+    "StageBasic: 2 n-gons (matters only before subdivision).",
+    "StageAdvanced: 2 n-gons (matters only before subdivision).",
+    "Contacts: GroundPad-GroundPad.001 flush; GroundPad-Book flush; GroundPad.001-GroundPad.002 flush; GroundPad.001-Book flush; GroundPad.001-TreeTrunk flush; GroundPad.002-GroundPad.003 flush; GroundPad.002-GeometryBlock flush; GroundPad.002-LetterPlate flush; GroundPad.003-GroundPad.004 flush; GroundPad.003-LetterPlate flush; GroundPad.003-LetterBar_0 flush; GroundPad.003-LetterBar_1 flush; GroundPad.003-LetterBar_2 flush; GroundPad.003-IslandRock flush; GroundPad.003-IslandSoil flush; GroundPad.004-GroundPad.005 flush; GroundPad.004-LetterPlate flush; GroundPad.004-LetterBar_2 flush; GroundPad.004-ScalePost flush; GroundPad.004-Palette flush; GroundPad.004-IslandRock flush; GroundPad.004-IslandSoil flush; GroundPad.005-GroundPad.006 flush; GroundPad.005-Palette flush; GroundPad.005-Track flush; GroundPad.005-TrackInner flush; GroundPad.006-GroundPad.007 flush; GroundPad.006-Palette flush; GroundPad.006-Track flush; GroundPad.006-TrackInner flush; GroundPad.006-HouseBody flush; GroundPad.007-Track flush; GroundPad.007-TrackInner flush; GroundPad.007-HouseBody flush; GroundPad.008-GroundPad.009 flush; GroundPad.008-RobotBody flush; GroundPad.009-GroundPad.010 flush; GroundPad.009-UnknownSeed flush; GroundPad.009-IslandRock flush; GroundPad.010-GroundPad.011 flush; GroundPad.010-IslandRock flush; GroundPad.010-IslandSoil flush; GroundPad.011-GroundPad.012 flush; GroundPad.011-IslandRock flush; GroundPad.011-IslandSoil flush; GroundPad.012-GroundPad.013 flush; LetterPlate-LetterBar_0 flush; LetterPlate-LetterBar_1 flush; LetterPlate-LetterBar_2 flush; LetterPlate-ScalePan_-0.18 flush; LetterBar_1-LetterBar_2 flush; LetterBar_2-ScalePan_-0.18 flush; ScalePan_-0.18-IslandGrass flush; Palette-PaintDot_0 flush; Palette-PaintDot_1 flush; Palette-PaintDot_2 flush; Palette-PaintDot_3 flush; Palette-Track flush; Palette-TrackInner flush; PaintDot_0-Track flush; Track-TrackInner flush; Track-HouseBody flush; TrackInner-HouseBody flush; IslandRock-IslandSoil flush; IslandRock-StagePath flush; IslandRock-StageBasic flush; IslandRock-StageBasicOrb flush; IslandRock-StageAdvancedOrb embedded 0.065 m; IslandRock-StageChallengePost_-0.11 flush; IslandRock-StageChallengeTop flush; IslandGrass-Landmark_chinese flush; IslandGrass-Landmark_mathematics flush; IslandGrass-Landmark_english flush; IslandGrass-Landmark_ethics_law flush; IslandGrass-Landmark_art flush; IslandGrass-Landmark_pe_health flush; IslandGrass-Landmark_personal_social flush; IslandGrass-Landmark_information_technology flush; IslandGrass-StageBasicOrb flush; IslandGrass-StageAdvanced flush; IslandGrass-StageAdvancedOrb flush; IslandGrass-StageChallengePost_-0.11 flush; IslandGrass-StageChallengeTop flush; IslandSoil-StagePath flush; IslandSoil-StageBasic flush; IslandSoil-StageAdvanced flush; IslandSoil-StageChallengePost_-0.11 flush; Landmark_chinese-Landmark_mathematics flush; Landmark_chinese-Landmark_information_technology flush; Landmark_chinese-StageChallengeTop flush; Landmark_mathematics-Landmark_english flush; Landmark_english-Landmark_ethics_law flush; Landmark_ethics_law-Landmark_art flush; Landmark_art-Landmark_pe_health flush; Landmark_pe_health-Landmark_personal_social flush; Landmark_personal_social-Landmark_information_technology flush; StageBasic-StageBasicOrb flush; StageAdvanced-StageAdvancedOrb flush; StageChallengePost_-0.11-StageChallengeTop flush; StageChallengePost_0.11-StageChallengeTop flush",
+    "11 expected embedded contacts (expect_embedded)."
+  ],
+  "units": "m",
+  "overall": {
+    "min": [
+      -1.1699999570846558,
+      -0.6000000238418579,
+      -0.07000000029802322
+    ],
+    "max": [
+      1.1159884929656982,
+      0.75,
+      0.6499999761581421
+    ],
+    "size": [
+      2.2859883308410645,
+      1.350000023841858,
+      0.7199999690055847
+    ],
+    "contact_tolerance": 0.03,
+    "parts": 59
+  },
+  "contacts": [
+    {
+      "a": "GroundPad",
+      "b": "GroundPad.001",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad",
+      "b": "Book",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.001",
+      "b": "GroundPad.002",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.001",
+      "b": "Book",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.001",
+      "b": "TreeTrunk",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.002",
+      "b": "GroundPad.003",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.002",
+      "b": "GeometryBlock",
+      "depth": 0.014242035336792469,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.002",
+      "b": "LetterPlate",
+      "depth": 0.012473762035369873,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "GroundPad.004",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "LetterPlate",
+      "depth": 0.014928219839930534,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "LetterBar_0",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "LetterBar_1",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "LetterBar_2",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "IslandRock",
+      "depth": 0.01889846846461296,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.003",
+      "b": "IslandSoil",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "GroundPad.005",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "LetterPlate",
+      "depth": 0.012473754584789276,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "LetterBar_2",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "ScalePost",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "Palette",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "IslandRock",
+      "depth": 0.024238664656877518,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.004",
+      "b": "IslandSoil",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.005",
+      "b": "GroundPad.006",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.005",
+      "b": "Palette",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.005",
+      "b": "Track",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.005",
+      "b": "TrackInner",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.006",
+      "b": "GroundPad.007",
+      "depth": 0.00839999970048666,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.006",
+      "b": "Palette",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.006",
+      "b": "Track",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.006",
+      "b": "TrackInner",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.006",
+      "b": "HouseBody",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.007",
+      "b": "Track",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.007",
+      "b": "TrackInner",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.007",
+      "b": "HouseBody",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.008",
+      "b": "GroundPad.009",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.008",
+      "b": "RobotBody",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.009",
+      "b": "GroundPad.010",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.009",
+      "b": "UnknownSeed",
+      "depth": 3.032166517868973e-08,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.009",
+      "b": "IslandRock",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.010",
+      "b": "GroundPad.011",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.010",
+      "b": "IslandRock",
+      "depth": 0.029999999329447746,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.010",
+      "b": "IslandSoil",
+      "depth": 0.04999999701976776,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.011",
+      "b": "GroundPad.012",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.011",
+      "b": "IslandRock",
+      "depth": 0.029999999329447746,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.011",
+      "b": "IslandSoil",
+      "depth": 0.028798382729291916,
+      "expected": false
+    },
+    {
+      "a": "GroundPad.012",
+      "b": "GroundPad.013",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Book",
+      "b": "BookPage",
+      "depth": 0.002500005066394806,
+      "expected": true
+    },
+    {
+      "a": "TreeTrunk",
+      "b": "TreeCrown",
+      "depth": 0.07365105301141739,
+      "expected": true
+    },
+    {
+      "a": "LetterPlate",
+      "b": "LetterBar_0",
+      "depth": 0.012500017881393433,
+      "expected": false
+    },
+    {
+      "a": "LetterPlate",
+      "b": "LetterBar_1",
+      "depth": 0.012500017881393433,
+      "expected": false
+    },
+    {
+      "a": "LetterPlate",
+      "b": "LetterBar_2",
+      "depth": 0.012500017881393433,
+      "expected": false
+    },
+    {
+      "a": "LetterPlate",
+      "b": "ScalePan_-0.18",
+      "depth": 0.009999990463256836,
+      "expected": false
+    },
+    {
+      "a": "LetterBar_1",
+      "b": "LetterBar_2",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "LetterBar_2",
+      "b": "ScalePan_-0.18",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "ScalePost",
+      "b": "ScaleBeam",
+      "depth": 0.019999980926513672,
+      "expected": true
+    },
+    {
+      "a": "ScalePan_-0.18",
+      "b": "IslandGrass",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "PaintDot_0",
+      "depth": 0.017999999225139618,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "PaintDot_1",
+      "depth": 0.017999999225139618,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "PaintDot_2",
+      "depth": 0.017999999225139618,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "PaintDot_3",
+      "depth": 0.017999999225139618,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "Track",
+      "depth": 0.017500001937150955,
+      "expected": false
+    },
+    {
+      "a": "Palette",
+      "b": "TrackInner",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "PaintDot_0",
+      "b": "Track",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Track",
+      "b": "TrackInner",
+      "depth": 0.011000003665685654,
+      "expected": false
+    },
+    {
+      "a": "Track",
+      "b": "HouseBody",
+      "depth": 0.02749999240040779,
+      "expected": false
+    },
+    {
+      "a": "TrackInner",
+      "b": "HouseBody",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "HouseBody",
+      "b": "HouseRoof",
+      "depth": 0.029791831970214844,
+      "expected": true
+    },
+    {
+      "a": "RobotBody",
+      "b": "RobotHead",
+      "depth": 0.0169999897480011,
+      "expected": true
+    },
+    {
+      "a": "RobotHead",
+      "b": "RobotVisor",
+      "depth": 0.0,
+      "expected": true
+    },
+    {
+      "a": "IslandRock",
+      "b": "IslandGrass",
+      "depth": 0.02000001072883606,
+      "expected": true
+    },
+    {
+      "a": "IslandRock",
+      "b": "IslandSoil",
+      "depth": 0.019016863778233528,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StagePath",
+      "depth": 0.008278369903564453,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StageBasic",
+      "depth": 0.049345772713422775,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StageBasicOrb",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StageAdvancedOrb",
+      "depth": 0.06499999761581421,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StageChallengePost_-0.11",
+      "depth": 0.03200000524520874,
+      "expected": false
+    },
+    {
+      "a": "IslandRock",
+      "b": "StageChallengeTop",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_chinese",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_mathematics",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_english",
+      "depth": 0.010000050067901611,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_ethics_law",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_art",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_pe_health",
+      "depth": 0.010000050067901611,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_personal_social",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "Landmark_information_technology",
+      "depth": 0.010000020265579224,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "StageBasicOrb",
+      "depth": 0.005000025033950806,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "StageAdvanced",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "StageAdvancedOrb",
+      "depth": 0.04487442970275879,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "StageChallengePost_-0.11",
+      "depth": 0.04000002145767212,
+      "expected": false
+    },
+    {
+      "a": "IslandGrass",
+      "b": "StageChallengeTop",
+      "depth": 0.04700002074241638,
+      "expected": false
+    },
+    {
+      "a": "IslandSoil",
+      "b": "StagePath",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "IslandSoil",
+      "b": "StageBasic",
+      "depth": 0.020000003278255463,
+      "expected": false
+    },
+    {
+      "a": "IslandSoil",
+      "b": "StageAdvanced",
+      "depth": 0.019999995827674866,
+      "expected": false
+    },
+    {
+      "a": "IslandSoil",
+      "b": "StageChallengePost_-0.11",
+      "depth": 0.030000001192092896,
+      "expected": false
+    },
+    {
+      "a": "Landmark_chinese",
+      "b": "Landmark_mathematics",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_chinese",
+      "b": "Landmark_information_technology",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_chinese",
+      "b": "StageChallengeTop",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_mathematics",
+      "b": "Landmark_english",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_english",
+      "b": "Landmark_ethics_law",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_ethics_law",
+      "b": "Landmark_art",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_art",
+      "b": "Landmark_pe_health",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_pe_health",
+      "b": "Landmark_personal_social",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "Landmark_personal_social",
+      "b": "Landmark_information_technology",
+      "depth": 0.0,
+      "expected": false
+    },
+    {
+      "a": "StagePath",
+      "b": "StageBasic",
+      "depth": 0.01000000536441803,
+      "expected": true
+    },
+    {
+      "a": "StagePath",
+      "b": "StageAdvanced",
+      "depth": 0.009999997913837433,
+      "expected": true
+    },
+    {
+      "a": "StagePath",
+      "b": "StageChallengePost_-0.11",
+      "depth": 0.019999995827674866,
+      "expected": true
+    },
+    {
+      "a": "StagePath",
+      "b": "StageChallengePost_0.11",
+      "depth": 0.019999995827674866,
+      "expected": true
+    },
+    {
+      "a": "StageBasic",
+      "b": "StageBasicOrb",
+      "depth": 0.014999985694885254,
+      "expected": false
+    },
+    {
+      "a": "StageAdvanced",
+      "b": "StageAdvancedOrb",
+      "depth": 0.034999996423721313,
+      "expected": false
+    },
+    {
+      "a": "StageChallengePost_-0.11",
+      "b": "StageChallengeTop",
+      "depth": 0.01449999213218689,
+      "expected": false
+    },
+    {
+      "a": "StageChallengePost_0.11",
+      "b": "StageChallengeTop",
+      "depth": 0.014499962329864502,
+      "expected": false
+    }
+  ],
+  "summary": {
+    "errors": 30,
+    "warnings": 1
+  }
+}

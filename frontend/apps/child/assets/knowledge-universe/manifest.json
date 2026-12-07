@@ -1,0 +1,31 @@
+{
+  "assets": [
+    "planet-decor.glb",
+    "island-landmarks.glb",
+    "stage-stations.glb"
+  ],
+  "materials": [
+    "ku_cocoa_74_0",
+    "ku_coral_68_0",
+    "ku_coral_74_0",
+    "ku_cream_68_0",
+    "ku_cream_74_0",
+    "ku_gold_74_0",
+    "ku_lake_68_0",
+    "ku_lake_74_0",
+    "ku_lavender_68_0",
+    "ku_lavender_74_0",
+    "ku_leaf_74_0",
+    "ku_mint_68_0",
+    "ku_mint_74_0",
+    "ku_paper_74_0",
+    "ku_stone_74_0",
+    "ku_stone_light_74_0"
+  ],
+  "collections": [
+    "PlanetDecor",
+    "IslandLandmarks",
+    "StageStations"
+  ],
+  "generator": "frontend/apps/child/assets/knowledge-universe/build_assets.py"
+}
