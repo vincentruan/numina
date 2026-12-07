@@ -28,6 +28,24 @@ afterEach(() => {
 })
 
 describe('OrbitCameraController', () => {
+  it('reports transition state while animating and clears it on completion', async () => {
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100)
+    const controller = new CameraController(camera)
+    vi.useFakeTimers()
+
+    expect(controller.isTransitioning()).toBe(false)
+    const first = controller.animateState(12, 0, 1, new Vector3(0, 0, 0), 20)
+    expect(controller.isTransitioning()).toBe(true)
+    void controller.animateState(8, 0, 1, new Vector3(0, 0, 0), 20)
+    expect(controller.isTransitioning()).toBe(true)
+
+    tickDriver(50)
+    await vi.advanceTimersByTimeAsync(80)
+    await Promise.all([first])
+    expect(controller.isTransitioning()).toBe(false)
+    expect(controller.getRadius()).toBeCloseTo(8)
+  })
+
   it('animateTo resolves a Promise and writes spherical state', async () => {
     const camera = new PerspectiveCamera(60, 1, 0.1, 100)
     const controller = new CameraController(camera)

@@ -23,6 +23,8 @@ export interface SceneLifecycleDeps {
   render?: () => void
   /** Optional pixel-ratio policy; overrides the renderer's existing ratio when absent. */
   getPixelRatio?: () => number
+  /** Optional minimum milliseconds between full frames. 0 = every rAF. */
+  getFrameInterval?: () => number
   onFrame?: (now: number) => void
   onContextLost?: (event: Event) => void
 }
@@ -45,6 +47,7 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
   let documentHiddenPaused = false
   let frameId = 0
   let frameCount = 0
+  let lastDrawAt = -Infinity
   let observer: ResizeObserver | null = null
   let canvas: HTMLCanvasElement | null = null
   let contextLostHandler: ((event: Event) => void) | null = null
@@ -86,6 +89,7 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     const deps = currentDeps
     if (!deps || destroyed) return
     frameCount++
+    lastDrawAt = performance.now()
     deps.onFrame?.(performance.now())
     tickDriver(performance.now())
     drawFrame(deps)
@@ -98,10 +102,14 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     const deps = currentDeps
     if (!deps) return
 
-    frameCount++
-    deps.onFrame?.(now)
-    tickDriver(now)
-    drawFrame(deps)
+    const interval = deps.getFrameInterval?.() ?? 0
+    if (now - lastDrawAt >= interval) {
+      lastDrawAt = now
+      frameCount++
+      deps.onFrame?.(now)
+      tickDriver(now)
+      drawFrame(deps)
+    }
 
     if (canRun()) {
       frameId = requestAnimationFrame(renderLoop)
@@ -124,6 +132,7 @@ export function useSceneLifecycle(): SceneLifecycleHandle {
     currentDeps = deps
     canvas = targetCanvas
     frameCount = 0
+    lastDrawAt = -Infinity
     manualPaused = false
     documentHiddenPaused = false
 

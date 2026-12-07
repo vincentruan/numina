@@ -168,6 +168,8 @@ export class CameraController {
       return Promise.resolve()
     }
 
+    if (this.transitionTimeline) this.releaseTimeline(this.transitionTimeline)
+
     return new Promise<void>((resolve) => {
       const timeline = createChildTimeline()
       this.transitionTimeline = timeline
@@ -375,6 +377,11 @@ export class CameraController {
       phi: this.state.phi,
       target: this.state.target.clone(),
     }
+  }
+
+  /** Whether a camera transition is currently driving the shared clock. */
+  isTransitioning(): boolean {
+    return this.transitionTimeline !== null
   }
 
   // --- Private methods ---

@@ -4,6 +4,7 @@
     class="castle-panorama"
     :data-renderer="renderBackend"
     data-test="castle-panorama"
+    :data-frame-interval="frameInterval"
   >
     <canvas
       ref="canvasRef"
@@ -108,6 +109,8 @@ const reducedMotion = useReducedMotion()
 
 /** Selected renderer backend, surfaced on the root element for inspection/tests. */
 const renderBackend = ref<'webgpu' | 'webgl2' | 'unavailable'>('unavailable')
+/** Current redraw interval, surfaced for performance inspection. */
+const frameInterval = ref(0)
 
 const containerRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -133,11 +136,11 @@ let qualityTier: QualityTier = 'high'
 let frameCostEMA = 16
 let slowFrameStreak = 0
 let lastTierChange = 0
+let lastInteractionAt = 0
 let pipeline: RenderPipeline | null = null
 let postScenePass: WebGPUPassNode | null = null
 let postAoNode: { dispose: () => void } | null = null
 let postBloomNode: { dispose: () => void } | null = null
-let aoStrength: UniformNode<'float'> = uniform(0)
 let bloomStrength: UniformNode<'float'> = uniform(0.08)
 
 type FinishKind = 'water' | 'foliage' | 'stone' | 'roof' | 'wood' | 'ground'
@@ -242,12 +245,15 @@ function renderFrame(): void {
   const targetScene = renderScene
   const targetCamera = camera as PerspectiveCamera | null
   if (!activeRenderer || !targetScene || !targetCamera) return
+  const startedAt = performance.now()
   if (!pipeline) {
     activeRenderer.render(targetScene, targetCamera)
+    trackDrawCost(performance.now() - startedAt)
     return
   }
   try {
     pipeline.render()
+    trackDrawCost(performance.now() - startedAt)
   } catch (error) {
     console.warn('[CastlePanorama] TSL pipeline failed; using direct rendering', error)
     disposePostProcessing()
@@ -261,10 +267,16 @@ function applyQualityTier(tier: QualityTier): void {
   qualityTier = tier
   lastTierChange = performance.now()
   if (tier === 'fast') disposePostProcessing()
-  aoStrength.value = tier === 'high' ? 1 : 0
   bloomStrength.value = tier === 'high' ? 0.14 : 0.08
   if (renderScene && pipeline) applySelectiveBloom(renderScene, bloomStrength.value)
   renderer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
+}
+
+/** Draw submission cost is diagnostic only; WebGPU render() is async. */
+function trackDrawCost(submissionMs: number): void {
+  if (!import.meta.env.DEV) return
+  const devHook = window as unknown as { __castleDrawCostMs?: number }
+  devHook.__castleDrawCostMs = submissionMs
 }
 
 /** Feed each frame's cost; step down after a sustained slow streak only. */
@@ -281,10 +293,20 @@ function trackFrameCost(deltaMs: number): void {
 }
 
 function stepDownQualityTier(): void {
-  if (qualityTier === 'high') applyQualityTier('balanced')
-  else if (qualityTier === 'balanced') applyQualityTier('fast')
+  const activeRenderer = renderer
+  const targetScene = renderScene
+  const targetCamera = camera as PerspectiveCamera | null
+  const generation = mountGeneration
+  if (qualityTier === 'high') {
+    disposePostProcessing()
+    applyQualityTier('balanced')
+    if (activeRenderer && targetScene && targetCamera) {
+      void setupPostProcessing(activeRenderer, targetScene, targetCamera, generation)
+    }
+  } else if (qualityTier === 'balanced') {
+    applyQualityTier('fast')
+  }
 }
-
 /** Selectively brighten emissive accents without a full-screen glow. */
 function applySelectiveBloom(scene: Scene, strength: number): void {
   // Keep the boost bounded: an unbounded emissive multiplier made the
@@ -404,16 +426,18 @@ async function setupPostProcessing(
 
     const sceneColor = nextPass.getTextureNode('output')
     const emissiveTexture = nextPass.getTextureNode('emissive')
-    const nextAoStrength = uniform(qualityTier === 'high' ? 1 : 0)
     bloomStrength.value = qualityTier === 'high' ? 0.14 : 0.08
 
-    // Keep GTAO in the graph on balanced tier; the strength uniform disables it.
-    const nextAoNode = ao(nextPass.getTextureNode('depth'), nextPass.getTextureNode('normal'), targetCamera)
-    postAoNode = nextAoNode
-    disposable.push(nextAoNode)
-    nextPass.contextNode = tsl.builtinAOContext(
-      tsl.mix(tsl.float(1), nextAoNode.getTextureNode().sample(tsl.screenUV).r, nextAoStrength),
-    )
+    // GTAO is a full-screen extra pass. Balanced tier skips building the node
+    // entirely; a zero-strength uniform would still pay for its evaluation.
+    if (qualityTier === 'high') {
+      const nextAoNode = ao(nextPass.getTextureNode('depth'), nextPass.getTextureNode('normal'), targetCamera)
+      postAoNode = nextAoNode
+      disposable.push(nextAoNode)
+      nextPass.contextNode = tsl.builtinAOContext(
+        tsl.mix(tsl.float(1), nextAoNode.getTextureNode().sample(tsl.screenUV).r, tsl.float(1)),
+      )
+    }
 
     const nextBloomNode = bloom(emissiveTexture, bloomStrength, 0.18, 1.25)
     disposable.push(nextBloomNode)
@@ -426,11 +450,14 @@ async function setupPostProcessing(
     ).getTextureNode()
     nextPipeline.outputNode = sceneColor.add(bloomTexture)
 
+    const oldPipeline = pipeline
     pipeline = nextPipeline
     postScenePass = nextPass
     postBloomNode = nextBloomNode
-    aoStrength = nextAoStrength
     if (renderScene) applySelectiveBloom(renderScene, bloomStrength.value)
+    // Rebuilding on a tier downgrade swaps the pipeline while frames may be
+    // in flight; release the previous graph only after the new one is live.
+    oldPipeline?.dispose()
   } catch (error) {
     console.warn('[CastlePanorama] TSL post pipeline unavailable', error)
     nextPipeline?.dispose()
@@ -724,6 +751,9 @@ async function mount(): Promise<void> {
   }
 
   qualityTier = isSmallDevice ? 'balanced' : 'high'
+  frameCostEMA = 16
+  slowFrameStreak = 0
+  lastFrameNow = 0
   newRenderer.toneMapping = THREE.ACESFilmicToneMapping
   newRenderer.outputColorSpace = THREE.SRGBColorSpace
   newRenderer.setPixelRatio(desiredPixelRatio(window.devicePixelRatio))
@@ -854,6 +884,7 @@ async function mount(): Promise<void> {
     wheelZoom: true,
     onUserInteract: () => {
       if (cameraMode.value === 'auto-fit') cameraMode.value = 'manual'
+      markInteraction()
     },
   })
   syncAutoFitBaseline()
@@ -872,7 +903,7 @@ async function mount(): Promise<void> {
 
   // The shared handle owns the single rAF loop, resize observer, and
   // webglcontextlost listener.
-  // Dev-only inspection hook: never registered in production builds.
+  lastInteractionAt = performance.now()
   if (import.meta.env.DEV) {
     ;(window as unknown as { __castleScene?: unknown }).__castleScene = {
       scene,
@@ -880,7 +911,16 @@ async function mount(): Promise<void> {
       newCamera,
       newRenderer,
       renderBackend: renderBackend.value,
-      pipeline,
+      get pipeline() {
+        return pipeline
+      },
+      get postAoNode() {
+        return postAoNode
+      },
+      get qualityTier() {
+        return qualityTier
+      },
+      getFrameCount: () => handle.getFrameCount(),
       cameraController,
       THREE,
     }
@@ -893,6 +933,7 @@ async function mount(): Promise<void> {
     renderer: newRenderer,
     render: renderFrame,
     getPixelRatio: () => desiredPixelRatio(window.devicePixelRatio),
+    getFrameInterval,
     onFrame,
     onContextLost,
   })
@@ -994,8 +1035,11 @@ function syncAutoFitBaseline(): void {
 let lastFrameNow = 0
 function onFrame(now = 0): void {
   const frameDeltaSeconds = lastFrameNow ? Math.min((now - lastFrameNow) / 1000, 0.05) : 1 / 60
-  if (lastFrameNow) trackFrameCost(now - lastFrameNow)
+  // A deliberate 30fps/1fps idle interval is not a slow frame. Only sample
+  // the rAF cadence when the scene is actually running in per-frame mode.
+  if (lastFrameNow && frameInterval.value === 0) trackFrameCost(now - lastFrameNow)
   lastFrameNow = now
+
   // Handle pending tap
   if (pointerNdc && scene && camera && raycaster) {
     handlePick()
@@ -1108,6 +1152,7 @@ let pointerDownAt: { x: number; y: number; time: number } | null = null
 let lastTapAt: { x: number; y: number; time: number; subject: string | null } | null = null
 
 function onPointerDown(e: PointerEvent): void {
+  markInteraction()
   pointerDownAt = { x: e.clientX, y: e.clientY, time: performance.now() }
 }
 
@@ -1203,12 +1248,13 @@ async function dropNewBrick(): Promise<void> {
   brick.position.y += 0.4
 
   dropAbort?.abort()
-  dropAbort = new AbortController()
+  const controller = new AbortController()
+  dropAbort = controller
 
   try {
     await animateBrickDrop(brick, targetWorld, world, {
       reducedMotion: reducedMotion.value,
-      signal: dropAbort.signal,
+      signal: controller.signal,
     })
   } catch {
     // Drop aborted or world freed on teardown — the merged batch remains.
@@ -1218,6 +1264,7 @@ async function dropNewBrick(): Promise<void> {
     const material = brick.material as MeshStandardMaterial
     material.dispose()
     scene.root.remove(brick)
+    if (dropAbort?.signal.aborted === false) dropAbort = null
   }
 }
 
@@ -1301,17 +1348,48 @@ const onFullscreenChange = (): void => {
 }
 document.addEventListener('fullscreenchange', onFullscreenChange)
 
+/** Bricks fall for a short, bounded window after first mastery. */
+function isBrickDropping(): boolean {
+  return dropAbort !== null
+}
+
+/**
+ * Idle castle scenes are static except for small decorative motion. At 30fps
+ * the GPU still repaints every rAF, so pause redraws once nothing is moving.
+ */
+function getFrameInterval(): number {
+  const now = performance.now()
+  const interval =
+    isBrickDropping() ||
+    cameraController?.isTransitioning() ||
+    now - lastInteractionAt < 1800
+      ? 0
+      : reducedMotion.value
+        ? 1000
+        : 33
+  frameInterval.value = interval
+  return interval
+}
+
+/** Treat any explicit view change as activity so interactions feel immediate. */
+function markInteraction(): void {
+  lastInteractionAt = performance.now()
+}
+
 function onToolbarZoom(factor: number): void {
+  markInteraction()
   cameraMode.value = 'manual'
   cameraController?.zoomBy(factor)
 }
 
 async function onToolbarPanorama(): Promise<void> {
+  markInteraction()
   cameraMode.value = 'auto-fit'
   await onToolbarAutoFit()
 }
 
 async function onToolbarReset(): Promise<void> {
+  markInteraction()
   cameraMode.value = 'auto-fit'
   selectedTower.value = null
   await onToolbarAutoFit()
@@ -1319,6 +1397,7 @@ async function onToolbarReset(): Promise<void> {
 
 async function onToolbarAutoFit(): Promise<void> {
   if (!cameraController || !scene || !containerRef.value) return
+  markInteraction()
   cameraMode.value = 'auto-fit'
   const state = computeAutoFitState(
     scene,
@@ -1331,6 +1410,7 @@ async function onToolbarAutoFit(): Promise<void> {
 }
 
 async function onToolbarFullscreen(): Promise<void> {
+  markInteraction()
   const root = containerRef.value?.closest('.castle3d-stage') ?? containerRef.value
   if (!root || !fullscreenSupported) return
   try {
@@ -1344,6 +1424,7 @@ async function onToolbarFullscreen(): Promise<void> {
 /** Shared building close-up: frame the model's real bounds and set mode. */
 async function focusTowerLocal(subject: string): Promise<void> {
   if (!cameraController || !scene) return
+  markInteraction()
   const group = scene.towers.get(subject)
   if (!group) return
   group.updateMatrixWorld(true)

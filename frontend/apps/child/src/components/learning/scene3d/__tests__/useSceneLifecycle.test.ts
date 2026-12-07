@@ -125,6 +125,46 @@ describe('useSceneLifecycle', () => {
     handle.destroy()
   })
 
+  it('throttles full draws to the requested interval without stopping the rAF loop', async () => {
+    const { canvas, container } = createElements()
+    const { deps, onFrame, renderer } = createDeps({ getFrameInterval: () => 40 })
+    const handle = useSceneLifecycle()
+
+    handle.mount(canvas, container, deps)
+    expect(handle.getFrameCount()).toBe(1)
+
+    await advanceFrames(2) // 32 ms: rAF ticks but the draw is still too early
+    expect(handle.getFrameCount()).toBe(1)
+    expect(onFrame).toHaveBeenCalledTimes(1)
+    expect(renderer.render).toHaveBeenCalledTimes(1)
+
+    await advanceFrames(2) // 64 ms: one throttled draw
+    expect(handle.getFrameCount()).toBe(2)
+    expect(onFrame).toHaveBeenCalledTimes(2)
+    expect(tickDriver).toHaveBeenCalledTimes(2)
+    expect(renderer.render).toHaveBeenCalledTimes(2)
+
+    handle.destroy()
+  })
+
+  it('picks up a changed frame interval on the next rAF', async () => {
+    const { canvas, container } = createElements()
+    let interval = 40
+    const { deps, onFrame } = createDeps({ getFrameInterval: () => interval })
+    const handle = useSceneLifecycle()
+
+    handle.mount(canvas, container, deps)
+    await advanceFrames(2)
+    expect(onFrame).toHaveBeenCalledTimes(1)
+
+    interval = 0
+    await advanceFrames(1)
+    expect(onFrame).toHaveBeenCalledTimes(2)
+    expect(handle.getFrameCount()).toBe(2)
+
+    handle.destroy()
+  })
+
   it('uses the optional render override for first frame and loop', async () => {
     const { canvas, container } = createElements()
     const { deps, renderer } = createDeps()
