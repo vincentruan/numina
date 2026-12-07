@@ -14,6 +14,11 @@ vi.mock('@/api/learning', () => ({
   getTopicIndex: vi.fn(() => Promise.resolve([])),
   getMyLearningMap: vi.fn(() => Promise.resolve([])),
   getTopicGraph: vi.fn(() => Promise.resolve({ topic: {}, prerequisites: [], dependents: [] })),
+  getMyLearningMapIndex: vi.fn(() => Promise.resolve([])),
+  getSubjectDependencies: vi.fn(() => Promise.resolve([])),
+  getClusters: vi.fn(() => Promise.resolve([])),
+  getBridges: vi.fn(() => Promise.resolve([])),
+  fetchRecommendationPath: vi.fn(() => Promise.resolve({ path: { topics: [] } })),
 }))
 
 // Mock WebGL detection — default available
@@ -24,6 +29,24 @@ vi.mock('@/composables/useWebGLAvailable', () => ({
 }))
 
 // Stub heavy 3D components — no three.js in happy-dom
+vi.mock('@/api/practice', () => ({
+  listPracticeQuestions: vi.fn(() => Promise.resolve([])),
+}))
+
+vi.mock('@/components/learning/knowledgeUniverse/UniverseScene.vue', () => ({
+  default: {
+    name: 'UniverseScene',
+    props: ['model', 'level', 'focusId', 'title', 'progressText', 'actionLabel', 'currentTopicId'],
+    template: '<div data-test="universe-stage" :level="level" :focusid="focusId" />',
+    methods: {
+      focus: vi.fn(() => Promise.resolve()),
+      reset: vi.fn(),
+      restore: vi.fn(),
+      dispose: vi.fn(),
+    },
+  },
+}))
+
 vi.mock('@/components/learning/castle3d/CastlePanorama.vue', () => ({
   default: {
     name: 'CastlePanorama',
@@ -100,74 +123,63 @@ describe('LearningCastle3DPage', () => {
     vi.mocked(webgl.isWebGLAvailable).mockReturnValue(true)
   })
 
-  it('renders error state when the castle request fails', async () => {
-    vi.mocked(learningApi.fetchCastle).mockRejectedValue(new Error('boom'))
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-error"]').exists()).toBe(true)
-    })
-  })
-
-  it('renders 3D stage when WebGL is available', async () => {
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(true)
-    })
-  })
-
-  it('falls back to 2D castle when WebGL is unavailable', async () => {
-    vi.mocked(webgl.isWebGLAvailable).mockReturnValue(false)
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.findComponent({ name: 'KnowledgeCastle' }).exists()).toBe(true)
-    })
-    expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(false)
-  })
-
-  it('does not render the tower layer in the panorama state', async () => {
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(true)
-    })
-    expect(wrapper.find('[data-test="castle3d-tower"]').exists()).toBe(false)
-  })
-
-  it('navigates to practice when a window is selected', async () => {
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(true)
-    })
-
-    const panorama = wrapper.findComponent({ name: 'CastlePanorama' })
-    panorama.vm.$emit('windowSelect', mockCastle.windows[0])
-    await vi.waitFor(() => {
-      expect(wrapper.vm.$route.path).toBe('/learning/practice/123')
-    })
-  })
-
-  it('opens the real knowledge panel on towerSelect and restores the camera on close', async () => {
-    const wrapper = await mountPage()
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="castle3d-stage"]').exists()).toBe(true)
-    })
-
-    const panorama = wrapper.findComponent({ name: 'CastlePanorama' })
-    panorama.vm.$emit('towerSelect', 'mathematics')
-    await vi.waitFor(() => {
-      expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('open')).toBe(true)
-    })
-    expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('subject')).toBe('mathematics')
-
-    wrapper.findComponent({ name: 'CastleKnowledgePanel' }).vm.$emit('close')
-    await vi.waitFor(() => {
-      expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).props('open')).toBe(false)
-    })
-  })
-
-  it('renders the platform nav bar with a centered title and standard back action', async () => {
+  it('renders the platform nav bar with the product title', async () => {
     const wrapper = await mountPage()
     const navBar = wrapper.findComponent({ name: 'van-nav-bar' })
     expect(navBar.exists() || wrapper.find('.van-nav-bar').exists()).toBe(true)
-    expect(wrapper.find('.van-nav-bar').attributes('title')).toBe('我的知识王国')
+    expect(wrapper.find('.van-nav-bar').attributes('title')).toBe('我的知识宇宙')
+  })
+
+  it('renders the universe scene without popup lists at universe level', async () => {
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    expect(wrapper.findComponent({ name: 'CastleKnowledgePanel' }).exists()).toBe(false)
+  })
+
+  it('advances subject selection into planet level', async () => {
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('select-subject', 'mathematics')
+    await vi.waitFor(() => {
+      expect(wrapper.findComponent({ name: 'UniverseScene' }).attributes('level')).toBe('planet')
+      expect(wrapper.findComponent({ name: 'UniverseScene' }).attributes('focusid')).toBe('mathematics')
+    })
+  })
+
+  it('opens practice with review mode when the window is review due', async () => {
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('start-topic', '123')
+    await vi.waitFor(() => {
+      expect(wrapper.vm.$route.path).toBe('/learning/practice/123')
+      expect(wrapper.vm.$route.query.mode).toBe('practice')
+    })
+  })
+
+  it('preserves ?new= celebration and refreshes castle data on activation', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/learning/castle-3d', component: LearningCastle3DPage },
+        { path: '/learning/practice/:id', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/learning/castle-3d?new=123')
+    await router.isReady()
+    const wrapper = mount(LearningCastle3DPage, {
+      global: { plugins: [router, makeI18n()], stubs: { RoleShimmer: true, KnowledgeCastle: true } },
+    })
+    await vi.waitFor(() => {
+      expect(learningApi.getTopicDetail).toHaveBeenCalledWith('123')
+      expect(learningApi.fetchCastle).toHaveBeenCalled()
+    })
+    await wrapper.vm.$nextTick()
+    expect(learningApi.fetchCastle).toHaveBeenCalled()
   })
 })

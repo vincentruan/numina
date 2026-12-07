@@ -1,15 +1,15 @@
 <template>
   <div class="learning-castle-3d-page">
     <van-nav-bar
-      :title="t('learning.castle3d.myKingdom')"
+      :title="t('learning.universe.universeTitle')"
       left-arrow
       fixed
       @click-left="router.back()"
       placeholder
-    />
+    ></van-nav-bar>
 
     <main class="castle3d-main">
-      <RoleShimmer v-if="state === 'loading'" variant="clay-pulse" data-test="castle3d-skeleton" />
+      <RoleShimmer v-if="state === 'loading'" variant="clay-pulse" data-test="castle3d-skeleton"></RoleShimmer>
 
       <div v-else-if="state === 'error'" class="castle3d-error" data-test="castle3d-error">
         <span class="castle3d-error__icon" aria-hidden="true">🏰</span>
@@ -27,117 +27,169 @@
         :new-subject="newSubject"
         :new-domain="newDomain"
         @retry="load"
-        @window-select="onWindowSelect"
       />
 
-      <div v-else-if="castle" class="castle3d-stage" data-test="castle3d-stage">
-        <CastlePanorama
-          ref="panoramaRef"
-          :castle="castle"
-          :new-topic-id="newTopicId"
-          :new-subject="newSubject"
-          :new-domain="newDomain"
-          :preview-stage="previewStage || undefined"
-          @tower-select="onTowerSelect"
-          @window-select="onWindowSelect"
-        />
-      </div>
+      <UniverseScene
+        v-else-if="model"
+        ref="sceneRef"
+        class="castle3d-stage"
+        :model="model"
+        :level="level"
+        :focus-id="focusId"
+        :title="sceneTitle"
+        :progress-text="progressText"
+        :action-label="actionLabel"
+        :current-topic-id="currentTopicId ?? undefined"
+        @select-subject="onSelectSubject"
+        @select-island="onSelectIsland"
+        @select-stage="onSelectStage"
+        @start-topic="onStartTopic"
+        @back="onBack"
+      ></UniverseScene>
     </main>
-
-    <CastleKnowledgePanel
-      :open="panelOpen"
-      :subject="selectedSubject ?? ''"
-      :tower="selectedTower"
-      :windows="towerWindows"
-      @close="closePanel"
-      @start-topic="onStartTopic"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
 defineOptions({ name: 'LearningCastle3DPage' })
 
-import { ref, computed, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onActivated, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   fetchCastle,
   getTopicDetail,
   type CastleIndex,
-  type CastleTower,
-  type CastleWindow,
 } from '@/api/learning'
 import KnowledgeCastle from '@/components/learning/KnowledgeCastle.vue'
 import RoleShimmer from '@/components/RoleShimmer.vue'
-import CastlePanorama from '@/components/learning/castle3d/CastlePanorama.vue'
-import CastleKnowledgePanel from '@/components/learning/castle3d/CastleKnowledgePanel.vue'
+import UniverseScene from '@/components/learning/knowledgeUniverse/UniverseScene.vue'
+import {
+  buildUniverseModel,
+  loadUniverseSummary,
+} from '@/components/learning/knowledgeUniverse/universeData'
 import { isWebGLAvailable } from '@/composables/useWebGLAvailable'
+import type { UniverseSceneLevel } from '@/components/learning/knowledgeUniverse/UniverseSceneBuilder'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-// WebGPU and WebGL2 both support the panorama renderer; only downgrade to
-// the 2D castle when neither rendering API is present.
 const renderApiAvailable = ref(
   typeof navigator !== 'undefined' && 'gpu' in navigator
     ? true
     : isWebGLAvailable(),
 )
 const castle = ref<CastleIndex | null>(null)
+const model = ref<ReturnType<typeof buildUniverseModel> | null>(null)
 const state = ref<'loading' | 'error' | 'content'>('loading')
+const level = ref<UniverseSceneLevel>('universe')
 const selectedSubject = ref<string | null>(null)
+const selectedFamily = ref<string | null>(null)
+const selectedStage = ref<string | null>(null)
+const currentTopicId = ref<string | null>(null)
 const newTopicId = ref<string | null>(null)
 const newSubject = ref<string | null>(null)
 const newDomain = ref<string | null>(null)
 
-const previewStage = import.meta.env.DEV
-  ? Math.min(5, Math.max(0, Math.round(Number(route.query.previewStage) || 0)))
-  : 0
+const sceneRef = ref<InstanceType<typeof UniverseScene> | null>(null)
+const focusId = computed(() => level.value === 'planet'
+  ? selectedSubject.value ?? undefined
+  : level.value === 'island' ? selectedFamily.value ?? undefined : undefined)
 
-const panoramaRef = ref<InstanceType<typeof CastlePanorama> | null>(null)
-const panelOpen = ref(false)
+const subjectNode = computed(() => model.value?.subjects.find((s) => s.subject === selectedSubject.value) ?? null)
+const familyNode = computed(() => subjectNode.value?.families.find((f) => f.id === selectedFamily.value) ?? null)
+const stageNode = computed(() => familyNode.value?.stages.find((s) => s.id === selectedStage.value) ?? null)
 
-const selectedTower = computed<CastleTower | null>(() => {
-  if (!selectedSubject.value || !castle.value) return null
-  return castle.value.towers.find((tw) => tw.subject === selectedSubject.value) ?? null
+const sceneTitle = computed(() => {
+  if (level.value === 'planet') return subjectNode.value?.subject ?? t('learning.universe.universeTitle')
+  if (level.value === 'island') return familyNode.value?.label ?? t('learning.universe.universeTitle')
+  return t('learning.universe.universeTitle')
 })
 
-const towerWindows = computed<CastleWindow[]>(() => {
-  if (!selectedSubject.value || !castle.value) return []
-  return castle.value.windows.filter((w) => w.subject === selectedSubject.value)
+const progressText = computed(() => {
+  if (level.value === 'universe') {
+    const mastered = model.value?.subjects.reduce((sum, s) => sum + s.masteredCount, 0) ?? 0
+    const total = model.value?.subjects.reduce((sum, s) => sum + s.totalCount, 0) ?? 0
+    return `${mastered}/${total}`
+  }
+  const node = familyNode.value
+  const mastered = node?.stages.filter((s) => s.status === 'mastered').length ?? 0
+  return `${mastered}/${node?.stages.length ?? 0}`
 })
+
+const actionLabel = computed(() =>
+  stageNode.value?.status === 'review' || stageNode.value?.status === 'mastered'
+    ? t('learning.universe.universeReview')
+    : t('learning.universe.universeStart'),
+)
 
 async function load(): Promise<void> {
   if (!castle.value) state.value = 'loading'
   try {
     castle.value = await fetchCastle()
+    model.value = buildUniverseModel(await loadUniverseSummary())
     state.value = 'content'
+    if (newTopicId.value) restoreNewTopic(newTopicId.value)
   } catch {
     if (!castle.value) state.value = 'error'
   }
 }
 
-function onTowerSelect(subject: string): void {
+function restoreNewTopic(topicId: string): void {
+  const found = (model.value?.subjects ?? []).flatMap((subject) =>
+    subject.families.flatMap((family) =>
+      family.stages
+        .filter((stage) => stage.topicIds.includes(topicId))
+        .map((stage) => ({ subject, family, stage })),
+    ),
+  )[0]
+  if (!found) return
+  selectedSubject.value = found.subject.subject
+  selectedFamily.value = found.family.id
+  selectedStage.value = found.stage.id
+  currentTopicId.value = topicId
+  level.value = 'island'
+  void sceneRef.value?.restore?.()
+}
+
+function onSelectSubject(subject: string): void {
   selectedSubject.value = subject
-  panelOpen.value = true
-  void panoramaRef.value?.focusTower(subject)
+  selectedFamily.value = null
+  selectedStage.value = null
+  level.value = 'planet'
+  void sceneRef.value?.focus?.()
 }
 
-async function closePanel(): Promise<void> {
-  panelOpen.value = false
-  selectedSubject.value = null
-  await nextTick()
-  void panoramaRef.value?.resetCamera()
+function onSelectIsland(familyId: string): void {
+  selectedFamily.value = familyId
+  selectedStage.value = null
+  level.value = 'island'
+  void sceneRef.value?.focus?.()
 }
 
-function onWindowSelect(win: CastleWindow): void {
-  const mode = win.reason === '复习到期' ? 'review' : 'practice'
-  router.push(`/learning/practice/${win.topic_id}?mode=${mode}`)
+function onSelectStage(stageId: string): void {
+  selectedStage.value = stageId
+  const stage = stageNode.value
+  if (stage?.topicIds[0]) currentTopicId.value = stage.topicIds[0]
 }
 
-function onStartTopic(topicId: string, mode: 'practice' | 'review'): void {
+function onBack(): void {
+  if (level.value === 'island') {
+    level.value = 'planet'
+    selectedStage.value = null
+  } else if (level.value === 'planet') {
+    level.value = 'universe'
+    selectedSubject.value = null
+    selectedFamily.value = null
+  }
+  void sceneRef.value?.restore?.()
+}
+
+function onStartTopic(topicId: string): void {
+  if (!topicId) return
+  const stage = stageNode.value
+  const mode = stage?.status === 'review' || stage?.status === 'mastered' ? 'review' : 'practice'
   router.push(`/learning/practice/${topicId}?mode=${mode}`)
 }
 
@@ -147,7 +199,7 @@ async function resolveNewTopicAnchor(topicId: string): Promise<void> {
     newSubject.value = topic.subject
     newDomain.value = topic.domain
   } catch {
-    // Ignore — the brick-drop animation just won't play.
+    // Celebration is optional; learning remains available.
   }
 }
 
@@ -166,8 +218,10 @@ onActivated(() => {
 })
 
 onBeforeUnmount(() => {
-  panelOpen.value = false
+  level.value = 'universe'
   selectedSubject.value = null
+  selectedFamily.value = null
+  selectedStage.value = null
 })
 </script>
 
