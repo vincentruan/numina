@@ -34,6 +34,7 @@ import {
   BufferGeometry,
   type Material,
 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { layoutIsland, layoutPlanet, layoutUniverse } from './universeLayout'
 import type { UniverseModel, UniverseStatus } from './universeData'
 import type { UniverseAssetSet } from './UniverseAssets'
@@ -140,16 +141,32 @@ function addArtClone(
     if (obj.name === name || obj.name === `Landmark_${name}`) found = obj
   })
   if (!found) return null
-  const clone = found.clone(true)
-  clone.traverse((obj: Object3D) => {
+  const batches = new Map<Material, BufferGeometry[]>()
+  found.updateWorldMatrix(true, true)
+  found.traverse((obj: Object3D) => {
     const mesh = obj as Mesh
-    if (mesh.isMesh) mesh.userData.sharedArt = true
+    if (!mesh.isMesh || !mesh.geometry) return
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+    if (!material) return
+    const geometry = mesh.geometry.clone()
+    geometry.applyMatrix4(mesh.matrixWorld)
+    const list = batches.get(material) ?? []
+    list.push(geometry)
+    batches.set(material, list)
   })
-  clone.userData = { ...clone.userData, ...metadata, sharedArt: true }
-  clone.position.set(position.x, position.y, position.z)
-  clone.scale.setScalar(scale)
-  parent.add(clone)
-  return clone
+  const group = new Group()
+  for (const [material, geometries] of batches) {
+    const merged = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries)
+    if (!merged) continue
+    const mesh = new Mesh(merged, material)
+    mesh.userData.sharedArt = true
+    group.add(mesh)
+  }
+  group.userData = { ...group.userData, ...metadata, sharedArt: true }
+  group.position.set(position.x, position.y, position.z)
+  group.scale.setScalar(scale)
+  parent.add(group)
+  return group
 }
 
 

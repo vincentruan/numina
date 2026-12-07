@@ -20,7 +20,7 @@ function answerFor(question: ApiQuestion): Record<string, unknown> {
 }
 
 test('production practice loop refreshes mastery and returns to universe', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(300_000)
   await page.setViewportSize({ width: 390, height: 844 })
   await childFamily(page)
 
@@ -34,12 +34,22 @@ test('production practice loop refreshes mastery and returns to universe', async
   const topicRows = await topics.json()
   const candidates = (topicRows.data ?? topicRows) as Array<{ id: string; subject: string; domain: string }>
   let topicId = ''
-  for (const topic of candidates.slice(0, 30)) {
+  for (const topic of candidates) {
     const qres = await page.request.get('/api/v1/practice/questions', { params: { topic_id: topic.id, limit: 3 } })
     if (!qres.ok()) continue
     const rows = (await qres.json()) as unknown
     const list = (Array.isArray(rows) ? rows : (rows as { data?: unknown[] }).data ?? []) as ApiQuestion[]
-    if (list.length > 0) { topicId = topic.id; break }
+    if (list.length === 0) continue
+    const probe = await page.request.post('/api/v1/practice/sessions', {
+      data: { topic_id: topic.id, session_mode: 'practice', count: 1 },
+    })
+    if (probe.status() === 201) {
+      const createdBody = await probe.json()
+      const createdSession = createdBody.data ?? createdBody
+      await page.request.post(`/api/v1/practice/sessions/${createdSession.id}/end`)
+      topicId = topic.id
+      break
+    }
   }
   expect(topicId).not.toBe('')
 
@@ -77,7 +87,9 @@ test('production practice loop refreshes mastery and returns to universe', async
   const result = resultRaw.data ?? resultRaw
 
   await page.goto(`/child/learning/castle-3d?new=${topicId}`)
-  await expect(page.locator('[data-test="universe-scene"]')).toBeVisible({ timeout: 15000 })
+  const universe = page.locator('[data-test="universe-scene"]')
+  await expect(universe).toBeVisible({ timeout: 15000 })
+  await expect(universe).not.toHaveAttribute('data-pick-count', '0', { timeout: 15000 })
   const nodes = await page.locator('[data-test="universe-node"]').count()
   const after = await page.request.get('/api/v1/child/learning/castle/index')
   expect(after.ok()).toBeTruthy()

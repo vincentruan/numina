@@ -192,7 +192,7 @@ describe('buildUniverseScene', () => {
   })
 
 
-  it('keeps procedural subject landmarks visible when eight subjects are shown', () => {
+  it('uses procedural subject landmarks when eight subjects are shown for performance', () => {
     const decor = new Group()
     const book = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
     book.name = 'Book'

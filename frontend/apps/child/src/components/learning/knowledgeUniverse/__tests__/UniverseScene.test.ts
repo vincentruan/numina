@@ -59,6 +59,11 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('maybeRefreshLabels')
   })
 
+  it('records frame time in the render callback, independent of label throttling', () => {
+    expect(component).toContain('frameTimes.push(now - lastFrameAt)')
+    expect(component).toContain('publishMetrics()')
+  })
+
   it('exposes renderer metrics in development for performance evidence', () => {
     expect(component).toContain('__universeMetrics')
     expect(component).toContain('info.render.drawCalls')

@@ -349,6 +349,12 @@ async function mountScene(): Promise<void> {
     renderer: renderer as unknown as SceneRenderer,
     render: () => {
       renderer?.render(renderScene, frameCamera)
+      const now = performance.now()
+      if (lastFrameAt > 0) {
+        frameTimes.push(now - lastFrameAt)
+        if (frameTimes.length > 120) frameTimes.shift()
+      }
+      lastFrameAt = now
       publishMetrics()
     },
     onFrame: () => maybeRefreshLabels(),
