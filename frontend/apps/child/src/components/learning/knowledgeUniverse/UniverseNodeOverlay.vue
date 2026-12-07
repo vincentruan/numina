@@ -7,6 +7,7 @@
       class="universe-node"
       :class="`universe-node--${node.status}`"
       data-test="universe-node"
+      :data-target-id="node.targetId"
       :aria-label="`${node.label} ${node.status}`"
       :style="{ left: `${node.screenX}px`, top: `${node.screenY}px` }"
       @click="emit('select', node.id)"
@@ -26,6 +27,7 @@ import type { UniverseStatus } from './universeData'
 export interface UniverseNodeLabel {
   id: string
   label: string
+  targetId?: string
   status: UniverseStatus
   glyph: string
   screenX: number
@@ -46,18 +48,20 @@ const emit = defineEmits<{ select: [id: string] }>()
 .universe-node {
   position: absolute;
   display: flex;
-  min-width: 44px;
-  min-height: 44px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 3px 6px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 1px solid rgb(255 255 255 / 45%);
+  gap: 0;
   border-radius: 16px;
   background: rgb(32 41 77 / 76%);
   box-shadow: 0 4px 14px rgb(8 12 32 / 35%);
   color: #f7f2ff;
-  font-size: 11px;
+  font-size: 9px;
+  overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, -50%);
 }
@@ -66,7 +70,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   line-height: 1.1;
 }
 .universe-node__label {
-  max-width: 78px;
+  max-width: 42px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

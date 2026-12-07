@@ -10,11 +10,15 @@ import zhCN from '@/i18n/locales/zh-CN'
 // Mock the API
 vi.mock('@/api/learning', () => ({
   fetchCastle: vi.fn(),
-  getTopicDetail: vi.fn(),
-  getTopicIndex: vi.fn(() => Promise.resolve([])),
+  getTopicDetail: vi.fn(() => Promise.resolve({ subject: 'mathematics', domain: 'fractions' })),
+  getTopicIndex: vi.fn(() => Promise.resolve([
+    { id: '123', subject: 'mathematics', domain: 'fractions', name: 'Fractions', name_zh: '分数', age_group: 'mid' },
+  ])),
   getMyLearningMap: vi.fn(() => Promise.resolve([])),
   getTopicGraph: vi.fn(() => Promise.resolve({ topic: {}, prerequisites: [], dependents: [] })),
-  getMyLearningMapIndex: vi.fn(() => Promise.resolve([])),
+  getMyLearningMapIndex: vi.fn(() => Promise.resolve([
+    { topic_id: '123', mastery_level: 'learning', next_review_at: null },
+  ])),
   getSubjectDependencies: vi.fn(() => Promise.resolve([])),
   getClusters: vi.fn(() => Promise.resolve([])),
   getBridges: vi.fn(() => Promise.resolve([])),
@@ -147,6 +151,20 @@ describe('LearningCastle3DPage', () => {
     await vi.waitFor(() => {
       expect(wrapper.findComponent({ name: 'UniverseScene' }).attributes('level')).toBe('planet')
       expect(wrapper.findComponent({ name: 'UniverseScene' }).attributes('focusid')).toBe('mathematics')
+    })
+  })
+
+  it('selects a focus stage when entering an island', async () => {
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('select-subject', 'mathematics')
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('select-island', 'mathematics:fractions')
+    await vi.waitFor(() => {
+      const scene = wrapper.findComponent({ name: 'UniverseScene' })
+      expect(scene.props('currentTopicId')).toBeTruthy()
+      expect(scene.props('actionLabel')).toBeTruthy()
     })
   })
 

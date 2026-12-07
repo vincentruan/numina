@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildUniverseModel,
+  loadIsland,
   loadPlanet,
+  loadUniverseSummary,
+  refreshUniverseSummary,
   resetUniverseLoaders,
   statusFor,
   type UniverseInput,
@@ -123,5 +126,31 @@ describe('loadPlanet', () => {
     const second = loadPlanet('mathematics', undefined, loader)
     await Promise.all([first, second])
     expect(loader).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('loadUniverseSummary', () => {
+  it('refetches after refreshUniverseSummary invalidates the cache', async () => {
+    resetUniverseLoaders()
+    const fixture = input()
+    ;(window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture = vi.fn(async () => fixture)
+    await loadUniverseSummary()
+    refreshUniverseSummary()
+    await loadUniverseSummary()
+    expect((window as unknown as { __universeFixture: ReturnType<typeof vi.fn> }).__universeFixture).toHaveBeenCalledTimes(2)
+    delete (window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture
+    resetUniverseLoaders()
+  })
+
+  it('discards a stale planet response after generation changes', async () => {
+    resetUniverseLoaders()
+    let release: ((value: UniverseInput) => void) | undefined
+    const slow = () => new Promise<UniverseInput>((resolve) => { release = resolve })
+    const stale = loadIsland('mathematics', undefined, slow)
+    resetUniverseLoaders()
+    const fresh = loadIsland('mathematics', undefined, async () => input())
+    await expect(fresh).resolves.toBeDefined()
+    release?.(input())
+    await expect(stale).rejects.toMatchObject({ name: 'AbortError' })
   })
 })

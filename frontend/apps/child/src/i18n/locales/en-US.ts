@@ -489,6 +489,8 @@ export default {
       rootFloor: 'Foundation',
     },
     universe: {
+      universeExplore: 'Explore planet',
+      universeChoose: 'Choose island',
       universeTitle: 'My Knowledge Universe',
       universeBack: 'Go back',
       universeReset: 'Reset view',

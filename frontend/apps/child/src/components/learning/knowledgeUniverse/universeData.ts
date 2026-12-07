@@ -17,7 +17,6 @@ import {
   type TopicIndexRow,
 } from '@/api/learning'
 import { fetchRecommendationPath } from '@/api/learning'
-import { listPracticeQuestions } from '@/api/practice'
 import { landmarkFor } from './subjectLandmarks'
 
 export type UniverseStatus = 'mastered' | 'learning' | 'available' | 'review' | 'locked'
@@ -184,24 +183,14 @@ async function loadInput(): Promise<UniverseInput> {
     fetchRecommendationPath(12),
   ])
   const deps = await Promise.all(castle.towers.map((tower) => getSubjectDependencies(tower.subject)))
-  const dependencies = deps.flat()
-  const topicIds = topics.map((row) => row.id)
-  const questionRows = await Promise.all(topicIds.map(async (topicId) => {
-    try {
-      const questions = await listPracticeQuestions(topicId)
-      return questions.map((question) => ({ topic_id: topicId, difficulty: question.difficulty }))
-    } catch {
-      return []
-    }
-  }))
   return {
     castle,
     topics,
     progress,
-    dependencies,
+    dependencies: deps.flat(),
     bridges,
     clusters,
-    questions: questionRows.flat(),
+    questions: [],
     recommendations: recommendation.path.topics.map((topic) => topic.topic_id),
   }
 }
@@ -220,15 +209,28 @@ export function resetUniverseLoaders(): void {
   activeGeneration += 1
 }
 
+/** Invalidate cached summary data after learning progress changes. */
+export function refreshUniverseSummary(): void {
+  summaryRequest = null
+}
+
 function withGeneration(signal: AbortSignal | undefined, loader: InputLoader): Promise<UniverseInput> {
   const generation = activeGeneration
-  void generation
-  void signal
-  return loader()
+  if (signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  return Promise.resolve(loader()).then((input) => {
+    if (generation !== activeGeneration) throw new DOMException('Stale universe request', 'AbortError')
+    return input
+  })
 }
 
 export function loadUniverseSummary(signal?: AbortSignal): Promise<UniverseInput> {
-  if (!summaryRequest) summaryRequest = withGeneration(signal, loadInput)
+  if (!summaryRequest) {
+    const injected = import.meta.env.DEV
+      ? (window as unknown as { __universeFixture?: () => Promise<UniverseInput> }).__universeFixture
+      : undefined
+    const loader = injected ?? loadInput
+    summaryRequest = withGeneration(signal, loader)
+  }
   return summaryRequest
 }
 
@@ -245,7 +247,5 @@ export function loadPlanet(subject: string, signal?: AbortSignal, loader?: Input
 
 export function loadIsland(familyId: string, signal?: AbortSignal, loader: InputLoader = loadInput): Promise<UniverseInput> {
   void familyId
-  void signal
-  if (!islandRequest) islandRequest = loader()
-  return islandRequest
+  return withGeneration(signal, loader)
 }

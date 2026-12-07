@@ -36,16 +36,39 @@ function angleFromId(id: string, salt: string): number {
   return (stableHash([id, salt]) / 0xffffffff) * Math.PI * 2
 }
 
+const SUBJECT_SLOTS: Record<string, number> = {
+  chinese: 0,
+  mathematics: 1,
+  information_technology: 2,
+  english: 3,
+  art: 4,
+  pe_health: 5,
+  ethics_law: 6,
+  personal_social: 7,
+}
+
+const UNIVERSE_SLOTS: ReadonlyArray<readonly [number, number]> = [
+  [-4.6, -4.0], [0, -4.0], [4.6, -4.0],
+  [-4.6, -0.2], [4.6, -0.2],
+  [-4.6, 3.6], [0, 3.6], [4.6, 3.6],
+]
+
 export function layoutUniverse(subjects: UniverseSubjectLayout[]): SceneNodePosition[] {
-  const sorted = [...subjects]
-  return sorted.map((subject) => {
-    const angle = angleFromId(subject.id, 'universe')
-    const radius = 8 + Math.min(6, subject.totalCount * 0.03)
+  const ordered = [...subjects].sort((a, b) => a.id.localeCompare(b.id))
+  const used = new Set<number>()
+  return ordered.map((subject) => {
+    const preferred = SUBJECT_SLOTS[subject.id] ?? stableHash([subject.id, 'universe-slot']) % UNIVERSE_SLOTS.length
+    let slot = preferred
+    for (let attempt = 0; attempt < UNIVERSE_SLOTS.length && used.has(slot); attempt += 1) {
+      slot = (slot + 1) % UNIVERSE_SLOTS.length
+    }
+    used.add(slot)
+    const [x, z] = UNIVERSE_SLOTS[slot]
     return {
       id: subject.id,
-      x: Math.cos(angle) * radius,
-      y: Math.sin(stableHash([subject.id, 'height']) * 0.0001) * 0.9,
-      z: Math.sin(angle) * radius,
+      x,
+      y: Math.sin(stableHash([subject.id, 'height']) * 0.0001) * 0.5,
+      z,
     }
   })
 }
@@ -70,7 +93,7 @@ export function layoutIsland(familyId: string, difficulties: number[]): SceneNod
   return sorted.map((difficulty, index) => ({
     id: `${familyId}:${difficulty}`,
     islandId: familyId,
-    x: (index - (sorted.length - 1) / 2) * 1.6,
+    x: (index - (sorted.length - 1) / 2) * 0.9,
     y: 0.25 + index * 0.08,
     z: Math.sin(stableHash([familyId, String(difficulty)]) * 0.00001) * 0.25,
   }))

@@ -15,8 +15,8 @@ describe('UniverseScene HUD contract', () => {
   })
 
   it('uses 44px touch targets and keyboard activation in the overlay', () => {
-    expect(overlay).toContain('min-width: 44px')
-    expect(overlay).toContain('min-height: 44px')
+    expect(overlay).toContain('width: 44px')
+    expect(overlay).toContain('height: 44px')
     expect(overlay).toContain('@keydown.enter')
     expect(overlay).toContain('@keydown.space')
   })
@@ -31,6 +31,22 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain("'renderer-state'")
     expect(component).toContain('restore:')
     expect(component).toContain('dispose:')
+  })
+
+  it('shows a non-actionable hint until a stage topic is selected', () => {
+    expect(hud).toContain('data-test="universe-hint"')
+    expect(hud).toContain('v-if="!actionTopicId"')
+  })
+
+  it('localizes subject labels and includes level', () => {
+    expect(component).toContain('learning.castle3d.landmark.')
+    expect(component).toContain('Lv.')
+  })
+
+  it('exposes renderer metrics in development for performance evidence', () => {
+    expect(component).toContain('__universeMetrics')
+    expect(component).toContain('info.render.drawCalls')
+    expect(component).toContain('frameTimes')
   })
 
   it('pauses on deactivation and resumes when activated', () => {

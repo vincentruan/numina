@@ -47,6 +47,18 @@ describe('layoutUniverse', () => {
   })
 })
 
+
+  it('scatters subjects inside the viewing disc instead of a single ring', () => {
+    const nodes = layoutUniverse(model([
+      'chinese', 'mathematics', 'english', 'ethics_law',
+      'art', 'pe_health', 'personal_social', 'information_technology',
+    ]).subjects)
+    const radii = nodes.map((node) => Math.hypot(node.x, node.z))
+    expect(new Set(nodes.map((node) => `${node.x.toFixed(2)},${node.z.toFixed(2)}`)).size).toBe(8)
+    expect(Math.min(...radii)).toBeLessThan(5.5)
+    expect(Math.max(...radii)).toBeLessThan(7)
+  })
+
 describe('layoutPlanet and layoutIsland', () => {
   it('positions four to six main islands with deterministic ids', () => {
     const nodes = layoutPlanet('mathematics', [
@@ -68,5 +80,6 @@ describe('layoutPlanet and layoutIsland', () => {
     expect(nodes).toHaveLength(3)
     expect(new Set(nodes.map((n) => n.islandId)).size).toBe(1)
     expect(nodes[0].x).toBeLessThan(nodes[2].x)
+    expect(Math.abs(nodes[2].x - nodes[0].x)).toBeLessThan(2)
   })
 })

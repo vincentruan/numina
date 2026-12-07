@@ -3,6 +3,9 @@
     ref="containerRef"
     class="universe-scene"
     :data-renderer="renderBackend"
+    :data-level="level"
+    :data-scene-level="sceneLevel"
+    :data-pick-count="labels.length"
     data-test="universe-scene"
   >
     <canvas ref="canvasRef" class="universe-scene__canvas" :aria-label="t('learning.universe.universeTitle')" />
@@ -11,6 +14,7 @@
       :title="title"
       :progress="progressText"
       :action-label="actionLabel"
+      :action-topic-id="currentTopicId"
       @back="emit('back')"
       @reset="resetCamera"
       @action="onAction"
@@ -20,11 +24,12 @@
 
 <script setup lang="ts">
 defineOptions({ name: 'UniverseScene' })
-import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
+import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, type Object3D } from 'three'
+import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, type Object3D } from 'three'
 import { CameraController } from '../scene3d/OrbitCameraController'
 import type { SceneRenderer } from '../scene3d/useSceneLifecycle'
+import { loadUniverseAssets, type UniverseAssetSet } from './UniverseAssets'
 import type { WebGPURenderer } from 'three/webgpu'
 import { useSceneLifecycle } from '../scene3d/useSceneLifecycle'
 import { useReducedMotion } from '@/composables/useReducedMotion'
@@ -57,20 +62,71 @@ const reducedMotion = useReducedMotion()
 const containerRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const renderBackend = ref<'webgpu' | 'webgl2' | 'unavailable'>('unavailable')
+const sceneLevel = ref<'universe' | 'planet' | 'island' | 'none'>('none')
+let assets: UniverseAssetSet | null = null
 const lifecycle = useSceneLifecycle()
 const labels = ref<UniverseNodeLabel[]>([])
 const DRAG_THRESHOLD = 10
 
 let world: ReturnType<typeof buildUniverseScene> | null = null
+let renderSceneRef: Scene | null = null
 let renderer: WebGPURenderer | null = null
 let cameraController: CameraController | null = null
 let generation = 0
 let navigationGeneration = 0
 let pointerStart: { x: number; y: number } | null = null
 let mounted = false
+const frameTimes: number[] = []
+let lastFrameAt = 0
+let mountCount = 0
+let disposeCount = 0
+
+interface UniverseMetrics {
+  backend: string
+  frameTimes: number[]
+  drawCalls: number
+  triangles: number
+  memory: { geometries: number; textures: number; total: number }
+  mountCount: number
+  disposeCount: number
+}
+
+function publishMetrics(): void {
+  if (!import.meta.env.DEV || !renderer) return
+  const info = renderer.info as {
+    render: { drawCalls: number; triangles: number }
+    memory: { geometries: number; textures: number; total: number }
+  }
+  const drawCalls = info.render.drawCalls
+  const triangles = info.render.triangles
+  const metrics: UniverseMetrics = {
+    backend: renderBackend.value,
+    frameTimes: frameTimes.slice(-120),
+    drawCalls,
+    triangles,
+    memory: {
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      total: info.memory.total,
+    },
+    mountCount,
+    disposeCount,
+  }
+  ;(window as unknown as { __universeMetrics?: UniverseMetrics }).__universeMetrics = metrics
+}
 
 function emitRendererState(): void {
   emit('renderer-state', renderBackend.value)
+}
+
+function labelFor(obj: Object3D): string {
+  const raw = String(obj.userData.displayName ?? obj.userData.subject ?? obj.userData.islandId ?? obj.userData.stageId ?? '')
+  const key = `learning.castle3d.landmark.${raw}`
+  const translated = t(key)
+  const base = translated === key ? raw : translated
+  const type = String(obj.userData.type ?? '')
+  if (type !== 'planet' || !obj.userData.level) return base
+  return `${base} Lv.${String(obj.userData.level)}`
 }
 
 function labelState(obj: Object3D): UniverseNodeLabel['status'] {
@@ -81,19 +137,59 @@ function labelState(obj: Object3D): UniverseNodeLabel['status'] {
 }
 
 function refreshLabels(): void {
+  if (lastFrameAt > 0) {
+    frameTimes.push(performance.now() - lastFrameAt)
+    if (frameTimes.length > 120) frameTimes.shift()
+  }
+  lastFrameAt = performance.now()
+  publishMetrics()
   if (!world || !camera || !containerRef.value) return
   const rect = containerRef.value.getBoundingClientRect()
-  labels.value = world.pickTargets.slice(0, 12).map((target, index) => {
-    const projected = target.position.clone().project(camera as PerspectiveCamera)
+  const candidates = world.pickTargets.map((target, index) => {
+    const anchor = target.getWorldPosition(new Vector3())
+    const projected = anchor.clone().project(camera as PerspectiveCamera)
+    const top = anchor.clone()
+    top.y += props.level === 'universe' ? 2.1 : 1.5
+    const topProjected = top.project(camera as PerspectiveCamera)
     return {
-      id: String(target.userData.subject ?? target.userData.islandId ?? target.userData.stageId ?? index),
-      label: String(target.userData.subject ?? target.userData.islandId ?? target.userData.stageId ?? ''),
+      id: `n-${index}`,
+      targetId: String(target.userData.subject ?? target.userData.islandId ?? target.userData.stageId ?? ''),
+      subject: String(target.userData.subject ?? target.userData.islandId ?? target.userData.stageId ?? ''),
+      label: labelFor(target),
       status: labelState(target),
       glyph: String(target.userData.glyph ?? '•'),
       screenX: (projected.x * 0.5 + 0.5) * rect.width,
       screenY: (-projected.y * 0.5 + 0.5) * rect.height,
+      labelScreenX: (topProjected.x * 0.5 + 0.5) * rect.width,
+      labelScreenY: (-topProjected.y * 0.5 + 0.5) * rect.height,
     }
-  })
+  }).map((label) => ({
+    ...label,
+    labelScreenX: Math.max(4, Math.min(rect.width - 4, label.labelScreenX)),
+    labelScreenY: Math.max(40, Math.min(rect.height - 40, label.labelScreenY)),
+  }))
+    .filter((label) => Number.isFinite(label.labelScreenX) && Number.isFinite(label.labelScreenY))
+    .sort((a, b) => b.screenY - a.screenY)
+    .slice(0, props.level === 'universe' ? 8 : 12)
+  const placed: UniverseNodeLabel[] = []
+  for (const label of candidates) {
+    let y = label.labelScreenY
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const collides = placed.some((other) => Math.hypot(other.screenX - label.labelScreenX, other.screenY - y) < 44)
+      if (!collides) break
+      y = y < rect.height / 2 ? Math.max(40, y - 12) : Math.min(rect.height - 40, y + 12)
+    }
+    placed.push({
+      id: label.id,
+      label: label.label,
+      targetId: label.targetId,
+      status: label.status,
+      glyph: label.glyph,
+      screenX: label.labelScreenX,
+      screenY: y,
+    })
+  }
+  labels.value = placed
 }
 
 let camera: PerspectiveCamera | null = null
@@ -131,12 +227,14 @@ function onAction(): void {
 }
 
 function onOverlaySelect(id: string): void {
-  if (props.level === 'universe') emit('select-subject', id)
-  else if (props.level === 'planet') emit('select-island', id)
-  else emit('select-stage', id)
+  const node = labels.value.find((label) => label.id === id)
+  const target = node?.targetId ?? node?.label ?? id
+  if (props.level === 'universe') emit('select-subject', target)
+  else if (props.level === 'planet') emit('select-island', target)
+  else emit('select-stage', target)
 }
 
-async function flyTo(target: Vector3, radius: number): Promise<void> {
+async function flyTo(target: Vector3 = new Vector3(0, 0, 0), radius = 18): Promise<void> {
   if (!cameraController) return
   const token = ++navigationGeneration
   const duration = reducedMotion.value ? 0 : 700
@@ -145,12 +243,48 @@ async function flyTo(target: Vector3, radius: number): Promise<void> {
   if (token === navigationGeneration) refreshLabels()
 }
 
+let overviewTarget = new Vector3(0, 0, 0)
+let overviewRadius = 18
+
 function resetCamera(): void {
-  void flyTo(new Vector3(0, 0, 0), 18)
+  void flyTo(overviewTarget, overviewRadius)
 }
 
 function restore(state?: { target: Vector3; radius: number }): void {
-  void flyTo(state?.target ?? new Vector3(0, 0, 0), state?.radius ?? 18)
+  void flyTo(state?.target ?? overviewTarget, state?.radius ?? overviewRadius)
+}
+
+function rebuildWorld(renderScene: Scene, activeCamera: PerspectiveCamera, container: HTMLElement): void {
+  if (world) {
+    renderScene.remove(world.root)
+    disposeScene(world)
+    world = null
+  }
+  world = buildUniverseScene(props.level, props.model, props.focusId, assets ?? undefined)
+  sceneLevel.value = props.level
+  renderScene.add(world.root)
+  renderScene.updateMatrixWorld(true)
+  const bounds = world.getBounds()
+  const center = bounds.getCenter(new Vector3())
+  const extent = bounds.getSize(new Vector3())
+  const size = Math.max(5, extent.length())
+  const vFov = (activeCamera.fov * Math.PI) / 180
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * activeCamera.aspect)
+  const limitingFov = Math.min(vFov, hFov)
+  overviewTarget = center
+  const fitRadius = Math.max(extent.x, extent.z) / (2 * Math.tan(limitingFov / 2)) * 1.08
+  overviewRadius = props.level === 'universe'
+    ? Math.max(26, fitRadius)
+    : props.level === 'planet' ? Math.max(20, fitRadius) : 8
+  if (!cameraController) {
+    cameraController = new CameraController(activeCamera, {
+      radius: overviewRadius, theta: 0, phi: props.level === 'universe' ? Math.PI / 6.5 : Math.PI / 2.6, target: center,
+    }, { pinchZoom: true, wheelZoom: true })
+    cameraController.enable(container)
+  }
+  void flyTo(center, overviewRadius)
+  activeCamera.updateMatrixWorld(true)
+  refreshLabels()
 }
 
 async function mountScene(): Promise<void> {
@@ -177,18 +311,33 @@ async function mountScene(): Promise<void> {
   }
   emitRendererState()
   camera = new PerspectiveCamera(52, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 300)
+  assets = await loadUniverseAssets()
+  if (currentGeneration !== generation) {
+    assets.dispose()
+    assets = null
+    return
+  }
   const renderScene = new Scene()
-  world = buildUniverseScene(props.level, props.model, props.focusId)
-  renderScene.add(world.root)
-  cameraController = new CameraController(camera, {
-    radius: 18, theta: 0, phi: Math.PI / 3, target: new Vector3(0, 0, 0),
-  }, { pinchZoom: true, wheelZoom: true })
-  cameraController.enable(container)
+  renderSceneRef = renderScene
+  renderScene.add(new HemisphereLight('#e7efff', '#5b5a78', 1.1))
+  renderScene.add(new AmbientLight('#fff1d6', 0.22))
+  const key = new DirectionalLight('#ffd8a0', 2.6)
+  key.position.set(-10, 14, 10)
+  renderScene.add(key)
+  const fill = new DirectionalLight('#9ec8ff', 0.9)
+  fill.position.set(12, 7, -12)
+  renderScene.add(fill)
+  rebuildWorld(renderScene, camera, container)
+  const frameCamera = camera
   lifecycle.mount(canvas, container, {
     THREE: await import('three'),
     scene: renderScene,
     camera,
     renderer: renderer as unknown as SceneRenderer,
+    render: () => {
+      renderer?.render(renderScene, frameCamera)
+      publishMetrics()
+    },
     onFrame: () => refreshLabels(),
     onContextLost: () => {
       renderBackend.value = 'unavailable'
@@ -198,6 +347,9 @@ async function mountScene(): Promise<void> {
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointerup', onPointerUp)
   mounted = true
+  mountCount += 1
+  publishMetrics()
+  setTimeout(() => refreshLabels(), 0)
 }
 
 function dispose(): void {
@@ -213,11 +365,32 @@ function dispose(): void {
   cameraController = null
   if (world) disposeScene(world)
   world = null
+  renderSceneRef = null
+  assets?.dispose()
+  assets = null
+  sceneLevel.value = 'none'
   if (renderer) void renderer.dispose()
   renderer = null
   mounted = false
+  disposeCount += 1
+  ;(window as unknown as { __universeMetrics?: UniverseMetrics }).__universeMetrics = {
+    backend: 'unavailable',
+    frameTimes: frameTimes.slice(-120),
+    drawCalls: 0,
+    triangles: 0,
+    memory: { geometries: 0, textures: 0, total: 0 },
+    mountCount,
+    disposeCount,
+  }
 }
 
+
+watch(() => [props.level, props.focusId] as const, async () => {
+  if (!mounted || !world || !renderSceneRef || !camera) return
+  await nextTick()
+  const container = containerRef.value
+  if (container) rebuildWorld(renderSceneRef, camera, container)
+})
 onMounted(() => {
   void mountScene()
   document.addEventListener('visibilitychange', onVisibility)

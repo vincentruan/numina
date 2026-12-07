@@ -14,7 +14,7 @@
       <div v-else-if="state === 'error'" class="castle3d-error" data-test="castle3d-error">
         <span class="castle3d-error__icon" aria-hidden="true">🏰</span>
         <p class="castle3d-error__title">{{ t('learning.castle.errorTitle') }}</p>
-        <button type="button" class="castle3d-error__retry" data-test="castle3d-retry" @click="load">
+        <button type="button" class="castle3d-error__retry" data-test="castle3d-retry" @click="retryLoad">
           {{ t('learning.castle.errorRetry') }}
         </button>
       </div>
@@ -67,6 +67,7 @@ import UniverseScene from '@/components/learning/knowledgeUniverse/UniverseScene
 import {
   buildUniverseModel,
   loadUniverseSummary,
+  refreshUniverseSummary,
 } from '@/components/learning/knowledgeUniverse/universeData'
 import { isWebGLAvailable } from '@/composables/useWebGLAvailable'
 import type { UniverseSceneLevel } from '@/components/learning/knowledgeUniverse/UniverseSceneBuilder'
@@ -118,15 +119,22 @@ const progressText = computed(() => {
   return `${mastered}/${node?.stages.length ?? 0}`
 })
 
-const actionLabel = computed(() =>
-  stageNode.value?.status === 'review' || stageNode.value?.status === 'mastered'
+const actionLabel = computed(() => {
+  if (level.value === 'island' && !currentTopicId.value) return t('learning.universe.universeChoose')
+  if (!currentTopicId.value) return t('learning.universe.universeExplore')
+  return stageNode.value?.status === 'review' || stageNode.value?.status === 'mastered'
     ? t('learning.universe.universeReview')
-    : t('learning.universe.universeStart'),
-)
+    : t('learning.universe.universeStart')
+})
 
-async function load(): Promise<void> {
+async function retryLoad(): Promise<void> {
+  await load(false)
+}
+
+async function load(refresh = false): Promise<void> {
   if (!castle.value) state.value = 'loading'
   try {
+    if (refresh) refreshUniverseSummary()
     castle.value = await fetchCastle()
     model.value = buildUniverseModel(await loadUniverseSummary())
     state.value = 'content'
@@ -163,7 +171,10 @@ function onSelectSubject(subject: string): void {
 
 function onSelectIsland(familyId: string): void {
   selectedFamily.value = familyId
-  selectedStage.value = null
+  const stages = familyNode.value?.stages ?? []
+  const preferred = stages.find((stage) => stage.status === 'review' || stage.status === 'learning') ?? stages[0]
+  selectedStage.value = preferred?.id ?? null
+  currentTopicId.value = preferred?.topicIds[0] ?? null
   level.value = 'island'
   void sceneRef.value?.focus?.()
 }
@@ -214,7 +225,7 @@ onMounted(() => {
 })
 
 onActivated(() => {
-  void load()
+  void load(true)
 })
 
 onBeforeUnmount(() => {

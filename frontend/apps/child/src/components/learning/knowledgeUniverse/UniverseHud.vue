@@ -22,7 +22,11 @@
         ↺
       </button>
     </div>
+    <p v-if="!actionTopicId" class="universe-hud__hint" data-test="universe-hint">
+      {{ actionLabel }}
+    </p>
     <button
+      v-else
       type="button"
       class="universe-hud__action"
       data-test="universe-action"
@@ -41,6 +45,7 @@ defineProps<{
   title: string
   progress: string
   actionLabel: string
+  actionTopicId?: string
 }>()
 
 const emit = defineEmits<{
@@ -96,11 +101,11 @@ const { t } = useI18n()
 }
 .universe-hud__action {
   position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: calc(64px + env(safe-area-inset-bottom));
   left: 50%;
-  min-width: 160px;
+  min-width: 128px;
   min-height: 44px;
-  padding: 10px 22px;
+  padding: 8px 16px;
   border: 0;
   border-radius: 22px;
   background: linear-gradient(135deg, #6dd8c8, #79b7d6);
@@ -108,6 +113,20 @@ const { t } = useI18n()
   color: #102541;
   font-weight: 700;
   pointer-events: auto;
+  transform: translateX(-50%);
+}
+.universe-hud__hint {
+  position: absolute;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: 50%;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgb(32 41 77 / 72%);
+  color: #dfe5ff;
+  font-size: 12px;
+  text-align: center;
   transform: translateX(-50%);
 }
 </style>

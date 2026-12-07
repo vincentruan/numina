@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { Box3, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { Box3, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three'
 import { buildUniverseScene, disposeScene } from '../UniverseSceneBuilder'
 import type { UniverseModel } from '../universeData'
 
@@ -89,6 +89,61 @@ describe('buildUniverseScene', () => {
     disposeScene(scene)
     expect(disposed).toBe(2)
     expect(scene.pickTargets).toHaveLength(0)
+  })
+
+
+
+  it('spreads sibling islands apart instead of stacking them at one point', () => {
+    const source = model()
+    source.subjects[0].families.push(
+      { id: 'mathematics:Geometry', domain: 'Geometry', label: 'Geometry', status: 'available', stages: [] },
+      { id: 'mathematics:Measurement', domain: 'Measurement', label: 'Measurement', status: 'learning', stages: [] },
+    )
+    const scene = buildUniverseScene('planet', source, 'mathematics')
+    const islands = collect(scene.root, (obj) => obj.userData.type === 'island')
+    const positions = islands.map((island) => `${island.position.x.toFixed(2)},${island.position.z.toFixed(2)}`)
+    expect(islands).toHaveLength(3)
+    expect(new Set(positions).size).toBe(3)
+    disposeScene(scene)
+  })
+
+  it('spreads stage stations along one island path', () => {
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const stations = collect(scene.root, (obj) => obj.userData.type === 'stage')
+    expect(stations.map((station) => station.position.x)).toEqual([
+      expect.closeTo(-0.9, 3), expect.closeTo(0, 3), expect.closeTo(0.9, 3),
+    ])
+    disposeScene(scene)
+  })
+
+  it('uses domain and stage names for overlay labels', () => {
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const station = collect(scene.root, (obj) => obj.userData.type === 'stage')[0]
+    expect(station.userData.displayName).toBeTruthy()
+    expect(station.userData.displayName).not.toBe('mathematics')
+    disposeScene(scene)
+  })
+
+  it('places Blender GLB art when assets are supplied without taking ownership', () => {
+    const decor = new Group()
+    const geometry = new SphereGeometry(0.2, 6, 4)
+    const material = new MeshStandardMaterial()
+    const book = new Mesh(geometry, material)
+    book.name = 'Book'
+    decor.add(book)
+    const assetGeometryDisposed = vi.fn()
+    geometry.addEventListener('dispose', assetGeometryDisposed)
+    const assets = {
+      glbs: new Map([['planet-decor', decor]]),
+      dispose: vi.fn(),
+    }
+    const scene = buildUniverseScene('universe', model(), undefined, assets)
+    const placed = collect(scene.root, (obj) => obj.userData.type === 'planetLandmark')
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed[0]).toBeInstanceOf(Mesh)
+    disposeScene(scene)
+    expect(assetGeometryDisposed).not.toHaveBeenCalled()
+    expect(assets.dispose).not.toHaveBeenCalled()
   })
 
   it('exposes bounds and pick targets for camera framing', () => {
