@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Box3, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three'
+import { Box3, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
 import { buildUniverseScene, disposeScene } from '../UniverseSceneBuilder'
 import type { UniverseModel } from '../universeData'
 
@@ -115,6 +115,79 @@ describe('buildUniverseScene', () => {
     const placed = collect(scene.root, (obj) => obj.userData.type === 'stageArt')
     expect(placed.length).toBeGreaterThan(0)
     expect(placed[0].children.length).toBeGreaterThanOrEqual(0)
+    disposeScene(scene)
+  })
+
+
+  it('uses subject-specific Blender planet art instead of one generic prop', () => {
+    const decor = new Group()
+    const book = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+    book.name = 'Book'
+    const geometry = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+    geometry.name = 'GeometryBlock'
+    decor.add(book, geometry)
+    const assets = { glbs: new Map([['planet-decor', decor]]), dispose: vi.fn() }
+    const source = model()
+    source.subjects[0].subject = 'mathematics'
+    const mathScene = buildUniverseScene('universe', source, undefined, assets)
+    const mathArt = collect(mathScene.root, (obj) => obj.userData.type === 'planetArt')
+    expect(mathArt.map((obj) => obj.name)).toContain('GeometryBlock')
+    disposeScene(mathScene)
+    source.subjects[0].subject = 'chinese'
+    source.subjects[0].landmark = 'book-tree'
+    const chineseScene = buildUniverseScene('universe', source, undefined, assets)
+    const chineseArt = collect(chineseScene.root, (obj) => obj.userData.type === 'planetArt')
+    expect(chineseArt.map((obj) => obj.name)).toContain('Book')
+    disposeScene(chineseScene)
+  })
+
+  it('adds island ecology and stage pedestals in the close-up', () => {
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const decor = collect(scene.root, (obj) => obj.userData.type === 'decor')
+    const pedestals = collect(scene.root, (obj) => obj.userData.type === 'stagePedestal')
+    const path = collect(scene.root, (obj) => obj.userData.type === 'path')
+    expect(decor.length).toBeGreaterThan(0)
+    expect(pedestals).toHaveLength(3)
+    expect(path).toHaveLength(1)
+    disposeScene(scene)
+  })
+
+  it('spreads planets and islands with enough screen separation', () => {
+    const source = model()
+    for (const subject of ['english', 'art', 'science']) {
+      source.subjects.push({
+        id: subject, subject, level: 1, totalCount: 1, masteredCount: 0,
+        landmark: 'seed', accent: '#fff', domains: [], families: [], dependencies: [],
+      } as never)
+    }
+    const scene = buildUniverseScene('universe', source)
+    const positions = collect(scene.root, (obj) => obj.userData.type === 'planet').map((obj) => obj.getWorldPosition(new Vector3()))
+    for (let i = 0; i < positions.length; i += 1) {
+      for (let j = i + 1; j < positions.length; j += 1) {
+        expect(positions[i].distanceTo(positions[j])).toBeGreaterThan(4)
+      }
+    }
+    disposeScene(scene)
+  })
+
+
+  it('batches shared GLB art meshes to keep draw calls bounded', () => {
+    const decor = new Group()
+    const material = new MeshStandardMaterial()
+    for (const name of ['Book', 'GeometryBlock', 'LetterPlate']) {
+      const mesh = new Mesh(new SphereGeometry(0.2, 8, 6), material)
+      mesh.name = name
+      decor.add(mesh)
+    }
+    const source = model()
+    source.subjects.push({
+      id: 'chinese', subject: 'chinese', level: 1, totalCount: 1, masteredCount: 0,
+      landmark: 'book-tree', accent: '#fff', domains: [], families: [],
+    })
+    const assets = { glbs: new Map([['planet-decor', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('universe', source, undefined, assets)
+    const artMeshes = collect(scene.root, (obj) => (obj as Mesh).isMesh && obj.userData.sharedArt)
+    expect(artMeshes.length).toBeLessThanOrEqual(2)
     disposeScene(scene)
   })
 

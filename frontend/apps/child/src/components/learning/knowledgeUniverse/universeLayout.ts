@@ -48,9 +48,9 @@ const SUBJECT_SLOTS: Record<string, number> = {
 }
 
 const UNIVERSE_SLOTS: ReadonlyArray<readonly [number, number]> = [
-  [-4.6, -4.0], [0, -4.0], [4.6, -4.0],
-  [-4.6, -0.2], [4.6, -0.2],
-  [-4.6, 3.6], [0, 3.6], [4.6, 3.6],
+  [-6.2, -5.4], [0, -5.4], [6.2, -5.4],
+  [-6.2, 0], [6.2, 0],
+  [-6.2, 5.4], [0, 5.4], [6.2, 5.4],
 ]
 
 export function layoutUniverse(subjects: UniverseSubjectLayout[]): SceneNodePosition[] {

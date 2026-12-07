@@ -67,6 +67,8 @@ let assets: UniverseAssetSet | null = null
 const lifecycle = useSceneLifecycle()
 const labels = ref<UniverseNodeLabel[]>([])
 const DRAG_THRESHOLD = 10
+const LABEL_REFRESH_INTERVAL = 100
+let lastLabelRefreshAt = 0
 
 let world: ReturnType<typeof buildUniverseScene> | null = null
 let renderSceneRef: Scene | null = null
@@ -137,6 +139,13 @@ function labelState(obj: Object3D): UniverseNodeLabel['status'] {
   return state === 'mastered' || state === 'learning' || state === 'review' || state === 'locked'
     ? state
     : 'available'
+}
+
+function maybeRefreshLabels(): void {
+  const now = performance.now()
+  if (now - lastLabelRefreshAt < LABEL_REFRESH_INTERVAL) return
+  lastLabelRefreshAt = now
+  refreshLabels()
 }
 
 function refreshLabels(): void {
@@ -341,7 +350,7 @@ async function mountScene(): Promise<void> {
       renderer?.render(renderScene, frameCamera)
       publishMetrics()
     },
-    onFrame: () => refreshLabels(),
+    onFrame: () => maybeRefreshLabels(),
     onContextLost: () => {
       renderBackend.value = 'unavailable'
       emitRendererState()

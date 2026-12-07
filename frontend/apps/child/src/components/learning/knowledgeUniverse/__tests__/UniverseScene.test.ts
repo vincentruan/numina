@@ -48,6 +48,11 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('Lv.')
   })
 
+  it('throttles projected label updates instead of diffing DOM every frame', () => {
+    expect(component).toContain('LABEL_REFRESH_INTERVAL')
+    expect(component).toContain('maybeRefreshLabels')
+  })
+
   it('exposes renderer metrics in development for performance evidence', () => {
     expect(component).toContain('__universeMetrics')
     expect(component).toContain('info.render.drawCalls')

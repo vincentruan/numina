@@ -28,8 +28,11 @@ import {
   TubeGeometry,
   CatmullRomCurve3,
   Vector3,
+  LineSegments,
+  LineBasicMaterial,
+  Float32BufferAttribute,
+  BufferGeometry,
   type Material,
-  type BufferGeometry,
 } from 'three'
 import { layoutIsland, layoutPlanet, layoutUniverse } from './universeLayout'
 import type { UniverseModel, UniverseStatus } from './universeData'
@@ -149,6 +152,29 @@ function addArtClone(
   return clone
 }
 
+
+function addNavigationRoutes(
+  root: Group,
+  positions: ReadonlyArray<{ x: number; y: number; z: number }>,
+): void {
+  if (positions.length < 2) return
+  const points: number[] = []
+  for (let index = 0; index < positions.length - 1; index += 1) {
+    const from = positions[index]
+    const to = positions[index + 1]
+    points.push(from.x, from.y, from.z, to.x, to.y, to.z)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+  const lines = new LineSegments(
+    geometry,
+    new LineBasicMaterial({ color: '#8d8fbe', transparent: true, opacity: 0.24, depthWrite: false, fog: false }),
+  )
+  lines.userData.type = 'navigationOrbit'
+  lines.userData.navigation = true
+  root.add(lines)
+}
+
 function stableSubjectIndex(subject: string): number {
   let hash = 2166136261
   for (let i = 0; i < subject.length; i += 1) {
@@ -158,7 +184,7 @@ function stableSubjectIndex(subject: string): number {
   return hash >>> 0
 }
 
-function buildPlanet(subject: UniverseModel['subjects'][number], assets?: UniverseAssetSet): Group {
+function buildPlanet(subject: UniverseModel['subjects'][number], assets?: UniverseAssetSet, modelSubjectCount = 0): Group {
   const group = new Group()
   const positions = layoutUniverse([subject])[0]
   group.position.set(positions.x, positions.y, positions.z)
@@ -214,16 +240,20 @@ function buildPlanet(subject: UniverseModel['subjects'][number], assets?: Univer
     default:
       add(new IcosahedronGeometry(0.32, 0), 0, 0)
   }
-  if (assets) {
+  if (assets && modelSubjectCount <= 4) {
     const decor = assets.glbs.get('planet-decor')
-    decor?.traverse((obj: Object3D) => {
-      if (obj.name !== 'Book') return
-      const clone = obj.clone(true)
-      clone.userData = { ...clone.userData, type: 'planetLandmark', subject: subject.subject, sharedArt: true }
-      clone.position.set(0, 1.2, 0)
-      clone.scale.setScalar(0.38)
-      group.add(clone)
-    })
+    const artName = subject.landmark === 'book-tree' ? 'Book'
+      : subject.landmark === 'geometry' ? 'GeometryBlock'
+        : subject.landmark === 'letter-house' ? 'LetterPlate'
+          : subject.landmark === 'balance' ? 'ScalePost'
+            : subject.landmark === 'palette' ? 'Palette'
+              : subject.landmark === 'track' ? 'Track'
+                : subject.landmark === 'house' ? 'HouseBody'
+                  : subject.landmark === 'robot' ? 'RobotBody' : 'UnknownSeed'
+    const clone = addArtClone(group, decor, artName, {
+      type: 'planetArt', subject: subject.subject,
+    }, { x: 0, y: 1.05, z: 0 }, 0.42)
+    if (clone) clone.name = artName
   }
   group.add(addStateMarker(group, subject.families[0]?.status ?? 'available', 0.95))
   return group
@@ -360,15 +390,13 @@ export function buildUniverseScene(
     const positions = layoutUniverse(model.subjects)
     const byId = new Map(positions.map((position) => [position.id, position]))
     for (const subject of model.subjects) {
-      const planet = buildPlanet(subject, assets)
+      const planet = buildPlanet(subject, assets, model.subjects.length)
       root.add(planet)
       planet.traverse((obj) => {
         if (obj.userData.type === 'planet') pickTargets.push(obj)
       })
     }
-    for (let index = 0; index < positions.length - 1; index += 1) {
-      addRoute(root, positions[index], positions[index + 1], 'navigationOrbit', { navigation: true })
-    }
+    addNavigationRoutes(root, positions)
     for (const bridge of model.bridges) {
       const from = byId.get(bridge.from_subject)
       const to = byId.get(bridge.to_subject)
@@ -431,11 +459,27 @@ export function buildUniverseScene(
     path.position.set(0, 0.72, 0)
     path.userData.type = 'path'
     root.add(path)
+    const rockMat = new MeshStandardMaterial({ color: '#9b846b', roughness: 0.9, flatShading: true })
+    const leafMat = new MeshStandardMaterial({ color: '#6fb78d', roughness: 0.85, flatShading: true })
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (i / 6) * Math.PI * 2
+      const decor = new Mesh(i % 2 === 0 ? new ConeGeometry(0.12, 0.34, 6) : new IcosahedronGeometry(0.13, 0), i % 2 === 0 ? leafMat : rockMat)
+      decor.position.set(Math.cos(angle) * 0.78, 0.78, Math.sin(angle) * 0.35)
+      decor.userData.type = 'decor'
+      root.add(decor)
+    }
     const allPositions = layoutIsland(focusId ?? '', (family?.stages ?? []).map((stage) => stage.difficulty))
     for (const [index, stage] of (family?.stages ?? []).entries()) {
       const position = allPositions[index] ?? { x: 0, y: 0, z: 0 }
       const station = buildStation(stage, focusId ?? '', assets)
       station.position.set(0, 0, 0)
+      const pedestal = new Mesh(
+        new CylinderGeometry(0.32, 0.38, 0.12, 10),
+        new MeshStandardMaterial({ color: '#e4d2a8', roughness: 0.82 }),
+      )
+      pedestal.position.set(position.x, 0.76, position.z)
+      pedestal.userData.type = 'stagePedestal'
+      root.add(pedestal)
       const body = station.children.find((child) => (child as Mesh).isMesh && (child as Object3D).userData.type === 'stage') as Mesh | undefined
       body?.position.set(position.x, 0.72, position.z)
       station.userData.displayName = `stage-${stage.difficulty}`
@@ -461,7 +505,7 @@ export function buildUniverseScene(
       pickTargets.length = 0
       root.traverse((obj) => {
         const mesh = obj as Mesh
-        if (!mesh.isMesh || mesh.userData.sharedArt) return
+        if (!mesh.geometry || mesh.userData.sharedArt) return
         mesh.geometry?.dispose()
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         materials.forEach((material) => {
