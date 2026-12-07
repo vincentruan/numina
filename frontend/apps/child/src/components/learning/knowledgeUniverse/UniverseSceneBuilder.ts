@@ -270,7 +270,7 @@ function buildIsland(
     id: item.id, domain: item.domain, topicCount: item.stages.length,
   })))
   const position = positions.find((item) => item.id === family.id) ?? positions[0]
-  group.position.set(position.x, position.y + 1.8, position.z)
+  group.position.set(position.x, position.y + 1.4, position.z)
   const style = STATE_STYLE[family.status]
   const landmarkId = subject
   const rock = new Mesh(
@@ -450,7 +450,8 @@ export function buildUniverseScene(
       status: family?.status ?? 'available',
       stages: [],
     }, subject?.subject ?? '', family ? [family] : [])
-    island.position.set(0, 0.4, 0)
+    island.scale.setScalar(1.45)
+    island.position.set(0, 0.2, 0)
     root.add(island)
     const path = new Mesh(
       new BoxGeometry(2.2, 0.08, 0.22),
@@ -481,7 +482,8 @@ export function buildUniverseScene(
       pedestal.userData.type = 'stagePedestal'
       root.add(pedestal)
       const body = station.children.find((child) => (child as Mesh).isMesh && (child as Object3D).userData.type === 'stage') as Mesh | undefined
-      body?.position.set(position.x, 0.72, position.z)
+      body?.scale.setScalar(1.35)
+      body?.position.set(position.x, 0.86, position.z)
       station.userData.displayName = `stage-${stage.difficulty}`
       root.add(station)
       station.traverse((obj) => {

@@ -48,8 +48,9 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('Lv.')
   })
 
-  it('uses closer framing for planet and island levels', () => {
-    expect(component).toContain("props.level === 'planet' ? 16")
+  it('uses framing that keeps planet and island subjects fully visible', () => {
+    expect(component).toContain('horizontalFit')
+    expect(component).toContain("props.level === 'planet' ? Math.max(16, horizontalFit)")
     expect(component).toContain(": 5")
   })
 
