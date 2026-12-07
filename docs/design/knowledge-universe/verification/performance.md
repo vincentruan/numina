@@ -11,6 +11,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 | Child typecheck | `pnpm --dir frontend/apps/child typecheck` | pass |
 | Child build | `pnpm --dir frontend/apps/child build` | pass |
 | Visual E2E | `BASE_URL=http://localhost:5174 ./node_modules/.bin/playwright test e2e/knowledge-universe-visual.spec.ts --project=chromium` | 5 passed (3 viewport A/B/C + real-data screenshot + 20-cycle leak check) |
+| Mobile frame probe | `BASE_URL=http://localhost:5174 ./node_modules/.bin/playwright test e2e/knowledge-universe-performance.spec.ts --project=chromium` | 1 passed, 390×844 WebGL2 35.5 FPS over 180 stable frames (`logs/mobile-fps.log`) |
 | Production loop probe | `BASE_URL=http://localhost:5174 ./node_modules/.bin/playwright test e2e/knowledge-universe-production-loop.spec.ts --project=chromium` | 1 passed; real API created/finished session and returned to `/child/learning/castle-3d?new=<topicId>` |
 
 ## Browser measurement
@@ -18,7 +19,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 | Metric | Value | Conditions |
 |---|---|---|
 | Renderer | webgpu (Chrome DevTools attached page) / webgl2 (Playwright headless Chromium) | both attempted `WebGPURenderer.init()` first; two distinct browser environments |
-| Stable FPS | 37.8 FPS (headless Chromium/WebGL2 idle rAF probe, 120 frames); ≥30FPS threshold met in this environment; physical Android Chrome NOT VERIFIED | 390×844, dev server, warm cache; E2E metrics include screenshot/navigation pauses and show lower averages |
+| Stable FPS | 35.5 FPS (390×844 WebGL2, 180 stable frames, `logs/mobile-fps.log`); ≥30FPS met in this environment; physical Android Chrome NOT VERIFIED | headless Chromium with mobile viewport and reduced-motion; dev server, warm cache |
 | First interactive (DOMContentLoaded) | 19.9–25.9 ms in headless Chromium | measured via PerformanceNavigationTiming in visual E2E; full WebGL scene-ready time NOT VERIFIED |
 | Draw calls | 10 | captured from `renderer.info.render.drawCalls` in DEV metrics hook during visual E2E |
 | Triangles | 3,083 runtime; Blender GLBs 6,292 + 3,196 + 1,208 = 10,696 | runtime from `renderer.info.render.triangles`; GLB counts from `assets.md` |
