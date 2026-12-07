@@ -473,6 +473,14 @@ export default {
       reducedMotionToast: '你的城堡又高了一层 🏰',
       rootFloor: '地基',
     },
+    universe: {
+      universeTitle: '我的知识宇宙',
+      universeBack: '返回上一级',
+      universeReset: '复位视角',
+      universeStart: '开始挑战',
+      universeReview: '开始复习',
+      universeHint: '拖动旋转 · 双指缩放 · 点击星球探索',
+    },
     castle3d: {
       title: '3D 知识城堡',
       subtitle: '漫游你的知识小镇',

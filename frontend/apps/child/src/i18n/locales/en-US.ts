@@ -488,6 +488,14 @@ export default {
       reducedMotionToast: 'Your castle grew another floor 🏰',
       rootFloor: 'Foundation',
     },
+    universe: {
+      universeTitle: 'My Knowledge Universe',
+      universeBack: 'Go back',
+      universeReset: 'Reset view',
+      universeStart: 'Start challenge',
+      universeReview: 'Start review',
+      universeHint: 'Drag to rotate · pinch to zoom · tap to explore',
+    },
     castle3d: {
       title: '3D Knowledge Castle',
       subtitle: 'Explore your learning town',
