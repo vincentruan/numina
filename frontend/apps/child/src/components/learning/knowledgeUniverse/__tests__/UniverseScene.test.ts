@@ -48,6 +48,11 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('Lv.')
   })
 
+  it('uses closer framing for planet and island levels', () => {
+    expect(component).toContain("props.level === 'planet' ? 16")
+    expect(component).toContain(": 5")
+  })
+
   it('throttles projected label updates instead of diffing DOM every frame', () => {
     expect(component).toContain('LABEL_REFRESH_INTERVAL')
     expect(component).toContain('maybeRefreshLabels')

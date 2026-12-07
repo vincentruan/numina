@@ -287,7 +287,7 @@ function rebuildWorld(renderScene: Scene, activeCamera: PerspectiveCamera, conta
   const fitRadius = Math.max(extent.x, extent.z) / (2 * Math.tan(limitingFov / 2)) * 1.08
   overviewRadius = props.level === 'universe'
     ? Math.max(26, fitRadius)
-    : props.level === 'planet' ? Math.max(20, fitRadius) : 8
+    : props.level === 'planet' ? 16 : 5
   if (!cameraController) {
     cameraController = new CameraController(activeCamera, {
       radius: overviewRadius, theta: 0, phi: props.level === 'universe' ? Math.PI / 6.5 : Math.PI / 2.6, target: center,

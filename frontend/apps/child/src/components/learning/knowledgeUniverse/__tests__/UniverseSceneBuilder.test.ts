@@ -191,6 +191,25 @@ describe('buildUniverseScene', () => {
     disposeScene(scene)
   })
 
+
+  it('keeps procedural subject landmarks visible when eight subjects are shown', () => {
+    const decor = new Group()
+    const book = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+    book.name = 'Book'
+    decor.add(book)
+    const source = model()
+    for (const subject of ['english', 'art', 'science']) {
+      source.subjects.push({
+        id: subject, subject, level: 1, totalCount: 1, masteredCount: 0,
+        landmark: 'seed', accent: '#fff', domains: [], families: [],
+      } as never)
+    }
+    const assets = { glbs: new Map([['planet-decor', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('universe', source, undefined, assets)
+    expect(collect(scene.root, (obj) => obj.userData.type === 'planetLandmark').length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+
   it('routes real prerequisite relations as directed dependency routes', () => {
     const source = model()
     source.subjects[0].families.push({
