@@ -16,7 +16,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 
 | Metric | Value | Conditions |
 |---|---|---|
-| Renderer | webgl2 fallback | headless Chromium, WebGPU attempted first |
+| Renderer | webgpu (Chrome DevTools attached page) / webgl2 (Playwright headless Chromium) | both attempted `WebGPURenderer.init()` first; two distinct browser environments |
 | Stable FPS | 37.8 FPS (headless Chromium/WebGL2 idle rAF probe, 120 frames); ≥30FPS threshold met in this environment; physical Android Chrome NOT VERIFIED | 390×844, dev server, warm cache; E2E metrics include screenshot/navigation pauses and show lower averages |
 | First interactive (DOMContentLoaded) | 19.9–25.9 ms in headless Chromium | measured via PerformanceNavigationTiming in visual E2E; full WebGL scene-ready time NOT VERIFIED |
 | Draw calls | 10 | captured from `renderer.info.render.drawCalls` in DEV metrics hook during visual E2E |
