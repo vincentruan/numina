@@ -509,6 +509,15 @@ export function buildUniverseScene(
     }
   }
 
+  if (level === 'island') {
+    root.traverse((obj) => {
+      const mesh = obj as Mesh
+      if (!mesh.geometry) return
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+    })
+  }
+
   return {
     root,
     pickTargets,

@@ -332,6 +332,10 @@ async function mountScene(): Promise<void> {
   }
   const renderScene = new Scene()
   renderSceneRef = renderScene
+  if (props.level === 'island') {
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = 1
+  }
   renderScene.add(new HemisphereLight('#e7efff', '#5b5a78', 1.1))
   renderScene.add(new AmbientLight('#fff1d6', 0.22))
   const key = new DirectionalLight('#ffd8a0', 2.6)

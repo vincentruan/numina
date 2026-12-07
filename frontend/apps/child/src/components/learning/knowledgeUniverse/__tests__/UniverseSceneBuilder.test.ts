@@ -210,6 +210,15 @@ describe('buildUniverseScene', () => {
     disposeScene(scene)
   })
 
+
+  it('marks island close-up meshes as shadow casters and receivers', () => {
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const meshes = collect(scene.root, (obj) => (obj as Mesh).isMesh)
+    expect(meshes.some((mesh) => (mesh as Mesh).castShadow)).toBe(true)
+    expect(meshes.some((mesh) => (mesh as Mesh).receiveShadow)).toBe(true)
+    disposeScene(scene)
+  })
+
   it('routes real prerequisite relations as directed dependency routes', () => {
     const source = model()
     source.subjects[0].families.push({

@@ -59,6 +59,11 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('maybeRefreshLabels')
   })
 
+  it('enables shadows only for the island close-up', () => {
+    expect(component).toContain("props.level === 'island'")
+    expect(component).toContain('shadowMap.enabled')
+  })
+
   it('records frame time in the render callback, independent of label throttling', () => {
     expect(component).toContain('frameTimes.push(now - lastFrameAt)')
     expect(component).toContain('publishMetrics()')
