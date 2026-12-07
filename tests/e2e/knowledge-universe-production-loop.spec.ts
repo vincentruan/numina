@@ -24,41 +24,62 @@ test('production practice loop refreshes mastery and returns to universe', async
   await page.setViewportSize({ width: 390, height: 844 })
   await childFamily(page)
 
-  const before = await page.request.get('/api/v1/child/learning/castle/index')
+  // The shared cookie jar still carries the parent access_token from
+  // childFamily's initial login. The backend prioritizes that cookie over
+  // child_access_token, so all API calls in this spec use an explicit child
+  // Bearer token to exercise the real child authorization path.
+  const parent = await page.request.post('/api/v1/auth/login', { data: { username: 'demouser', password: 'DemoPass123' } })
+  const parentBody = await parent.json()
+  const parentToken = parentBody.data?.access_token ?? parentBody.access_token
+  const childrenResp = await page.request.get('/api/v1/family/children', { headers: { Authorization: `Bearer ${parentToken}` } })
+  const childrenBody = await childrenResp.json()
+  const child = (childrenBody.data ?? childrenBody).find((c: { display_name: string }) => c.display_name === '小宝')
+  const step1 = await page.request.post('/api/v1/auth/login/step1', { data: { username: child.username, password: 'DemoPass123' } })
+  const step1Body = await step1.json()
+  const step2 = await page.request.post('/api/v1/auth/login/step2', { data: { temp_token: step1Body.data?.temp_token ?? step1Body.temp_token, factor_type: 'emoji_pin', payload: { pin_sequence: ['🐱', '🐶', '🌟', '🌈'] } } })
+  const step2Body = await step2.json()
+  const childToken = step2Body.data?.access_token ?? step2Body.access_token
+  const headers = { Authorization: `Bearer ${childToken}` }
+
+  const before = await page.request.get('/api/v1/child/learning/castle/index', { headers })
   expect(before.ok()).toBeTruthy()
   const beforeIndex = await before.json()
   const beforeModel = before.data ?? beforeIndex
 
-  const topics = await page.request.get('/api/v1/learning/topics/index')
+  const globalQuestions = await page.request.get('/api/v1/practice/questions', { headers, params: { limit: 200 }, timeout: 10_000 })
+  expect(globalQuestions.ok()).toBeTruthy()
+  const globalRows = await globalQuestions.json()
+  const globalList = (Array.isArray(globalRows) ? globalRows : (globalRows as { data?: ApiQuestion[] }).data ?? []) as ApiQuestion[]
+
+  const topics = await page.request.get('/api/v1/learning/topics/index', { headers, timeout: 10_000 })
   expect(topics.ok()).toBeTruthy()
   const topicRows = await topics.json()
-  const candidates = (topicRows.data ?? topicRows) as Array<{ id: string; subject: string; domain: string }>
+  const topicIds = ((topicRows.data ?? topicRows) as Array<{ id: string }>).map((row) => row.id)
+  const candidates = [...new Set([...globalList.map((q) => q.topic_id), ...topicIds])]
+
   let topicId = ''
-  for (const topic of candidates) {
-    const qres = await page.request.get('/api/v1/practice/questions', { params: { topic_id: topic.id, limit: 3 } })
-    if (!qres.ok()) continue
-    const rows = (await qres.json()) as unknown
-    const list = (Array.isArray(rows) ? rows : (rows as { data?: unknown[] }).data ?? []) as ApiQuestion[]
-    if (list.length === 0) continue
-    const probe = await page.request.post('/api/v1/practice/sessions', {
-      data: { topic_id: topic.id, session_mode: 'practice', count: 1 },
+  let created = null
+  let checked = 0
+  for (const candidate of candidates) {
+    if (checked >= 200) break
+    checked += 1
+    const attempt = await page.request.post('/api/v1/practice/sessions', {
+      headers, data: { topic_id: candidate, session_mode: 'practice', count: 3 }, timeout: 10_000,
     })
-    if (probe.status() === 201) {
-      const createdBody = await probe.json()
-      const createdSession = createdBody.data ?? createdBody
-      await page.request.post(`/api/v1/practice/sessions/${createdSession.id}/end`)
-      topicId = topic.id
+    if (attempt.status() === 201) {
+      created = attempt
+      topicId = candidate
       break
     }
   }
   expect(topicId).not.toBe('')
-
-  const created = await page.request.post('/api/v1/practice/sessions', { data: { topic_id: topicId, session_mode: 'practice', count: 3 } })
-  expect(created.status()).toBe(201)
-  const session = (await created.json()) as ApiSession & { data?: ApiSession }
+  expect(created).not.toBeNull()
+  console.log('PRODUCTION SESSION', JSON.stringify({ topicId, checked, status: created!.status() }))
+  expect(created!.status()).toBe(201)
+  const session = (await created!.json()) as ApiSession & { data?: ApiSession }
   const active = session.data ?? session
   const questionIds = active.question_ids
-  const withAnswers = await page.request.post('/api/v1/practice/questions/batch', { data: { question_ids: questionIds } })
+  const withAnswers = await page.request.post('/api/v1/practice/questions/batch', { headers, data: { question_ids: questionIds }, timeout: 10_000 })
   expect(withAnswers.ok()).toBeTruthy()
   const rawQuestions = (await withAnswers.json()) as unknown
   const questions = (Array.isArray(rawQuestions) ? rawQuestions : (rawQuestions as { data?: ApiQuestion[] }).data ?? []) as ApiQuestion[]
@@ -66,7 +87,7 @@ test('production practice loop refreshes mastery and returns to universe', async
 
   for (const question of questions) {
     const submitted = await page.request.post(`/api/v1/practice/sessions/${active.id}/answer`, {
-      data: { question_id: question.id, user_answer: answerFor(question), time_spent_seconds: 1 },
+      headers, data: { question_id: question.id, user_answer: answerFor(question), time_spent_seconds: 1 }, timeout: 10_000,
     })
     if (!submitted.ok()) {
       console.log('ANSWER FAILURE', JSON.stringify({
@@ -81,7 +102,7 @@ test('production practice loop refreshes mastery and returns to universe', async
     }
     expect(submitted.ok()).toBeTruthy()
   }
-  const finished = await page.request.post(`/api/v1/practice/sessions/${active.id}/finish`)
+  const finished = await page.request.post(`/api/v1/practice/sessions/${active.id}/finish`, { headers, timeout: 10_000 })
   expect(finished.ok()).toBeTruthy()
   const resultRaw = await finished.json()
   const result = resultRaw.data ?? resultRaw
@@ -91,8 +112,8 @@ test('production practice loop refreshes mastery and returns to universe', async
   await expect(universe).toBeVisible({ timeout: 15000 })
   await expect(universe).not.toHaveAttribute('data-pick-count', '0', { timeout: 15000 })
   const nodes = await page.locator('[data-test="universe-node"]').count()
-  const after = await page.request.get('/api/v1/child/learning/castle/index')
+  const after = await page.request.get('/api/v1/child/learning/castle/index', { headers })
   expect(after.ok()).toBeTruthy()
-  console.log('PRODUCTION LOOP', JSON.stringify({ topicId, sessionId: active.id, result, beforeMastered: beforeModel.towers?.reduce((s:number,t:any)=>s+t.mastered_count,0), afterMastered: ((await after.json()).data ?? await after.json()).towers?.reduce((s:number,t:any)=>s+t.mastered_count,0), nodes }))
+  console.log('PRODUCTION LOOP', JSON.stringify({ topicId, checked, sessionId: active.id, result, beforeMastered: beforeModel.towers?.reduce((s:number,t:any)=>s+t.mastered_count,0), afterMastered: ((await after.json()).data ?? await after.json()).towers?.reduce((s:number,t:any)=>s+t.mastered_count,0), nodes }))
   expect(nodes).toBeGreaterThan(0)
 })

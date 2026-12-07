@@ -48,9 +48,9 @@ const SUBJECT_SLOTS: Record<string, number> = {
 }
 
 const UNIVERSE_SLOTS: ReadonlyArray<readonly [number, number]> = [
-  [-6.2, -5.4], [0, -5.4], [6.2, -5.4],
-  [-6.2, 0], [6.2, 0],
-  [-6.2, 5.4], [0, 5.4], [6.2, 5.4],
+  [-4.2, -4], [0, -4], [4.2, -4],
+  [-4.2, 0], [4.2, 0],
+  [-4.2, 4], [0, 4], [4.2, 4],
 ]
 
 export function layoutUniverse(subjects: UniverseSubjectLayout[]): SceneNodePosition[] {
@@ -83,10 +83,10 @@ export function layoutPlanet(subject: string, families: PlanetFamilyLayout[]): S
     }
     used.add(slot)
     const angle = (slot / 12) * Math.PI * 2 + Math.PI / 12
-    const radius = 5.2 + (stableHash([family.id, 'radius']) % 100) / 100
+    const radius = 3.4 + (stableHash([family.id, 'radius']) % 100) / 100
     return {
       id: family.id,
-      x: Math.cos(angle) * radius,
+      x: Math.cos(angle) * radius * 0.78,
       y: Math.sin(stableHash([family.id, 'height']) * 0.0001) * 0.5,
       z: Math.sin(angle) * radius,
       main: families.findIndex((item) => item.id === family.id) < 6,

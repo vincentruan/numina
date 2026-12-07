@@ -68,6 +68,7 @@ const lifecycle = useSceneLifecycle()
 const labels = ref<UniverseNodeLabel[]>([])
 const DRAG_THRESHOLD = 10
 const LABEL_REFRESH_INTERVAL = 100
+const STABLE_FRAME_WINDOW_MS = 2000
 const MOBILE_PIXEL_RATIO_CAP = 1
 
 function getPixelRatio(): number {
@@ -85,18 +86,38 @@ let navigationGeneration = 0
 let pointerStart: { x: number; y: number } | null = null
 let mounted = false
 const frameTimes: number[] = []
+const stableFrameTimes: number[] = []
 let lastFrameAt = 0
+let stableWindowStartAt = 0
 let mountCount = 0
 let disposeCount = 0
 
 interface UniverseMetrics {
   backend: string
   frameTimes: number[]
+  stableFrameTimes: number[]
   drawCalls: number
   triangles: number
   memory: { geometries: number; textures: number; total: number }
   mountCount: number
   disposeCount: number
+}
+
+function recordFrameTime(now: number): void {
+  if (lastFrameAt <= 0) {
+    lastFrameAt = now
+    return
+  }
+  const duration = now - lastFrameAt
+  lastFrameAt = now
+  frameTimes.push(duration)
+  if (frameTimes.length > 120) frameTimes.shift()
+  if (stableWindowStartAt === 0) stableWindowStartAt = now
+  if (now - stableWindowStartAt >= STABLE_FRAME_WINDOW_MS) {
+    stableFrameTimes.length = 0
+    stableWindowStartAt = now
+  }
+  stableFrameTimes.push(duration)
 }
 
 function publishMetrics(): void {
@@ -110,6 +131,7 @@ function publishMetrics(): void {
   const metrics: UniverseMetrics = {
     backend: renderBackend.value,
     frameTimes: frameTimes.slice(-120),
+    stableFrameTimes: [...stableFrameTimes],
     drawCalls,
     triangles,
     memory: {
@@ -134,7 +156,9 @@ function labelFor(obj: Object3D): string {
   const stageKey = `learning.universe.stageDifficulty`
   const base = raw.startsWith('stage-')
     ? t(stageKey, { difficulty: raw.slice('stage-'.length) })
-    : translated === key ? raw : translated
+    : translated === key && props.level === 'planet'
+      ? t(`learning.domains.${raw}`, raw)
+      : translated === key ? raw : translated
   const type = String(obj.userData.type ?? '')
   if (type !== 'planet' || !obj.userData.level) return base
   return `${base} Lv.${String(obj.userData.level)}`
@@ -155,11 +179,7 @@ function maybeRefreshLabels(): void {
 }
 
 function refreshLabels(): void {
-  if (lastFrameAt > 0) {
-    frameTimes.push(performance.now() - lastFrameAt)
-    if (frameTimes.length > 120) frameTimes.shift()
-  }
-  lastFrameAt = performance.now()
+  recordFrameTime(performance.now())
   publishMetrics()
   if (!world || !camera || !containerRef.value) return
   const rect = containerRef.value.getBoundingClientRect()
@@ -293,8 +313,8 @@ function rebuildWorld(renderScene: Scene, activeCamera: PerspectiveCamera, conta
   const fitRadius = Math.max(extent.x, extent.z) / (2 * Math.tan(limitingFov / 2)) * 1.08
   const horizontalFit = extent.x / (2 * Math.tan(hFov / 2)) * 1.15
   overviewRadius = props.level === 'universe'
-    ? Math.max(26, fitRadius)
-    : props.level === 'planet' ? Math.max(16, horizontalFit) : 5
+    ? Math.max(15, fitRadius)
+    : props.level === 'planet' ? Math.max(12, horizontalFit) : 4.2
   if (!cameraController) {
     cameraController = new CameraController(activeCamera, {
       radius: overviewRadius, theta: 0, phi: props.level === 'universe' ? Math.PI / 6.5 : Math.PI / 2.6, target: center,
@@ -342,13 +362,13 @@ async function mountScene(): Promise<void> {
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = 1
   }
-  renderScene.add(new HemisphereLight('#e7efff', '#5b5a78', 1.1))
-  renderScene.add(new AmbientLight('#fff1d6', 0.22))
-  const key = new DirectionalLight('#ffd8a0', 2.6)
-  key.position.set(-10, 14, 10)
+  renderScene.add(new HemisphereLight('#e7efff', '#4b4a70', 1.35))
+  renderScene.add(new AmbientLight('#fff1d6', 0.32))
+  const key = new DirectionalLight('#ffd8a0', 3.4)
+  key.position.set(-10, 16, 10)
   renderScene.add(key)
-  const fill = new DirectionalLight('#9ec8ff', 0.9)
-  fill.position.set(12, 7, -12)
+  const fill = new DirectionalLight('#9ec8ff', 1.25)
+  fill.position.set(12, 9, -12)
   renderScene.add(fill)
   rebuildWorld(renderScene, camera, container)
   const frameCamera = camera
@@ -360,12 +380,7 @@ async function mountScene(): Promise<void> {
     getPixelRatio,
     render: () => {
       renderer?.render(renderScene, frameCamera)
-      const now = performance.now()
-      if (lastFrameAt > 0) {
-        frameTimes.push(now - lastFrameAt)
-        if (frameTimes.length > 120) frameTimes.shift()
-      }
-      lastFrameAt = now
+      recordFrameTime(performance.now())
       publishMetrics()
     },
     onFrame: () => maybeRefreshLabels(),
@@ -406,6 +421,7 @@ function dispose(): void {
   ;(window as unknown as { __universeMetrics?: UniverseMetrics }).__universeMetrics = {
     backend: 'unavailable',
     frameTimes: frameTimes.slice(-120),
+    stableFrameTimes: [...stableFrameTimes],
     drawCalls: 0,
     triangles: 0,
     memory: { geometries: 0, textures: 0, total: 0 },

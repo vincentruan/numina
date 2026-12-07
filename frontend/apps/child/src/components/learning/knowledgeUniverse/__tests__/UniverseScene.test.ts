@@ -15,7 +15,7 @@ describe('UniverseScene HUD contract', () => {
   })
 
   it('uses 44px touch targets and keyboard activation in the overlay', () => {
-    expect(overlay).toContain('width: 44px')
+    expect(overlay).toContain('min-width: 44px')
     expect(overlay).toContain('height: 44px')
     expect(overlay).toContain('@keydown.enter')
     expect(overlay).toContain('@keydown.space')
@@ -50,8 +50,8 @@ describe('UniverseScene HUD contract', () => {
 
   it('uses framing that keeps planet and island subjects fully visible', () => {
     expect(component).toContain('horizontalFit')
-    expect(component).toContain("props.level === 'planet' ? Math.max(16, horizontalFit)")
-    expect(component).toContain(": 5")
+    expect(component).toContain("props.level === 'planet' ? Math.max(12, horizontalFit)")
+    expect(component).toContain(": 4.2")
   })
 
   it('throttles projected label updates instead of diffing DOM every frame', () => {
@@ -71,14 +71,31 @@ describe('UniverseScene HUD contract', () => {
   })
 
   it('records frame time in the render callback, independent of label throttling', () => {
-    expect(component).toContain('frameTimes.push(now - lastFrameAt)')
+    expect(component).toContain('frameTimes.push(duration)')
     expect(component).toContain('publishMetrics()')
+  })
+
+  it('exposes a stable frame window without discarding cumulative debug samples', () => {
+    expect(component).toContain('stableFrameTimes')
+    expect(component).toContain('STABLE_FRAME_WINDOW_MS')
+    expect(component).toContain('stableFrameTimes:')
+    expect(component).toContain('frameTimes: frameTimes.slice(-120)')
   })
 
   it('exposes renderer metrics in development for performance evidence', () => {
     expect(component).toContain('__universeMetrics')
     expect(component).toContain('info.render.drawCalls')
     expect(component).toContain('frameTimes')
+  })
+
+  it('uses the existing learning.domains translation scope for planet labels', () => {
+    expect(component).toContain('learning.domains.${raw}')
+    expect(component).not.toContain('learning.castle3d.domains.')
+  })
+
+  it('does not truncate projected node labels in the 44px overlay', () => {
+    expect(overlay).toContain('.universe-node__label')
+    expect(overlay).toContain('max-width: 56px')
   })
 
   it('pauses on deactivation and resumes when activated', () => {

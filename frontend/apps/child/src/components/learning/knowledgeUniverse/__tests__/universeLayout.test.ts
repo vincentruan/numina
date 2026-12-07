@@ -91,7 +91,9 @@ describe('layoutUniverse', () => {
     const radii = nodes.map((node) => Math.hypot(node.x, node.z))
     expect(new Set(nodes.map((node) => `${node.x.toFixed(2)},${node.z.toFixed(2)}`)).size).toBe(8)
     expect(Math.min(...radii)).toBeLessThan(5.5)
-    expect(Math.max(...radii)).toBeLessThan(9)
+    expect(Math.max(...radii)).toBeLessThan(7)
+    const xs = nodes.map((node) => node.x)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(9)
   })
 
 describe('layoutPlanet and layoutIsland', () => {
@@ -107,6 +109,8 @@ describe('layoutPlanet and layoutIsland', () => {
     ])
     expect(nodes).toHaveLength(7)
     expect(nodes.filter((n) => n.main)).toHaveLength(6)
+    const xs = nodes.map((node) => node.x)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(6)
     expect(new Set(nodes.map((n) => n.id)).size).toBe(7)
   })
 

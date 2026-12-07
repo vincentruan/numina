@@ -51,7 +51,8 @@ const emit = defineEmits<{ select: [id: string] }>()
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  width: 56px;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   border: 1px solid rgb(255 255 255 / 45%);
@@ -60,7 +61,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   background: rgb(32 41 77 / 76%);
   box-shadow: 0 4px 14px rgb(8 12 32 / 35%);
   color: #f7f2ff;
-  font-size: 9px;
+  font-size: 10px;
   overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, -50%);
@@ -70,7 +71,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   line-height: 1.1;
 }
 .universe-node__label {
-  max-width: 42px;
+  max-width: 56px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Box3, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { Box3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
 import { buildUniverseScene, disposeScene } from '../UniverseSceneBuilder'
 import type { UniverseModel } from '../universeData'
 
@@ -343,6 +343,101 @@ describe('buildUniverseScene', () => {
     expect(scene.getBounds()).toBeInstanceOf(Box3)
     expect(scene.getBounds().isEmpty()).toBe(false)
     expect(scene.pickTargets.length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+})
+
+describe('knowledge universe visual scale', () => {
+  it('uses readable sphere, island and station sizes', () => {
+    const scene = buildUniverseScene('universe', model())
+    const planet = collect(scene.root, (obj) => obj.userData.type === 'planet')[0] as Mesh
+    const geometry = planet.geometry as SphereGeometry
+    expect(geometry.parameters.radius).toBeGreaterThanOrEqual(1.4)
+    disposeScene(scene)
+
+    const planetView = buildUniverseScene('planet', model(), 'mathematics')
+    const island = collect(planetView.root, (obj) => obj.userData.type === 'islandSurface')[0] as Mesh
+    const islandGeometry = island.geometry as CylinderGeometry
+    expect(islandGeometry.parameters.radiusTop).toBeGreaterThanOrEqual(1.4)
+    disposeScene(planetView)
+
+    const islandView = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const station = collect(islandView.root, (obj) => obj.userData.type === 'stage')[0] as Mesh
+    expect(station.scale.x).toBeGreaterThanOrEqual(1.5)
+    disposeScene(islandView)
+  })
+})
+
+describe('knowledge universe landmark visibility', () => {
+  it('places Blender planet art for every subject', () => {
+    const decor = new Group()
+    for (const name of ['GeometryBlock', 'Book', 'Track']) {
+      const mesh = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+      mesh.name = name
+      decor.add(mesh)
+    }
+    const source = model()
+    source.subjects.push({
+      id: 'chinese', subject: 'chinese', level: 1, totalCount: 1, masteredCount: 0,
+      landmark: 'book-tree', accent: '#fff', domains: [], families: [],
+    })
+    const assets = { glbs: new Map([['planet-decor', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('universe', source, undefined, assets)
+    expect(collect(scene.root, (obj) => obj.userData.type === 'planetArt')).toHaveLength(2)
+    disposeScene(scene)
+  })
+
+  it('places Blender stage art at each visible station position', () => {
+    const decor = new Group()
+    for (const name of ['StageBasic', 'StageAdvanced', 'StageChallenge']) {
+      const art = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+      art.name = name
+      decor.add(art)
+    }
+    const assets = { glbs: new Map([['stage-stations', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions', assets)
+    const stages = collect(scene.root, (obj) => obj.userData.type === 'stage')
+    const artGroups = collect(scene.root, (obj) => obj.userData.type === 'stageArt')
+    expect(artGroups).toHaveLength(stages.length)
+    for (const group of artGroups) {
+      const stage = stages.find((s) => s.userData.stageId === group.userData.stageId)
+      expect(stage).toBeDefined()
+      expect(Math.abs(group.position.x - stage!.position.x)).toBeLessThan(0.6)
+    }
+    disposeScene(scene)
+  })
+})
+
+describe('knowledge universe ecology', () => {
+  it('keeps island grass above the rock cone and adds batched scenery', () => {
+    const scene = buildUniverseScene('planet', model(), 'mathematics')
+    const island = collect(scene.root, (obj) => obj.userData.type === 'islandSurface')[0]
+    const rock = collect(scene.root, (obj) => obj.userData.type === 'islandRock')[0]
+    expect(rock).toBeDefined()
+    expect(rock!.position.y).toBeLessThan(-0.7)
+    expect(island.position.y).toBeGreaterThan(rock!.position.y)
+    expect(collect(scene.root, (obj) => obj.userData.type === 'ecology').length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+
+  it('adds sparse cloud depth without increasing per-island pick targets', () => {
+    const scene = buildUniverseScene('planet', model(), 'mathematics')
+    expect(collect(scene.root, (obj) => obj.userData.type === 'cloud').length).toBeGreaterThan(0)
+    expect(collect(scene.root, (obj) => obj.userData.type === 'island').length).toBe(1)
+    disposeScene(scene)
+  })
+})
+
+describe('knowledge universe planet landmark visibility', () => {
+  it('places procedural landmarks above the enlarged planet surface', () => {
+    const scene = buildUniverseScene('universe', model())
+    const planet = collect(scene.root, (obj) => obj.userData.type === 'planet')[0] as Mesh
+    const radius = (planet.geometry as SphereGeometry).parameters.radius
+    const landmarks = collect(scene.root, (obj) => obj.userData.type === 'planetLandmark')
+    expect(landmarks.length).toBeGreaterThan(0)
+    for (const landmark of landmarks) {
+      expect(landmark.position.y).toBeGreaterThan(radius)
+    }
     disposeScene(scene)
   })
 })

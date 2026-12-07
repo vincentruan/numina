@@ -104,9 +104,16 @@ const subjectNode = computed(() => model.value?.subjects.find((s) => s.subject =
 const familyNode = computed(() => subjectNode.value?.families.find((f) => f.id === selectedFamily.value) ?? null)
 const stageNode = computed(() => familyNode.value?.stages.find((s) => s.id === selectedStage.value) ?? null)
 
+function landmarkTitle(kind: 'subject' | 'domain', value: string | undefined): string {
+  if (!value) return t('learning.universe.universeTitle')
+  const key = kind === 'domain' ? `learning.domains.${value}` : `learning.castle3d.landmark.${value}`
+  const translated = t(key)
+  return translated === key ? value : translated
+}
+
 const sceneTitle = computed(() => {
-  if (level.value === 'planet') return subjectNode.value?.subject ?? t('learning.universe.universeTitle')
-  if (level.value === 'island') return familyNode.value?.label ?? t('learning.universe.universeTitle')
+  if (level.value === 'planet') return landmarkTitle('subject', subjectNode.value?.subject)
+  if (level.value === 'island') return landmarkTitle('domain', familyNode.value?.label)
   return t('learning.universe.universeTitle')
 })
 

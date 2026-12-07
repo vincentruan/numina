@@ -2,6 +2,8 @@
  * LearningCastle3DPage tests — route, fallback, layer switching.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createI18n } from 'vue-i18n'
@@ -119,6 +121,15 @@ async function mountPage() {
     },
   })
 }
+
+describe('knowledge universe title localization', () => {
+  it('uses localized subject landmark names for the planet title', () => {
+    const page = readFileSync(resolve(__dirname, '../LearningCastle3DPage.vue'), 'utf8')
+    expect(page).toContain('landmarkTitle')
+    expect(page).toContain('learning.castle3d.landmark.${value}')
+    expect(page).toContain("kind === 'domain' ? `learning.domains.${value}`")
+  })
+})
 
 describe('LearningCastle3DPage', () => {
   beforeEach(() => {
