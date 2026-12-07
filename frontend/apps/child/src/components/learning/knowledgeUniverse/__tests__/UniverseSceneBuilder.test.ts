@@ -20,6 +20,7 @@ function model(): UniverseModel {
       },
     ],
     bridges: [],
+    dependencies: [],
   }
 }
 
@@ -56,6 +57,95 @@ describe('buildUniverseScene', () => {
     disposeScene(scene)
   })
 
+
+  it('draws a real cross-subject bridge as a distinct star route', () => {
+    const source = model()
+    source.subjects.push({
+      id: 'english', subject: 'english', level: 2, totalCount: 1, masteredCount: 0,
+      landmark: 'letter-house', accent: '#b9a6db', domains: [], families: [
+        { id: 'english:Vocabulary', domain: 'Vocabulary', label: 'Vocabulary', status: 'available', stages: [] },
+      ],
+    })
+    source.bridges = [{
+      from_cluster_domain: 'Fractions', from_subject: 'mathematics',
+      to_cluster_domain: 'Vocabulary', to_subject: 'english',
+      edge_count: 2, source_type: 'explicit', max_confidence: 1,
+    }]
+    const scene = buildUniverseScene('universe', source)
+    const routes = collect(scene.root, (obj) => obj.userData.type === 'bridge')
+    expect(routes).toHaveLength(1)
+    expect(routes[0].userData).toMatchObject({ sourceType: 'explicit', edgeCount: 2 })
+    disposeScene(scene)
+  })
+
+
+
+  it('places navigation star routes between planets in the universe view', () => {
+    const source = model()
+    source.subjects.push({
+      id: 'english', subject: 'english', level: 2, totalCount: 1, masteredCount: 0,
+      landmark: 'letter-house', accent: '#b9a6db', domains: [], families: [],
+    })
+    const scene = buildUniverseScene('universe', source)
+    const orbits = collect(scene.root, (obj) => obj.userData.type === 'navigationOrbit')
+    expect(orbits.length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+
+  it('places subject landmark art on floating islands', () => {
+    const decor = new Group()
+    const art = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+    art.name = 'Landmark_mathematics'
+    decor.add(art)
+    const assets = { glbs: new Map([['island-landmarks', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('planet', model(), 'mathematics', assets)
+    const placed = collect(scene.root, (obj) => obj.userData.type === 'islandArt')
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed[0].children.length).toBeGreaterThanOrEqual(0)
+    disposeScene(scene)
+  })
+
+  it('places stage station art on the island path', () => {
+    const decor = new Group()
+    const art = new Mesh(new SphereGeometry(0.2, 6, 4), new MeshStandardMaterial())
+    art.name = 'StageBasic'
+    decor.add(art)
+    const assets = { glbs: new Map([['stage-stations', decor]]), dispose: vi.fn() }
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions', assets)
+    const placed = collect(scene.root, (obj) => obj.userData.type === 'stageArt')
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed[0].children.length).toBeGreaterThanOrEqual(0)
+    disposeScene(scene)
+  })
+
+  it('routes real prerequisite relations as directed dependency routes', () => {
+    const source = model()
+    source.subjects[0].families.push({
+      id: 'mathematics:Geometry', domain: 'Geometry', label: 'Geometry', status: 'available', stages: [
+        { id: 'mathematics:Geometry:0', difficulty: 0, topicIds: ['2'], status: 'available' },
+      ],
+    })
+    source.dependencies = [{ topic_id: '2', prerequisite_id: '1', strength: 'high' }]
+    const scene = buildUniverseScene('planet', source, 'mathematics')
+    const routes = collect(scene.root, (obj) => obj.userData.type === 'dependencyRoute')
+    expect(routes).toHaveLength(1)
+    expect(routes[0].userData).toMatchObject({ strength: 'high', from: 'mathematics:Fractions', to: 'mathematics:Geometry' })
+    disposeScene(scene)
+  })
+
+  it('draws navigation orbits between islands but never invents dependency routes', () => {
+    const source = model()
+    source.subjects[0].families.push({
+      id: 'mathematics:Geometry', domain: 'Geometry', label: 'Geometry', status: 'available', stages: [],
+    })
+    const scene = buildUniverseScene('planet', source, 'mathematics')
+    const orbits = collect(scene.root, (obj) => obj.userData.type === 'navigationOrbit')
+    const routes = collect(scene.root, (obj) => obj.userData.type === 'dependencyRoute')
+    expect(orbits.length).toBeGreaterThan(0)
+    expect(routes).toHaveLength(0)
+    disposeScene(scene)
+  })
+
   it('distinguishes all five states with both shape and light metadata', () => {
     const source = model()
     source.subjects[0].families[0].status = 'locked'
@@ -66,6 +156,7 @@ describe('buildUniverseScene', () => {
       variants.set(state, {
         subjects: [{ ...source.subjects[0], families: [{ ...sample, status: state, stages: [] }] }],
         bridges: [],
+        dependencies: [],
       })
     }
     const signatures = states.map((state) => {

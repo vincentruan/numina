@@ -81,6 +81,7 @@ export interface SubjectNode {
 export interface UniverseModel {
   subjects: SubjectNode[]
   bridges: BridgeResponse[]
+  dependencies: DependencyEdge[]
 }
 
 export function statusFor(topicId: string, input: UniverseInput): UniverseStatus {
@@ -129,7 +130,7 @@ export function buildUniverseModel(input: UniverseInput): UniverseModel {
       accent: landmark.accent,
     }
   })
-  return { subjects, bridges: input.bridges }
+  return { subjects, bridges: input.bridges, dependencies: input.dependencies }
 }
 
 function newFamily(subject: string, domain: string, rows: TopicIndexRow[], input: UniverseInput): FamilyNode {

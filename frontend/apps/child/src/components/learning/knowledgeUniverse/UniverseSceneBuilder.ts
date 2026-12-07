@@ -25,6 +25,9 @@ import {
   RingGeometry,
   SphereGeometry,
   TorusGeometry,
+  TubeGeometry,
+  CatmullRomCurve3,
+  Vector3,
   type Material,
   type BufferGeometry,
 } from 'three'
@@ -91,6 +94,59 @@ function addStarfield(root: Group): void {
   instances.instanceMatrix.needsUpdate = true
   instances.userData.type = 'star'
   root.add(instances)
+}
+
+
+function addRoute(
+  root: Group,
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  type: 'bridge' | 'dependencyRoute' | 'navigationOrbit',
+  metadata: Record<string, unknown> = {},
+): void {
+  const mid = new Vector3((from.x + to.x) / 2, Math.max(from.y, to.y) + 1.2, (from.z + to.z) / 2)
+  const curve = new CatmullRomCurve3([
+    new Vector3(from.x, from.y, from.z), mid, new Vector3(to.x, to.y, to.z),
+  ])
+  const tube = new Mesh(
+    new TubeGeometry(curve, 24, 0.025, 5, false),
+    new MeshBasicMaterial({
+      color: type === 'navigationOrbit' ? '#8d8fbe' : '#d5b7ff',
+      transparent: true,
+      opacity: type === 'navigationOrbit' ? 0.18 : 0.55,
+      depthWrite: false,
+      fog: false,
+    }),
+  )
+  tube.userData = { type, ...metadata }
+  root.add(tube)
+}
+
+
+function addArtClone(
+  parent: Group,
+  source: Group | undefined,
+  name: string,
+  metadata: Record<string, unknown>,
+  position: { x: number; y: number; z: number },
+  scale: number,
+): Object3D | null {
+  let found: Object3D | undefined
+  source?.traverse((obj) => {
+    if (found) return
+    if (obj.name === name || obj.name === `Landmark_${name}`) found = obj
+  })
+  if (!found) return null
+  const clone = found.clone(true)
+  clone.traverse((obj: Object3D) => {
+    const mesh = obj as Mesh
+    if (mesh.isMesh) mesh.userData.sharedArt = true
+  })
+  clone.userData = { ...clone.userData, ...metadata, sharedArt: true }
+  clone.position.set(position.x, position.y, position.z)
+  clone.scale.setScalar(scale)
+  parent.add(clone)
+  return clone
 }
 
 function stableSubjectIndex(subject: string): number {
@@ -177,6 +233,7 @@ function buildIsland(
   family: UniverseModel['subjects'][number]['families'][number],
   subject: string,
   subjectFamilies: UniverseModel['subjects'][number]['families'] = [family],
+  assets?: UniverseAssetSet,
 ): Group {
   const group = new Group()
   const positions = layoutPlanet(subject, subjectFamilies.map((item) => ({
@@ -242,12 +299,17 @@ function buildIsland(
   } else {
     add(new IcosahedronGeometry(0.34, 0), 0, 0)
   }
+  const landmarks = assets?.glbs.get('island-landmarks')
+  addArtClone(group, landmarks, `Landmark_${landmarkId}`, {
+    type: 'islandArt', subject: landmarkId, domain: family.domain,
+  }, { x: 0, y: 0.62, z: 0 }, 1.4)
   return group
 }
 
 function buildStation(
   stage: UniverseModel['subjects'][number]['families'][number]['stages'][number],
   familyId: string,
+  assets?: UniverseAssetSet,
 ): Group {
   const group = new Group()
   const position = layoutIsland(familyId, [stage.difficulty])[0]
@@ -266,7 +328,20 @@ function buildStation(
     displayName: `stage-${stage.difficulty}`,
   }
   group.add(body)
+  const stations = assets?.glbs.get('stage-stations')
+  const artName = stage.difficulty >= 3 ? 'StageChallenge' : stage.difficulty === 2 ? 'StageAdvanced' : 'StageBasic'
+  addArtClone(group, stations, artName, {
+    type: 'stageArt', stageId: stage.id, islandId: familyId,
+  }, { x: 0, y: 0.62, z: 0 }, 0.7)
   return group
+}
+
+function collectIslands(root: Group): Object3D[] {
+  const islands: Object3D[] = []
+  root.traverse((obj) => {
+    if (obj.userData.type === 'island') islands.push(obj)
+  })
+  return islands
 }
 
 export function buildUniverseScene(
@@ -282,6 +357,8 @@ export function buildUniverseScene(
   const disposed = new Set<Material>()
 
   if (level === 'universe') {
+    const positions = layoutUniverse(model.subjects)
+    const byId = new Map(positions.map((position) => [position.id, position]))
     for (const subject of model.subjects) {
       const planet = buildPlanet(subject, assets)
       root.add(planet)
@@ -289,14 +366,51 @@ export function buildUniverseScene(
         if (obj.userData.type === 'planet') pickTargets.push(obj)
       })
     }
+    for (let index = 0; index < positions.length - 1; index += 1) {
+      addRoute(root, positions[index], positions[index + 1], 'navigationOrbit', { navigation: true })
+    }
+    for (const bridge of model.bridges) {
+      const from = byId.get(bridge.from_subject)
+      const to = byId.get(bridge.to_subject)
+      if (!from || !to) continue
+      addRoute(root, from, to, 'bridge', {
+        sourceType: bridge.source_type,
+        edgeCount: bridge.edge_count,
+        fromDomain: bridge.from_cluster_domain,
+        toDomain: bridge.to_cluster_domain,
+      })
+    }
   } else if (level === 'planet') {
     const subject = model.subjects.find((item) => item.subject === focusId) ?? model.subjects[0]
     for (const family of subject?.families ?? []) {
-      const island = buildIsland(family, subject.subject, subject.families)
+      const island = buildIsland(family, subject.subject, subject.families, assets)
       root.add(island)
       island.traverse((obj) => {
         if (obj.userData.type === 'island') pickTargets.push(obj)
       })
+    }
+    const islands = collectIslands(root)
+    if (islands.length > 1) {
+      for (let index = 0; index < islands.length - 1; index += 1) {
+        addRoute(root, islands[index].position, islands[index + 1].position, 'navigationOrbit')
+      }
+      const byId = new Map(islands.map((island) => [String(island.userData.islandId), island]))
+      const familyByTopic = new Map<string, string>()
+      for (const family of subject?.families ?? []) {
+        for (const stage of family.stages) {
+          for (const topicId of stage.topicIds) familyByTopic.set(topicId, family.id)
+        }
+      }
+      for (const dependency of model.dependencies ?? []) {
+        const from = byId.get(familyByTopic.get(dependency.prerequisite_id) ?? '')
+        const to = byId.get(familyByTopic.get(dependency.topic_id) ?? '')
+        if (!from || !to || from === to) continue
+        addRoute(root, from.position, to.position, 'dependencyRoute', {
+          strength: dependency.strength,
+          from: from.userData.islandId,
+          to: to.userData.islandId,
+        })
+      }
     }
   } else {
     const subject = model.subjects.find((item) => item.families.some((family) => family.id === focusId))
@@ -320,7 +434,7 @@ export function buildUniverseScene(
     const allPositions = layoutIsland(focusId ?? '', (family?.stages ?? []).map((stage) => stage.difficulty))
     for (const [index, stage] of (family?.stages ?? []).entries()) {
       const position = allPositions[index] ?? { x: 0, y: 0, z: 0 }
-      const station = buildStation(stage, focusId ?? '')
+      const station = buildStation(stage, focusId ?? '', assets)
       station.position.set(0, 0, 0)
       const body = station.children.find((child) => (child as Mesh).isMesh && (child as Object3D).userData.type === 'stage') as Mesh | undefined
       body?.position.set(position.x, 0.72, position.z)

@@ -16,6 +16,7 @@ function model(subjects: string[]): UniverseModel {
       accent: '#b9a6db',
     })),
     bridges: [],
+    dependencies: [],
   }
 }
 
