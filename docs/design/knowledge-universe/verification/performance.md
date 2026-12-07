@@ -11,6 +11,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 | Child typecheck | `pnpm --dir frontend/apps/child typecheck` | pass |
 | Child build | `pnpm --dir frontend/apps/child build` | pass |
 | Visual E2E | `BASE_URL=http://localhost:5174 ./node_modules/.bin/playwright test e2e/knowledge-universe-visual.spec.ts --project=chromium` | 5 passed (3 viewport A/B/C + real-data screenshot + 20-cycle leak check) |
+| Production loop probe | `BASE_URL=http://localhost:5174 ./node_modules/.bin/playwright test e2e/knowledge-universe-production-loop.spec.ts --project=chromium` | 1 passed; real API created/finished session and returned to `/child/learning/castle-3d?new=<topicId>` |
 
 ## Browser measurement
 
