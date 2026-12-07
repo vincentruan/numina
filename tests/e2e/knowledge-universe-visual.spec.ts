@@ -78,6 +78,12 @@ for (const viewport of VIEWPORTS) {
 
     const root = page.locator('[data-test="universe-scene"]')
     const renderer = await root.getAttribute('data-renderer')
+    const gpuSupport = await page.evaluate(async () => {
+      const gpu = navigator.gpu
+      const adapter = gpu ? await gpu.requestAdapter() : null
+      return { hasNavigatorGpu: Boolean(gpu), hasAdapter: Boolean(adapter) }
+    })
+    console.log('GPU SUPPORT', JSON.stringify({ ...gpuSupport, selectedBackend: renderer }))
     const screenshotDir = path.resolve(process.cwd(), '..', 'docs/design/knowledge-universe/verification/screenshots', viewport.name)
 
     await page.screenshot({ path: `${screenshotDir}/A-universe.png`, fullPage: false })

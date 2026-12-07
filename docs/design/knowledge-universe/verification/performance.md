@@ -33,9 +33,9 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 ## Raw E2E metrics
 
 ```
-METRICS 390x844 {"firstInteractiveMs":27.6,"backend":"webgl2","frameCount":120,"avgFrameMs":28.3,"p95FrameMs":24.4,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":3799223}}
-METRICS 430x932 {"firstInteractiveMs":21,"backend":"webgl2","frameCount":54,"avgFrameMs":66.9,"p95FrameMs":581.5,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":4636343}}
-METRICS tablet {"firstInteractiveMs":23.4,"backend":"webgl2","frameCount":95,"avgFrameMs":61.6,"p95FrameMs":46,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":9077831}}
+METRICS 390x844 {"firstInteractiveMs":27.3,"backend":"webgl2","frameCount":120,"avgFrameMs":28.4,"p95FrameMs":26.5,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":3799223}}
+METRICS 430x932 {"firstInteractiveMs":22.7,"backend":"webgl2","frameCount":62,"avgFrameMs":59.9,"p95FrameMs":30.9,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":4636343}}
+METRICS tablet {"firstInteractiveMs":20.2,"backend":"webgl2","frameCount":62,"avgFrameMs":73.3,"p95FrameMs":46.1,"drawCalls":10,"triangles":3083,"memory":{"geometries":11,"textures":3,"total":9077831}}
 IDLE FPS {"avg":26.45,"p95":28.30,"count":120,"fps":37.81}
 LEAK CHECK {"first":{"geometries":40,"textures":3,"total":4011689,"mountCount":1,"disposeCount":0},"last":{"geometries":40,"textures":3,"total":4011689,"mountCount":1,"disposeCount":0},"samples":20}
 ```
