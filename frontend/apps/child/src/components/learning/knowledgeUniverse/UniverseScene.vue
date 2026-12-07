@@ -68,6 +68,12 @@ const lifecycle = useSceneLifecycle()
 const labels = ref<UniverseNodeLabel[]>([])
 const DRAG_THRESHOLD = 10
 const LABEL_REFRESH_INTERVAL = 100
+const MOBILE_PIXEL_RATIO_CAP = 1
+
+function getPixelRatio(): number {
+  const coarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  return Math.min(window.devicePixelRatio, coarsePointer ? MOBILE_PIXEL_RATIO_CAP : 2)
+}
 let lastLabelRefreshAt = 0
 
 let world: ReturnType<typeof buildUniverseScene> | null = null
@@ -351,6 +357,7 @@ async function mountScene(): Promise<void> {
     scene: renderScene,
     camera,
     renderer: renderer as unknown as SceneRenderer,
+    getPixelRatio,
     render: () => {
       renderer?.render(renderScene, frameCamera)
       const now = performance.now()

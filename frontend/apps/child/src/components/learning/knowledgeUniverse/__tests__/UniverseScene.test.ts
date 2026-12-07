@@ -59,6 +59,12 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('maybeRefreshLabels')
   })
 
+  it('caps render pixel ratio on coarse-pointer devices', () => {
+    expect(component).toContain('MOBILE_PIXEL_RATIO_CAP')
+    expect(component).toContain('getPixelRatio')
+    expect(component).toContain('pointer: coarse')
+  })
+
   it('enables shadows only for the island close-up', () => {
     expect(component).toContain("props.level === 'island'")
     expect(component).toContain('shadowMap.enabled')
