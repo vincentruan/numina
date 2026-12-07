@@ -154,6 +154,23 @@ describe('LearningCastle3DPage', () => {
     })
   })
 
+  it('loads real difficulty stages when entering an island', async () => {
+    const { listPracticeQuestions } = await import('@/api/practice')
+    vi.mocked(listPracticeQuestions).mockResolvedValue([
+      { difficulty: 1 }, { difficulty: 2 }, { difficulty: 3 },
+    ] as never)
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('select-subject', 'mathematics')
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('select-island', 'mathematics:fractions')
+    await vi.waitFor(() => {
+      expect(listPracticeQuestions).toHaveBeenCalledWith('123')
+      expect(wrapper.findComponent({ name: 'UniverseScene' }).props('model').subjects[0].families[0].stages).toHaveLength(3)
+    })
+  })
+
   it('selects a focus stage when entering an island', async () => {
     const wrapper = await mountPage()
     await vi.waitFor(() => {
@@ -177,6 +194,18 @@ describe('LearningCastle3DPage', () => {
     await vi.waitFor(() => {
       expect(wrapper.vm.$route.path).toBe('/learning/practice/123')
       expect(wrapper.vm.$route.query.mode).toBe('practice')
+    })
+  })
+
+  it('falls back to the 2D castle when the renderer reports unavailable', async () => {
+    vi.mocked(webgl.isWebGLAvailable).mockReturnValue(true)
+    const wrapper = await mountPage()
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="universe-stage"]').exists()).toBe(true)
+    })
+    wrapper.findComponent({ name: 'UniverseScene' }).vm.$emit('renderer-state', 'unavailable')
+    await vi.waitFor(() => {
+      expect(wrapper.findComponent({ name: 'KnowledgeCastle' }).exists()).toBe(true)
     })
   })
 

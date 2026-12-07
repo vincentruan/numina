@@ -123,7 +123,10 @@ function labelFor(obj: Object3D): string {
   const raw = String(obj.userData.displayName ?? obj.userData.subject ?? obj.userData.islandId ?? obj.userData.stageId ?? '')
   const key = `learning.castle3d.landmark.${raw}`
   const translated = t(key)
-  const base = translated === key ? raw : translated
+  const stageKey = `learning.universe.stageDifficulty`
+  const base = raw.startsWith('stage-')
+    ? t(stageKey, { difficulty: raw.slice('stage-'.length) })
+    : translated === key ? raw : translated
   const type = String(obj.userData.type ?? '')
   if (type !== 'planet' || !obj.userData.level) return base
   return `${base} Lv.${String(obj.userData.level)}`

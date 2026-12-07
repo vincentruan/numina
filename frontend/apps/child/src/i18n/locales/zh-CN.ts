@@ -474,6 +474,7 @@ export default {
       rootFloor: '地基',
     },
     universe: {
+      stageDifficulty: '难度 {difficulty}',
       universeExplore: '探索星球',
       universeChoose: '选择浮岛',
       universeTitle: '我的知识宇宙',

@@ -26,6 +26,40 @@ describe('stableHash', () => {
 })
 
 describe('layoutUniverse', () => {
+  it('keeps existing islands stable when a domain is added', () => {
+    const before = layoutPlanet('mathematics', [
+      { id: 'math:fractions', domain: 'Fractions', topicCount: 1 },
+      { id: 'math:geometry', domain: 'Geometry', topicCount: 1 },
+    ])
+    const after = layoutPlanet('mathematics', [
+      { id: 'math:fractions', domain: 'Fractions', topicCount: 1 },
+      { id: 'math:geometry', domain: 'Geometry', topicCount: 1 },
+      { id: 'math:algebra', domain: 'Algebra', topicCount: 1 },
+    ])
+    const byId = new Map(before.map((node) => [node.id, node]))
+    for (const node of after.filter((item) => byId.has(item.id))) {
+      expect(node.x).toBeCloseTo(byId.get(node.id)!.x, 6)
+      expect(node.z).toBeCloseTo(byId.get(node.id)!.z, 6)
+    }
+  })
+
+  it('keeps existing stage stations stable when a difficulty is added', () => {
+    const before = layoutIsland('math:fractions', [1, 2])
+    const after = layoutIsland('math:fractions', [1, 2, 3])
+    expect(after[0].x).toBeCloseTo(before[0].x, 6)
+    expect(after[1].x).toBeCloseTo(before[1].x, 6)
+  })
+
+  it('keeps existing planets stable when a new subject is added', () => {
+    const before = layoutUniverse(model(['mathematics', 'english']).subjects)
+    const after = layoutUniverse(model(['mathematics', 'english', 'science']).subjects)
+    const byId = new Map(before.map((node) => [node.id, node]))
+    for (const node of after.filter((item) => byId.has(item.id))) {
+      expect(node.x).toBeCloseTo(byId.get(node.id)!.x, 6)
+      expect(node.z).toBeCloseTo(byId.get(node.id)!.z, 6)
+    }
+  })
+
   it('keeps positions stable when subjects are reordered', () => {
     const original = layoutUniverse(model(['mathematics', 'english']).subjects)
     const reordered = layoutUniverse(model(['english', 'mathematics']).subjects)

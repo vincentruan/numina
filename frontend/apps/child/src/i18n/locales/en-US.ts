@@ -489,6 +489,7 @@ export default {
       rootFloor: 'Foundation',
     },
     universe: {
+      stageDifficulty: 'Level {difficulty}',
       universeExplore: 'Explore planet',
       universeChoose: 'Choose island',
       universeTitle: 'My Knowledge Universe',

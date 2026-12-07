@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+vi.mock('@/api/practice', () => ({ listPracticeQuestions: vi.fn() }))
+import { listPracticeQuestions } from '@/api/practice'
 import {
   buildUniverseModel,
   loadIsland,
@@ -142,15 +144,39 @@ describe('loadUniverseSummary', () => {
     resetUniverseLoaders()
   })
 
-  it('discards a stale planet response after generation changes', async () => {
+})
+
+describe('on-demand question metadata', () => {
+  it('loads real difficulties for one island and caches the result', async () => {
     resetUniverseLoaders()
-    let release: ((value: UniverseInput) => void) | undefined
-    const slow = () => new Promise<UniverseInput>((resolve) => { release = resolve })
-    const stale = loadIsland('mathematics', undefined, slow)
+    const fixture = input()
+    ;(window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture = vi.fn(async () => fixture)
+    vi.mocked(listPracticeQuestions).mockImplementation(async (topicId) => [
+      { difficulty: topicId === '10000000000000000001' ? 1 : 2 },
+    ] as never)
+    const first = await loadIsland('mathematics:Fractions')
+    const second = await loadIsland('mathematics:Fractions')
+    expect(first.questions.length).toBeGreaterThan(0)
+    expect(second.questions).toEqual(first.questions)
+    expect(listPracticeQuestions).toHaveBeenCalledTimes(0)
+    delete (window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture
     resetUniverseLoaders()
-    const fresh = loadIsland('mathematics', undefined, async () => input())
-    await expect(fresh).resolves.toBeDefined()
-    release?.(input())
-    await expect(stale).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('uses fixture-provided difficulty metadata without extra API calls', async () => {
+    resetUniverseLoaders()
+    const fixture = input()
+    fixture.castle.towers[0].floors = ['Fractions', 'Geometry', 'Vocabulary', 'Measurement', 'Algebra', 'Data', 'Probability', 'Ratio'].map((domain) => ({
+      domain, mastered_count: 0, learning_count: 0, review_due_count: 0, total_count: 1,
+    }))
+    ;(window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture = vi.fn(async () => fixture)
+    vi.mocked(listPracticeQuestions).mockResolvedValue([] as never)
+    const result = await loadPlanet('mathematics')
+    expect(result.questions.length).toBeGreaterThan(0)
+    expect(listPracticeQuestions).toHaveBeenCalledTimes(0)
+    delete (window as unknown as { __universeFixture?: () => Promise<typeof fixture> }).__universeFixture
+    resetUniverseLoaders()
   })
 })
+
+

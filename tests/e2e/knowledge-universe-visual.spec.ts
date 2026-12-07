@@ -82,7 +82,7 @@ for (const viewport of VIEWPORTS) {
 
     await page.screenshot({ path: `${screenshotDir}/A-universe.png`, fullPage: false })
     await expect(page.locator('[data-test="universe-node"]')).toHaveCount(8)
-    await page.locator('[data-test="universe-node"][data-target-id="mathematics"]').dispatchEvent('click', { timeout: 15_000 })
+    await page.locator('[data-test="universe-node"][data-target-id="mathematics"]').click({ timeout: 15_000 })
     await expect(root).toHaveAttribute('data-scene-level', 'planet')
     await expect(page.locator('[data-test="universe-node"]')).toHaveCount(4)
     await page.screenshot({ path: `${screenshotDir}/B-planet.png`, fullPage: false })

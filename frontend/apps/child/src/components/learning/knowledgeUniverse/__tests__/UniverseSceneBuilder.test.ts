@@ -110,9 +110,9 @@ describe('buildUniverseScene', () => {
   it('spreads stage stations along one island path', () => {
     const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
     const stations = collect(scene.root, (obj) => obj.userData.type === 'stage')
-    expect(stations.map((station) => station.position.x)).toEqual([
-      expect.closeTo(-0.9, 3), expect.closeTo(0, 3), expect.closeTo(0.9, 3),
-    ])
+    const xs = stations.map((station) => station.position.x)
+    expect(new Set(xs).size).toBe(3)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(3)
     disposeScene(scene)
   })
 

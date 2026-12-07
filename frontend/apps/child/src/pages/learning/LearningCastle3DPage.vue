@@ -45,6 +45,7 @@
         @select-stage="onSelectStage"
         @start-topic="onStartTopic"
         @back="onBack"
+        @renderer-state="onRendererState"
       ></UniverseScene>
     </main>
   </div>
@@ -66,6 +67,7 @@ import RoleShimmer from '@/components/RoleShimmer.vue'
 import UniverseScene from '@/components/learning/knowledgeUniverse/UniverseScene.vue'
 import {
   buildUniverseModel,
+  loadIsland,
   loadUniverseSummary,
   refreshUniverseSummary,
 } from '@/components/learning/knowledgeUniverse/universeData'
@@ -127,6 +129,10 @@ const actionLabel = computed(() => {
     : t('learning.universe.universeStart')
 })
 
+function onRendererState(backend: 'webgpu' | 'webgl2' | 'unavailable'): void {
+  if (backend === 'unavailable') renderApiAvailable.value = false
+}
+
 async function retryLoad(): Promise<void> {
   await load(false)
 }
@@ -169,13 +175,19 @@ function onSelectSubject(subject: string): void {
   void sceneRef.value?.focus?.()
 }
 
-function onSelectIsland(familyId: string): void {
+async function onSelectIsland(familyId: string): Promise<void> {
   selectedFamily.value = familyId
+  level.value = 'island'
+  try {
+    const input = await loadIsland(familyId)
+    model.value = buildUniverseModel(input)
+  } catch {
+    // Keep the summary model; stages remain in the single fallback station.
+  }
   const stages = familyNode.value?.stages ?? []
   const preferred = stages.find((stage) => stage.status === 'review' || stage.status === 'learning') ?? stages[0]
   selectedStage.value = preferred?.id ?? null
   currentTopicId.value = preferred?.topicIds[0] ?? null
-  level.value = 'island'
   void sceneRef.value?.focus?.()
 }
 
@@ -215,6 +227,7 @@ async function resolveNewTopicAnchor(topicId: string): Promise<void> {
 }
 
 onMounted(() => {
+  refreshUniverseSummary()
   const q = route.query.new
   newTopicId.value = typeof q === 'string' && q.length > 0 ? q : null
   if (newTopicId.value) {

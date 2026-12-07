@@ -6,7 +6,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 
 | Gate | Command | Result |
 |---|---|---|
-| Child unit tests | `pnpm --dir frontend/apps/child test:run` | 125 files / 1021 tests passed (`logs/child-test-run.log`) |
+| Child unit tests | `pnpm --dir frontend/apps/child test:run` | 125 files / 1028 tests passed (`logs/child-test-run.log`) |
 | Child lint | `pnpm --dir frontend/apps/child lint` | pass with pre-existing warnings only |
 | Child typecheck | `pnpm --dir frontend/apps/child typecheck` | pass |
 | Child build | `pnpm --dir frontend/apps/child build` | pass |
@@ -28,7 +28,7 @@ Date: 2026-12-07. All numbers below are from commands actually run in this sessi
 
 - Physical Android device and network profile are unavailable in this environment.
 - WebGPU adapter is unavailable in headless Chromium; WebGL2 fallback is the verified path.
-- Renderer instrumentation for draw calls/frame time is not implemented; adding it is outside the current visual gate.
+- Physical-device frame timing and WebGPU adapter timing are not available; headless Chromium metrics are the only measured evidence.
 
 ## Raw E2E metrics
 

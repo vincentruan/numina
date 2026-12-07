@@ -263,7 +263,7 @@ function buildStation(
     type: 'stage', stageId: stage.id, islandId: familyId, topicId: stage.topicIds[0],
     visualState: stage.status, shape: style.shape, glyph: style.glyph, glowColor: style.glow,
     difficulty: stage.difficulty,
-    displayName: `难度 ${stage.difficulty}`,
+    displayName: `stage-${stage.difficulty}`,
   }
   group.add(body)
   return group
@@ -324,7 +324,7 @@ export function buildUniverseScene(
       station.position.set(0, 0, 0)
       const body = station.children.find((child) => (child as Mesh).isMesh && (child as Object3D).userData.type === 'stage') as Mesh | undefined
       body?.position.set(position.x, 0.72, position.z)
-      station.userData.displayName = `难度 ${stage.difficulty}`
+      station.userData.displayName = `stage-${stage.difficulty}`
       root.add(station)
       station.traverse((obj) => {
         if (obj.userData.type === 'stage') pickTargets.push(obj)

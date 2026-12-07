@@ -33,6 +33,11 @@ describe('UniverseScene HUD contract', () => {
     expect(component).toContain('dispose:')
   })
 
+  it('does not hardcode localized stage names in the scene builder', () => {
+    const builder = readFileSync(resolve(__dirname, '../UniverseSceneBuilder.ts'), 'utf8')
+    expect(builder).not.toContain('难度')
+  })
+
   it('shows a non-actionable hint until a stage topic is selected', () => {
     expect(hud).toContain('data-test="universe-hint"')
     expect(hud).toContain('v-if="!actionTopicId"')

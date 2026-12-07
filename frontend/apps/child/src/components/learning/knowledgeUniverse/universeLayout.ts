@@ -74,27 +74,41 @@ export function layoutUniverse(subjects: UniverseSubjectLayout[]): SceneNodePosi
 }
 
 export function layoutPlanet(subject: string, families: PlanetFamilyLayout[]): SceneNodePosition[] {
-  const sorted = [...families].sort((a, b) => a.id.localeCompare(b.id))
-  return sorted.map((family, index) => {
-    const angle = (index / Math.max(1, sorted.length)) * Math.PI * 2 + angleFromId(family.id, subject) * 0.04
+  const used = new Set<number>()
+  return [...families].sort((a, b) => a.id.localeCompare(b.id)).map((family) => {
+    const preferred = stableHash([subject, family.id, 'planet-slot']) % 12
+    let slot = preferred
+    for (let attempt = 0; attempt < 12 && used.has(slot); attempt += 1) {
+      slot = (slot + 1) % 12
+    }
+    used.add(slot)
+    const angle = (slot / 12) * Math.PI * 2 + Math.PI / 12
     const radius = 5.2 + (stableHash([family.id, 'radius']) % 100) / 100
     return {
       id: family.id,
       x: Math.cos(angle) * radius,
       y: Math.sin(stableHash([family.id, 'height']) * 0.0001) * 0.5,
       z: Math.sin(angle) * radius,
-      main: index < 6,
+      main: families.findIndex((item) => item.id === family.id) < 6,
     }
   })
 }
 
 export function layoutIsland(familyId: string, difficulties: number[]): SceneNodePosition[] {
-  const sorted = [...new Set(difficulties)].sort((a, b) => a - b)
-  return sorted.map((difficulty, index) => ({
-    id: `${familyId}:${difficulty}`,
-    islandId: familyId,
-    x: (index - (sorted.length - 1) / 2) * 0.9,
-    y: 0.25 + index * 0.08,
-    z: Math.sin(stableHash([familyId, String(difficulty)]) * 0.00001) * 0.25,
-  }))
+  const used = new Set<number>()
+  return [...new Set(difficulties)].sort((a, b) => a - b).map((difficulty) => {
+    const preferred = stableHash([familyId, String(difficulty), 'stage-slot']) % 9
+    let slot = preferred
+    for (let attempt = 0; attempt < 9 && used.has(slot); attempt += 1) {
+      slot = (slot + 1) % 9
+    }
+    used.add(slot)
+    return {
+      id: `${familyId}:${difficulty}`,
+      islandId: familyId,
+      x: (slot - 4) * 0.45,
+      y: 0.25 + (difficulty % 5) * 0.08,
+      z: Math.sin(stableHash([familyId, String(difficulty)]) * 0.00001) * 0.25,
+    }
+  })
 }

@@ -17,6 +17,7 @@ import {
   type TopicIndexRow,
 } from '@/api/learning'
 import { fetchRecommendationPath } from '@/api/learning'
+import { listPracticeQuestions } from '@/api/practice'
 import { landmarkFor } from './subjectLandmarks'
 
 export type UniverseStatus = 'mastered' | 'learning' | 'available' | 'review' | 'locked'
@@ -173,7 +174,18 @@ function newFamily(subject: string, domain: string, rows: TopicIndexRow[], input
   }
 }
 
-async function loadInput(): Promise<UniverseInput> {
+async function loadInput(withDifficulties = true): Promise<UniverseInput> {
+  const injected = import.meta.env.DEV
+    ? (window as unknown as { __universeFixture?: () => UniverseInput | Promise<UniverseInput> }).__universeFixture
+    : undefined
+  const base = injected ? await injected() : await loadBaseInput()
+  if (!withDifficulties || base.questions.length > 0) return base
+  if (import.meta.env.DEV
+    && (window as unknown as { __universeFixture?: unknown }).__universeFixture) return base
+  return { ...base, questions: await loadDifficulties(base.topics) }
+}
+
+async function loadBaseInput(): Promise<UniverseInput> {
   const [castle, topics, progress, clusters, bridges, recommendation] = await Promise.all([
     fetchCastle(),
     getTopicIndex(),
@@ -195,6 +207,18 @@ async function loadInput(): Promise<UniverseInput> {
   }
 }
 
+async function loadDifficulties(topics: TopicIndexRow[]): Promise<QuestionDifficultyRow[]> {
+  const rows = await Promise.all(topics.map(async (topic) => {
+    try {
+      const questions = await listPracticeQuestions(topic.id)
+      return questions.map((question) => ({ topic_id: topic.id, difficulty: question.difficulty }))
+    } catch {
+      return []
+    }
+  }))
+  return rows.flat()
+}
+
 type InputLoader = () => Promise<UniverseInput>
 
 let summaryRequest: Promise<UniverseInput> | null = null
@@ -212,6 +236,7 @@ export function resetUniverseLoaders(): void {
 /** Invalidate cached summary data after learning progress changes. */
 export function refreshUniverseSummary(): void {
   summaryRequest = null
+  activeGeneration += 1
 }
 
 function withGeneration(signal: AbortSignal | undefined, loader: InputLoader): Promise<UniverseInput> {
@@ -225,14 +250,12 @@ function withGeneration(signal: AbortSignal | undefined, loader: InputLoader): P
 
 export function loadUniverseSummary(signal?: AbortSignal): Promise<UniverseInput> {
   if (!summaryRequest) {
-    const injected = import.meta.env.DEV
-      ? (window as unknown as { __universeFixture?: () => Promise<UniverseInput> }).__universeFixture
-      : undefined
-    const loader = injected ?? loadInput
-    summaryRequest = withGeneration(signal, loader)
+    summaryRequest = withGeneration(signal, () => loadInput(false))
   }
   return summaryRequest
 }
+
+const islandRequests = new Map<string, Promise<UniverseInput>>()
 
 export function loadPlanet(subject: string, signal?: AbortSignal, loader?: InputLoader): Promise<UniverseInput> {
   void subject
@@ -245,7 +268,13 @@ export function loadPlanet(subject: string, signal?: AbortSignal, loader?: Input
   return planetRequest
 }
 
-export function loadIsland(familyId: string, signal?: AbortSignal, loader: InputLoader = loadInput): Promise<UniverseInput> {
-  void familyId
-  return withGeneration(signal, loader)
+export function loadIsland(familyId: string, signal?: AbortSignal, loader?: InputLoader): Promise<UniverseInput> {
+  void signal
+  const existing = islandRequests.get(familyId)
+  if (existing) return existing
+  const request = withGeneration(undefined, loader ?? (() => loadInput()))
+  void request.catch(() => undefined)
+  islandRequests.set(familyId, request)
+  void request.finally(() => islandRequests.delete(familyId))
+  return request
 }
