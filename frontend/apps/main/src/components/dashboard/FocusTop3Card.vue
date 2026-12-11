@@ -642,9 +642,12 @@ onActivated(() => {
 }
 
 .top3-view-all {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   padding: 10px 0;
+  min-height: 44px;
   font-size: 13px;
   color: var(--color-primary);
   text-decoration: none;

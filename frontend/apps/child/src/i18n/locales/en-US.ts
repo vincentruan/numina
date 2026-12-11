@@ -460,7 +460,12 @@ export default {
   learning: {
     title: 'Knowledge Map',
     domains: {
+      Integer: 'Integers',
+      Number: 'Numbers',
       Fractions: 'Fractions',
+      Decimal: 'Decimals',
+      Percentage: 'Percentages',
+      Ratio: 'Ratios',
       Geometry: 'Geometry',
     },
     continent: {
@@ -498,6 +503,10 @@ export default {
       universeStart: 'Start challenge',
       universeReview: 'Start review',
       universeHint: 'Drag to rotate · pinch to zoom · tap to explore',
+      universeProgressLabel: 'Progress',
+      universeResetShort: 'Reset',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
     },
     castle3d: {
       title: '3D Knowledge Castle',
@@ -715,6 +724,7 @@ export default {
       topicLocked: 'Please complete prerequisite topics first',
       prerequisiteNotMet: 'You need to finish the prerequisites first',
       noThread: 'AI tutor connection failed, please go back and retry',
+      smart_tutor_start: 'Failed to start smart tutor: {status}',
     },
     smart_tutor: {
       welcome:
@@ -778,6 +788,9 @@ export default {
       nextUp: 'Up next',
       streakTitle: 'This week',
       streakSummary: 'You studied {days} days this week!',
+      masteredCount: 'Mastered',
+      learningCount: 'Learning',
+      availableCount: 'Available',
       studyTime: 'Study Time',
       minutes: 'min',
       recentActivity: 'Recent Activity',

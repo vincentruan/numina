@@ -1,7 +1,6 @@
 <template>
   <div class="learning-castle-3d-page">
     <van-nav-bar
-      :title="t('learning.universe.universeTitle')"
       left-arrow
       fixed
       @click-left="router.back()"
@@ -38,6 +37,9 @@
         :focus-id="focusId"
         :title="sceneTitle"
         :progress-text="progressText"
+        :progress-ratio="progressRatio"
+        :breadcrumb="breadcrumb"
+        :stage-statuses="stageStatuses"
         :action-label="actionLabel"
         :current-topic-id="currentTopicId ?? undefined"
         @select-subject="onSelectSubject"
@@ -117,16 +119,33 @@ const sceneTitle = computed(() => {
   return t('learning.universe.universeTitle')
 })
 
-const progressText = computed(() => {
+// Universe shows whole-tree mastery, planet shows the focused subject, island shows the
+// selected domain. Previously planet and island both read familyNode, which is null on the
+// planet level (no domain is selected yet), so panel B always rendered a meaningless 0/0.
+const progressCounts = computed(() => {
   if (level.value === 'universe') {
     const mastered = model.value?.subjects.reduce((sum, s) => sum + s.masteredCount, 0) ?? 0
     const total = model.value?.subjects.reduce((sum, s) => sum + s.totalCount, 0) ?? 0
-    return `${mastered}/${total}`
+    return { mastered, total }
+  }
+  if (level.value === 'planet') {
+    return { mastered: subjectNode.value?.masteredCount ?? 0, total: subjectNode.value?.totalCount ?? 0 }
   }
   const node = familyNode.value
   const mastered = node?.stages.filter((s) => s.status === 'mastered').length ?? 0
-  return `${mastered}/${node?.stages.length ?? 0}`
+  return { mastered, total: node?.stages.length ?? 0 }
 })
+
+const progressText = computed(() => `${progressCounts.value.mastered}/${progressCounts.value.total}`)
+
+const progressRatio = computed(() => {
+  const { mastered, total } = progressCounts.value
+  return total > 0 ? mastered / total : 0
+})
+
+const breadcrumb = computed(() => landmarkTitle('subject', subjectNode.value?.subject))
+
+const stageStatuses = computed(() => (familyNode.value?.stages ?? []).map((stage) => stage.status))
 
 const actionLabel = computed(() => {
   if (level.value === 'island' && !currentTopicId.value) return t('learning.universe.universeChoose')
@@ -179,7 +198,6 @@ function onSelectSubject(subject: string): void {
   selectedFamily.value = null
   selectedStage.value = null
   level.value = 'planet'
-  void sceneRef.value?.focus?.()
 }
 
 async function onSelectIsland(familyId: string): Promise<void> {
@@ -195,7 +213,6 @@ async function onSelectIsland(familyId: string): Promise<void> {
   const preferred = stages.find((stage) => stage.status === 'review' || stage.status === 'learning') ?? stages[0]
   selectedStage.value = preferred?.id ?? null
   currentTopicId.value = preferred?.topicIds[0] ?? null
-  void sceneRef.value?.focus?.()
 }
 
 function onSelectStage(stageId: string): void {
@@ -213,7 +230,6 @@ function onBack(): void {
     selectedSubject.value = null
     selectedFamily.value = null
   }
-  void sceneRef.value?.restore?.()
 }
 
 function onStartTopic(topicId: string): void {

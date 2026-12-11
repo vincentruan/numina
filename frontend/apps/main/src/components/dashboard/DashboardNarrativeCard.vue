@@ -498,6 +498,7 @@ function formatTime(iso: string | null): string {
               <button
                 v-if="showScrollButton"
                 class="narrative-scroll-to-bottom"
+                :aria-label="t('aiChat.scrollToBottom')"
                 @click="scrollToBottom"
               >
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -540,6 +541,7 @@ function formatTime(iso: string | null): string {
               <button
                 v-if="showScrollButton"
                 class="narrative-scroll-to-bottom"
+                :aria-label="t('aiChat.scrollToBottom')"
                 @click="scrollToBottom"
               >
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -611,7 +613,7 @@ function formatTime(iso: string | null): string {
             {{ t('dashboard.narrative.disclaimer') }}
             <template v-if="generatedAt"> · {{ formatTime(generatedAt) }}</template>
           </span>
-          <van-button size="mini" plain icon="replay" :loading="refreshing" @click.stop="onGenerate" />
+          <van-button size="mini" plain icon="replay" :aria-label="t('dashboard.narrative.regenerate')" :loading="refreshing" @click.stop="onGenerate" />
         </div>
       </van-collapse-item>
     </van-collapse>

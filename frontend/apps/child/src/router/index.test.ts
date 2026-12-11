@@ -13,7 +13,7 @@ vi.mock('@/api/learning', () => ({
 describe('child router session hydration', () => {
   it('hydrates childAuthStore from both cached and freshly verified sessions', () => {
     const source = readFileSync(sourcePath, 'utf8')
-    expect(source).toContain('useChildAuthStore().childUser = toChildUser(cachedUser)')
-    expect(source).toContain('childAuthStore.childUser = toChildUser(user)')
+    expect(source).toContain('useChildAuthStore().childUser = toChildUser(cachedUser, language)')
+    expect(source).toContain('childAuthStore.childUser = toChildUser(user, useLocale().currentLocale.value)')
   })
 })

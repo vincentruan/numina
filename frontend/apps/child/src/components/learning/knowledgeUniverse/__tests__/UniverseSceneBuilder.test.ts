@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Box3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { Box3, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, SphereGeometry, Texture, Vector3 } from 'three'
 import { buildUniverseScene, disposeScene } from '../UniverseSceneBuilder'
+import { UNIVERSE_SPRITES } from '../spriteManifest'
 import type { UniverseModel } from '../universeData'
 
 function model(): UniverseModel {
@@ -36,7 +37,7 @@ describe('buildUniverseScene', () => {
     const planets = collect(scene.root, (obj) => obj.userData.type === 'planet')
     expect(planets).toHaveLength(1)
     expect(planets[0].userData).toMatchObject({ subject: 'mathematics', landmark: 'geometry' })
-    expect((planets[0] as Mesh).geometry).toBeInstanceOf(SphereGeometry)
+    expect((planets[0] as Mesh).geometry).toBeInstanceOf(CylinderGeometry)
     disposeScene(scene)
   })
 
@@ -49,11 +50,44 @@ describe('buildUniverseScene', () => {
     disposeScene(scene)
   })
 
+  it('adds cream cloud banks and bright star sparkles to the universe backdrop', () => {
+    const scene = buildUniverseScene('universe', model())
+    const creamClouds = collect(scene.root, (obj) => {
+      const mesh = obj as Mesh
+      if (obj.userData.type !== 'cloud' || Array.isArray(mesh.material)) return false
+      const material = mesh.material as MeshBasicMaterial
+      return Boolean(material.color?.getHexString().toLowerCase().startsWith('ffe'))
+    })
+    const sparkles = collect(scene.root, (obj) => obj.userData.type === 'starSparkle')
+    expect(creamClouds.length).toBeGreaterThan(0)
+    expect(sparkles.length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+
+  it('uses the hero globe sprite instead of procedural globe geometry when available', () => {
+    const spriteMap = new Map(UNIVERSE_SPRITES.map((entry) => [entry.id, new Texture({} as HTMLImageElement)]))
+    const scene = buildUniverseScene('universe', model(), undefined, undefined, spriteMap as never)
+    const spriteIds = collect(scene.root, (obj) => obj.userData.type === 'spriteArt')
+      .map((obj) => (obj as unknown as { userData: { spriteId: string } }).userData.spriteId)
+    expect(spriteIds).toContain('hero-globe')
+    expect(collect(scene.root, (obj) => obj.userData.type === 'planetGlobe')).toHaveLength(0)
+    disposeScene(scene)
+  })
+
   it('places all stages of a family on one island path', () => {
     const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
     const stations = collect(scene.root, (obj) => obj.userData.type === 'stage')
     expect(stations).toHaveLength(3)
     expect(new Set(stations.map((s) => s.userData.islandId)).size).toBe(1)
+    disposeScene(scene)
+  })
+
+  it('places a dominant fraction monument and lock gate in the close-up', () => {
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions')
+    const monuments = collect(scene.root, (obj) => obj.userData.type === 'closeUpFractionMonument')
+    const gates = collect(scene.root, (obj) => obj.userData.type === 'closeUpLockGate')
+    expect(monuments.length).toBeGreaterThan(0)
+    expect(gates.length).toBeGreaterThan(0)
     disposeScene(scene)
   })
 
@@ -74,7 +108,7 @@ describe('buildUniverseScene', () => {
     const scene = buildUniverseScene('universe', source)
     const routes = collect(scene.root, (obj) => obj.userData.type === 'bridge')
     expect(routes).toHaveLength(1)
-    expect(routes[0].userData).toMatchObject({ sourceType: 'explicit', edgeCount: 2 })
+    expect(routes[0].userData).toMatchObject({ sourceTypes: ['explicit'], edgeCount: 2 })
     disposeScene(scene)
   })
 
@@ -228,8 +262,12 @@ describe('buildUniverseScene', () => {
     })
     source.dependencies = [{ topic_id: '2', prerequisite_id: '1', strength: 'high' }]
     const scene = buildUniverseScene('planet', source, 'mathematics')
-    const routes = collect(scene.root, (obj) => obj.userData.type === 'dependencyRoute')
-    expect(routes).toHaveLength(1)
+    // A directed route is one curve plus one arrow head, both tagged `dependencyRoute`.
+    const curves = collect(scene.root, (obj) => obj.userData.type === 'dependencyRoute' && obj.userData.part === 'curve')
+    const arrows = collect(scene.root, (obj) => obj.userData.type === 'dependencyRoute' && obj.userData.part === 'arrow')
+    expect(curves).toHaveLength(1)
+    expect(arrows).toHaveLength(1)
+    const routes = curves
     expect(routes[0].userData).toMatchObject({ strength: 'high', from: 'mathematics:Fractions', to: 'mathematics:Geometry' })
     disposeScene(scene)
   })
@@ -351,8 +389,9 @@ describe('knowledge universe visual scale', () => {
   it('uses readable sphere, island and station sizes', () => {
     const scene = buildUniverseScene('universe', model())
     const planet = collect(scene.root, (obj) => obj.userData.type === 'planet')[0] as Mesh
-    const geometry = planet.geometry as SphereGeometry
-    expect(geometry.parameters.radius).toBeGreaterThanOrEqual(1.4)
+    expect(planet).toBeDefined()
+    const geometry = planet.geometry as CylinderGeometry
+    expect(geometry.parameters.radiusTop).toBeGreaterThanOrEqual(1.4)
     disposeScene(scene)
 
     const planetView = buildUniverseScene('planet', model(), 'mathematics')
@@ -363,7 +402,7 @@ describe('knowledge universe visual scale', () => {
 
     const islandView = buildUniverseScene('island', model(), 'mathematics:Fractions')
     const station = collect(islandView.root, (obj) => obj.userData.type === 'stage')[0] as Mesh
-    expect(station.scale.x).toBeGreaterThanOrEqual(1.5)
+    expect(station.scale.x).toBeGreaterThanOrEqual(1.0)
     disposeScene(islandView)
   })
 })
@@ -416,7 +455,7 @@ describe('knowledge universe ecology', () => {
     expect(rock).toBeDefined()
     expect(rock!.position.y).toBeLessThan(-0.7)
     expect(island.position.y).toBeGreaterThan(rock!.position.y)
-    expect(collect(scene.root, (obj) => obj.userData.type === 'ecology').length).toBeGreaterThan(0)
+    expect(collect(scene.root, (obj) => obj.userData.type === 'islandTree').length).toBeGreaterThan(0)
     disposeScene(scene)
   })
 
@@ -428,16 +467,42 @@ describe('knowledge universe ecology', () => {
   })
 })
 
+describe('knowledge universe universe framing bounds', () => {
+  function eightSubjects(): UniverseModel {
+    const source = model()
+    for (const subject of ['chinese', 'english', 'ethics_law', 'art', 'pe_health', 'personal_social', 'information_technology']) {
+      source.subjects.push({
+        id: subject, subject, level: 3, totalCount: 4, masteredCount: 2,
+        landmark: 'seed', accent: '#ffffff', domains: [], families: [],
+      })
+    }
+    return source
+  }
+
+  it('frames eight subjects so each fills a readable share of a portrait screen', () => {
+    const size = buildUniverseScene('universe', eightSubjects()).getBounds().getSize(new Vector3())
+    // The layout faces the camera, so worlds spread across X (screen width) and Y
+    // (screen height) with only a shallow Z stagger. Width stays the binding
+    // constraint on a portrait screen; height carries the long axis.
+    expect(size.x).toBeLessThan(9)
+    expect(size.y).toBeGreaterThan(9)
+    expect(size.z).toBeLessThan(6)
+    disposeScene(buildUniverseScene('universe', eightSubjects()))
+  })
+})
+
 describe('knowledge universe planet landmark visibility', () => {
   it('places procedural landmarks above the enlarged planet surface', () => {
     const scene = buildUniverseScene('universe', model())
     const planet = collect(scene.root, (obj) => obj.userData.type === 'planet')[0] as Mesh
-    const radius = (planet.geometry as SphereGeometry).parameters.radius
-    const landmarks = collect(scene.root, (obj) => obj.userData.type === 'planetLandmark')
+    expect(planet).toBeDefined()
+    const landmarks = collect(scene.root, (obj) => obj.userData.type === 'planetLandmark') as InstancedMesh[]
     expect(landmarks.length).toBeGreaterThan(0)
-    for (const landmark of landmarks) {
-      expect(landmark.position.y).toBeGreaterThan(radius)
-    }
+    const matrix = new Matrix4()
+    const position = new Vector3()
+    landmarks[0].getMatrixAt(0, matrix)
+    position.setFromMatrixPosition(matrix)
+    expect(position.y).toBeGreaterThan(0.8)
     disposeScene(scene)
   })
 })

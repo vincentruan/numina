@@ -48,7 +48,7 @@
             :key="opt.value"
             class="theme-btn"
             :class="{ active: currentLocale === opt.value }"
-            @click="setLocale(opt.value)"
+            @click="onSelectLanguage(opt.value)"
           >
             <span class="btn-flag" aria-hidden="true">{{ opt.flag }}</span>
             {{ opt.label }}
@@ -72,6 +72,7 @@ import { useI18n } from 'vue-i18n'
 import { showConfirmDialog, showToast } from 'vant'
 import { useDarkMode } from '@/utils/darkMode'
 import { useLocale } from '@/utils/locale'
+import { updateSettings } from '@/api/settings'
 import { useChildAuthStore } from '@numina/auth'
 import { getMainBaseUrl } from '@/utils/mainApp'
 import UserAvatar from '@/components/common/UserAvatar.vue'
@@ -92,6 +93,15 @@ const languageOptions = computed(() => [
   { value: 'zh-CN' as const, label: t('home.langZhCN'), flag: '🇨🇳' },
   { value: 'en-US' as const, label: t('home.langEnUS'), flag: '🇺🇸' },
 ])
+
+async function onSelectLanguage(language: 'zh-CN' | 'en-US') {
+  setLocale(language)
+  try {
+    await updateSettings({ language })
+  } catch {
+    showToast(t('toast.submitFailed'))
+  }
+}
 
 async function handleLogout() {
   try {

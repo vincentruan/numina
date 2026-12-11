@@ -273,6 +273,93 @@ def en_child_setup(client, db, auth_headers):
     }
 
 
+def test_topic_index_locale_filter(client, zh_child_setup):
+    """zh-CN child's topic index only contains beijing topics."""
+    resp = client.get(
+        "/api/v1/learning/topics/index", headers=zh_child_setup["child_headers"]
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    rows = payload.get("data", payload) if isinstance(payload, dict) else payload
+    topic_ids = {int(row["id"]) for row in rows}
+    assert zh_child_setup["bj_topic"].id in topic_ids
+    assert zh_child_setup["os_topic"].id not in topic_ids
+
+
+def test_child_settings_endpoint_accepts_child_cookie(client, zh_child_setup):
+    """PUT /auth/me/settings must update the child account, not a parent account."""
+    child_headers = zh_child_setup["child_headers"]
+    me_resp = client.get(
+        "/api/v1/auth/child/me", headers=child_headers
+    )
+    assert me_resp.status_code == 200
+    assert me_resp.json()["data"]["language"] == "zh-CN"
+
+    resp = client.put(
+        "/api/v1/auth/child/me/settings",
+        headers=child_headers,
+        json={"language": "en-US"},
+    )
+    assert resp.status_code == 200, resp.text
+
+    me_resp = client.get(
+        "/api/v1/auth/child/me", headers=child_headers
+    )
+    assert me_resp.json()["data"]["language"] == "en-US"
+
+    index_resp = client.get(
+        "/api/v1/learning/topics/index", headers=child_headers
+    )
+    assert index_resp.status_code == 200
+    payload = index_resp.json()
+    rows = payload.get("data", payload) if isinstance(payload, dict) else payload
+    topic_ids = {int(row["id"]) for row in rows}
+    assert zh_child_setup["os_topic"].id in topic_ids
+    assert zh_child_setup["bj_topic"].id not in topic_ids
+
+
+def test_topic_index_accepts_explicit_os_taxonomy_for_zh_child(client, zh_child_setup):
+    """An explicit taxonomy selector must override the account locale."""
+    resp = client.get(
+        "/api/v1/learning/topics/index",
+        headers=zh_child_setup["child_headers"],
+        params={"source_taxonomy": "os-taxonomy"},
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    rows = payload.get("data", payload) if isinstance(payload, dict) else payload
+    topic_ids = {int(row["id"]) for row in rows}
+    assert zh_child_setup["os_topic"].id in topic_ids
+    assert zh_child_setup["bj_topic"].id not in topic_ids
+
+
+def test_en_child_topic_index_uses_persisted_child_language(client, en_child_setup):
+    """GET /learning/topics/index must follow the child account's stored language."""
+    resp = client.get(
+        "/api/v1/learning/topics/index", headers=en_child_setup["child_headers"]
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    rows = payload.get("data", payload) if isinstance(payload, dict) else payload
+    topic_ids = {int(row["id"]) for row in rows}
+    assert en_child_setup["os_topic"].id in topic_ids
+    assert en_child_setup["bj_topic"].id not in topic_ids
+
+
+def test_en_child_topic_index_ignores_accept_language_header(client, en_child_setup):
+    """An UI locale header must not override the persisted taxonomy language."""
+    resp = client.get(
+        "/api/v1/learning/topics/index",
+        headers={**en_child_setup["child_headers"], "Accept-Language": "zh-CN"},
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    rows = payload.get("data", payload) if isinstance(payload, dict) else payload
+    topic_ids = {int(row["id"]) for row in rows}
+    assert en_child_setup["os_topic"].id in topic_ids
+    assert en_child_setup["bj_topic"].id not in topic_ids
+
+
 def test_en_child_knowledge_map_shows_os_taxonomy(client, en_child_setup):
     """en-US child's knowledge map shows os-taxonomy topics, not beijing."""
     resp = client.get(

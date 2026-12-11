@@ -56,40 +56,66 @@ async def _proxy_to_agent(
     if (path and "stream" in path) or request.headers.get(
         "accept", ""
     ) == "text/event-stream":
+        # Enter the upstream stream before returning so a non-2xx response
+        # (e.g. the agent's R1 409 for a direct backend-only dispatch) keeps
+        # its status code. Returning StreamingResponse unconditionally would
+        # turn those rejections into a 200 with an empty SSE body.
+        stream_cm = agent_client.stream(
+            method,
+            target_path,
+            content=body if body else None,
+            params=params,
+            headers=forward_headers,
+        )
+        try:
+            upstream = await stream_cm.__aenter__()
+        except Exception:
+            logger.exception("LangGraph proxy stream error on %s", path)
+            return Response(content="Internal Server Error", status_code=500)
+
+        if upstream.status_code >= 400:
+            content = await upstream.aread()
+            response_headers = {
+                k: v
+                for k, v in upstream.headers.items()
+                if k.lower()
+                not in (
+                    "content-length",
+                    "content-encoding",
+                    "transfer-encoding",
+                    "connection",
+                )
+            }
+            await stream_cm.__aexit__(None, None, None)
+            return Response(
+                content=content,
+                status_code=upstream.status_code,
+                headers=response_headers,
+                media_type=upstream.headers.get("content-type"),
+            )
 
         async def _simple_stream():
             try:
-                async with agent_client.stream(
-                    method,
-                    target_path,
-                    content=body if body else None,
-                    params=params,
-                    headers=forward_headers,
-                ) as resp:
-                    # SSE-aware proxy: use aiter_lines() to split on line
-                    # boundaries, then buffer until the SSE terminator (\n\n)
-                    # so each yield is one complete event.  Previously
-                    # aiter_bytes() delivered TCP-chunk-aligned data — multiple
-                    # events coalesced by TCP/Nagle were forwarded as a single
-                    # chunk, compounding provider burstiness at the frontend.
-                    sse_buffer: list[str] = []
-                    async for line in resp.aiter_lines():
-                        if not line.strip() and sse_buffer:
-                            full_event = "\n".join(sse_buffer) + "\n\n"
-                            yield full_event.encode()
-                            sse_buffer = []
-                        elif line.strip():
-                            sse_buffer.append(line)
+                sse_buffer: list[str] = []
+                async for line in upstream.aiter_lines():
+                    if not line.strip() and sse_buffer:
+                        full_event = "\n".join(sse_buffer) + "\n\n"
+                        yield full_event.encode()
+                        sse_buffer = []
+                    elif line.strip():
+                        sse_buffer.append(line)
 
-                        if await request.is_disconnected():
-                            logger.info(
-                                "LangGraph proxy stream client disconnected path=%s",
-                                path,
-                            )
-                            break
+                    if await request.is_disconnected():
+                        logger.info(
+                            "LangGraph proxy stream client disconnected path=%s",
+                            path,
+                        )
+                        break
             except Exception:
                 logger.exception("LangGraph proxy stream error on %s", path)
                 yield b""
+            finally:
+                await stream_cm.__aexit__(None, None, None)
 
         return StreamingResponse(
             _simple_stream(),

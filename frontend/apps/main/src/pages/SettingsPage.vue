@@ -328,7 +328,7 @@
       <div class="theme-color-picker">
         <div class="color-picker-header">
           <span>{{ t('reminders.themeColorPickerTitle') }}</span>
-          <van-icon name="cross" @click="showThemeColorPicker = false" />
+          <van-icon name="cross" role="button" tabindex="0" :aria-label="t('common.close')" @click="showThemeColorPicker = false" @keydown.enter="showThemeColorPicker = false" @keydown.space.prevent="showThemeColorPicker = false" />
         </div>
         <div class="color-options">
           <div
@@ -360,6 +360,7 @@
     >
       <van-field
         v-model="editTitleValue"
+        name="family-title"
         :placeholder="t('reminders.editFamilyTitlePlaceholder')"
         clearable
       />
@@ -375,7 +376,7 @@
       <div class="error-popup">
         <div class="error-popup__header">
           <span class="error-popup__title">{{ t('aiConfig.testErrorTitle') }}</span>
-          <van-icon name="cross" size="20" @click="showTestErrorPopup = false" />
+          <van-icon name="cross" size="20" role="button" tabindex="0" :aria-label="t('common.close')" @click="showTestErrorPopup = false" @keydown.enter="showTestErrorPopup = false" @keydown.space.prevent="showTestErrorPopup = false" />
         </div>
         <div class="error-popup__summary">{{ testErrorMessage }}</div>
         <div v-if="testErrorJson" class="error-popup__section-label">{{ t('aiConfig.testErrorRaw') }}</div>

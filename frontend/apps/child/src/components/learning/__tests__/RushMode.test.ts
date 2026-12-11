@@ -83,6 +83,14 @@ describe('RushMode', () => {
     )
   })
 
+  it('keeps the Rush question count within the backend maximum of 20', async () => {
+    mountRush({ durationSeconds: 60 })
+    await flushPromises()
+    expect(mockCreateSession).toHaveBeenCalledWith(
+      expect.objectContaining({ session_mode: 'rush', count: 20 }),
+    )
+  })
+
   it('shows loading while fetching questions', () => {
     mockCreateSession.mockReturnValue(new Promise(() => {}))
     const wrapper = mountRush()

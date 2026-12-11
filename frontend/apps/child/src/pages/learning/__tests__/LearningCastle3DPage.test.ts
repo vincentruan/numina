@@ -138,11 +138,11 @@ describe('LearningCastle3DPage', () => {
     vi.mocked(webgl.isWebGLAvailable).mockReturnValue(true)
   })
 
-  it('renders the platform nav bar with the product title', async () => {
+  it('renders the platform nav bar without duplicating the scene title', async () => {
     const wrapper = await mountPage()
     const navBar = wrapper.findComponent({ name: 'van-nav-bar' })
     expect(navBar.exists() || wrapper.find('.van-nav-bar').exists()).toBe(true)
-    expect(wrapper.find('.van-nav-bar').attributes('title')).toBe('我的知识宇宙')
+    expect(wrapper.find('.van-nav-bar').attributes('title')).toBeUndefined()
   })
 
   it('renders the universe scene without popup lists at universe level', async () => {

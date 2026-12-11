@@ -2,6 +2,11 @@
 // NOTE: Type definitions (TopicResponse, ProgressResponse, etc.) are duplicated
 // in apps/main/src/api/learning.ts — extract to @numina/types when drift becomes painful.
 import http from './index'
+import { useLocale } from '@/utils/locale'
+
+export function sourceTaxonomyForLocale(locale: string): 'beijing' | 'os-taxonomy' {
+  return locale === 'zh-CN' ? 'beijing' : 'os-taxonomy'
+}
 
 // --- Interfaces (IDs as string — Snowflake serialization) ---
 
@@ -304,24 +309,30 @@ export interface TopicIndexRow {
  *  needs. Cache the in-flight promise at module level so concurrent and
  *  repeat calls share one request; `refreshTopicIndex()` drops it for
  *  pull-to-refresh. */
-let topicIndexPromise: Promise<TopicIndexRow[]> | null = null
+const topicIndexCache = new Map<string, Promise<TopicIndexRow[]>>()
 
-export async function getTopicIndex(): Promise<TopicIndexRow[]> {
-  if (!topicIndexPromise) {
-    topicIndexPromise = http
-      .get('/learning/topics/index')
-      .then((res) => res.data as TopicIndexRow[])
-      .catch((err) => {
-        topicIndexPromise = null // don't cache a failure
-        throw err
-      })
+export async function getTopicIndex(sourceTaxonomy?: 'beijing' | 'os-taxonomy'): Promise<TopicIndexRow[]> {
+  const locale = sourceTaxonomy ? undefined : useLocale().currentLocale.value
+  const taxonomy = sourceTaxonomy ?? sourceTaxonomyForLocale(locale ?? 'zh-CN')
+  if (!topicIndexCache.has(taxonomy)) {
+    topicIndexCache.set(
+      taxonomy,
+      http
+        .get('/learning/topics/index', { params: { source_taxonomy: taxonomy } })
+        .then((res) => res.data as TopicIndexRow[])
+        .catch((err) => {
+          topicIndexCache.delete(taxonomy) // don't cache a failure
+          throw err
+        }),
+    )
   }
-  return topicIndexPromise
+  return topicIndexCache.get(taxonomy)!
 }
+
 
 /** Drop the cached taxonomy index so the next call refetches. */
 export function refreshTopicIndex(): void {
-  topicIndexPromise = null
+  topicIndexCache.clear()
 }
 
 // --- Knowledge Map Exploration (R11, R12) ---

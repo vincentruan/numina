@@ -3203,8 +3203,8 @@ export default {
     digestModeDesc: '每日汇总发送',
     digestTime: '发送时间',
     digestDailyShort: '每日摘要',
-    mentionConfig: '@提及设置',
-    mentionConfigTitle: '@提及设置',
+    mentionConfig: "{'@'}提及设置",
+    mentionConfigTitle: "{'@'}提及设置",
     notConfigured: '未设置',
     mentionUsername: '用户名',
     mentionUsernamePlaceholder: '如 vincent',
@@ -4026,6 +4026,7 @@ export default {
     indicatorLabel_debt_management: '负债管理',
     indicatorLabel_liquidity: '流动性',
     indicatorLabel_insurance_coverage: '保险覆盖',
+    indicatorLabel_asset_data_availability: '资产数据可用性',
     // Generic indicator data-row labels (LLM-emitted snake_case keys → 中文)
     dataLabel_total_assets: '总资产',
     dataLabel_total_liabilities: '总负债',

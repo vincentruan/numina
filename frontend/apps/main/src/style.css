@@ -363,6 +363,15 @@ a {
   color: var(--text-primary);
 }
 
+/* Icon-only controls must expose a >=44px tap area even when Vant renders a
+   compact button (e.g. size="small"/"mini"). Scope by icon-only labels so
+   labelled buttons keep their compact layout. */
+button.van-button:has(.van-icon):not(:has(.van-button__text)),
+button.van-button:has([class*='-icon']):not(:has(.van-button__text)) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* NProgress — top progress bar + spinner */
 /* Force fixed positioning: parent: '#app' triggers nprogress.css's
    .nprogress-custom-parent rule which switches bar/spinner to position: absolute,

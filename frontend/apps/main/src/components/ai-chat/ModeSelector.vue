@@ -72,6 +72,9 @@ function getModeIcon(mode: InputMode): string {
   <button
     class="mode-trigger control-btn"
     :class="[`mode-trigger--${currentMode}`]"
+    type="button"
+    :aria-label="t('modeSelectorTitle')"
+    :title="t('modeSelectorTitle')"
     @click.stop="togglePopup"
   >
     <span class="mode-trigger-shimmer" />

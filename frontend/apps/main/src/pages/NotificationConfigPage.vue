@@ -60,7 +60,7 @@
     <div v-if="showOnboarding && newChannel" class="onboarding-card">
       <div class="onboarding-card__header">
         <span>{{ t('reminders.onboardingTitle') }}</span>
-        <van-icon name="cross" class="onboarding-card__close" @click="dismissOnboarding" />
+        <van-icon name="cross" role="button" tabindex="0" class="onboarding-card__close" :aria-label="t('common.close')" @click="dismissOnboarding" @keydown.enter="dismissOnboarding" @keydown.space.prevent="dismissOnboarding" />
       </div>
       <div class="onboarding-card__steps">
         <div class="onboarding-step" :class="{ 'onboarding-step--done': newChannel.subscriptions.length > 0 }">
@@ -97,7 +97,7 @@
           >
             {{ testSending ? t('reminders.testSending') : t('reminders.sendTest') }}
           </van-button>
-          <van-icon name="cross" @click="showSheet = false" />
+          <van-icon name="cross" role="button" tabindex="0" :aria-label="t('common.close')" @click="showSheet = false" @keydown.enter="showSheet = false" @keydown.space.prevent="showSheet = false" />
         </template>
       </van-nav-bar>
       <van-cell-group inset>
@@ -202,7 +202,7 @@
     <div class="popup-content">
       <van-nav-bar :title="t('reminders.mentionConfigTitle')">
         <template #right>
-          <van-icon name="cross" @click="showMentionSheet = false" />
+          <van-icon name="cross" role="button" tabindex="0" :aria-label="t('common.close')" @click="showMentionSheet = false" @keydown.enter="showMentionSheet = false" @keydown.space.prevent="showMentionSheet = false" />
         </template>
       </van-nav-bar>
       <van-cell-group inset>
@@ -245,7 +245,7 @@
     <div class="popup-content">
       <van-nav-bar :title="t('reminders.deliveryHistory')">
         <template #right>
-          <van-icon name="cross" @click="showDeliveryHistory = false" />
+          <van-icon name="cross" role="button" tabindex="0" :aria-label="t('common.close')" @click="showDeliveryHistory = false" @keydown.enter="showDeliveryHistory = false" @keydown.space.prevent="showDeliveryHistory = false" />
         </template>
       </van-nav-bar>
       <van-loading v-if="historyLoading" class="history-loading" />
@@ -829,6 +829,12 @@ function onTypeConfirm({ selectedValues }: { selectedValues: string[] }) {
   margin-bottom: 8px;
 }
 .onboarding-card__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -12px 0;
   cursor: pointer;
   color: var(--van-text-color-2);
 }

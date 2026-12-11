@@ -926,8 +926,10 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-xs);
   background: var(--van-primary-color);
   color: var(--color-on-primary);
@@ -1043,6 +1045,7 @@ defineExpose({
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
+  min-height: 44px;
   margin-right: 8px;
   border-radius: var(--radius-full);
   background: var(--color-primary-light);
@@ -1101,8 +1104,10 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-xs);
   background: var(--card-bg);
   color: var(--text-secondary);

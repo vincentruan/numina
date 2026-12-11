@@ -1,14 +1,25 @@
-"""Generate reusable Blender assets for the knowledge universe.
+"""Generate the knowledge-universe art kit (illustrated miniature dioramas).
 
 Run from the repository root:
     python3 /Users/vincentruan/.claude/skills/blender-modeler/scripts/bmod.py \
-        --model frontend/apps/child/assets/knowledge-universe/build_assets.py \
-        --spec frontend/apps/child/assets/knowledge-universe/spec.json \
-        --out frontend/apps/child/assets/knowledge-universe/renders/iter_01 \
-        --mode both --final frontend/apps/child/assets/knowledge-universe/renders/final.png
+        --script frontend/apps/child/assets/knowledge-universe/build_assets.py \
+        --mode none --timeout 600
 
-The script is the single source of truth. It writes three GLBs plus model.blend
-when run through blender directly; iteration edits are targeted, not rewrites.
+This script is the single source of truth: it writes four GLBs plus
+``model.blend``. Geometry, materials and detail recipes live in
+``artkit.py`` (primitives + surface textures) and ``dioramas.py``
+(the 16 dioramas). Object naming keeps the runtime contract:
+
+* ``Subject_<subject>_*``  -- one floating island world per school subject
+* ``Domain_<Domain>_*``    -- one island per mathematics domain
+* ``CloseUp_<Landmark>_*`` -- the cottage / dome / gate / monument
+* ``PlanetDecor_*``        -- small props instanced on the planet shell
+* ``IslandLandmarks_*``    -- the shared close-up island body
+* ``StageStations_*``      -- the three stage markers on the island path
+
+Every diorama shares one close-up island (``IslandLandmarks_Surface``) in panel
+C, so subject and domain islands carry their own carved rock body
+(``<Prefix>_Island``).
 """
 import json
 import math
@@ -17,234 +28,211 @@ import sys
 
 import bpy
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 SKILL_SCRIPTS = '/Users/vincentruan/.claude/skills/blender-modeler/scripts'
 if SKILL_SCRIPTS not in sys.path:
     sys.path.insert(0, SKILL_SCRIPTS)
-import modelkit as mk  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../../..'))
-ASSET_DIR = os.path.join(ROOT, 'frontend/apps/child/assets/knowledge-universe')
+import modelkit as mk  # noqa: E402
+import artkit  # noqa: E402
+import dioramas  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(HERE, '../../../../..'))
+ASSET_DIR = HERE
 OUT = os.path.join(ROOT, 'frontend/apps/child/public/models/knowledge-universe')
 os.makedirs(OUT, exist_ok=True)
 
-# ---- design parameters (metres) -------------------------------------------------
-BEVEL = 0.012
-SEGMENTS = 20
-PALETTE = {
-    'mint': (0.31, 0.67, 0.46),
-    'lake': (0.19, 0.48, 0.67),
-    'cream': (0.92, 0.79, 0.52),
-    'coral': (0.78, 0.33, 0.24),
-    'lavender': (0.48, 0.36, 0.69),
-    'stone': (0.64, 0.54, 0.39),
-    'stone_light': (0.78, 0.69, 0.53),
-    'cocoa': (0.24, 0.13, 0.07),
-    'leaf': (0.18, 0.45, 0.26),
-    'gold': (0.82, 0.58, 0.20),
-    'paper': (0.88, 0.82, 0.68),
-}
-ROOF = {
-    'chinese': 'coral', 'mathematics': 'lake', 'english': 'lavender',
-    'ethics_law': 'cream', 'art': 'coral', 'pe_health': 'mint',
-    'personal_social': 'cream', 'information_technology': 'lake',
-}
+GLB_FILES = ['planet-decor.glb', 'island-landmarks.glb', 'stage-stations.glb', 'landmark-kit.glb']
 
-_MATS = {}
+# Subjects, in the same order and with the same keys the runtime uses.
+SUBJECTS = [
+    ('chinese', 0.4),
+    ('mathematics', 1.1),
+    ('english', 2.0),
+    ('ethics_law', 1.4),
+    ('art', 0.9),
+    ('pe_health', 1.7),
+    ('personal_social', 2.3),
+    ('information_technology', 2.7),
+]
+DOMAINS = [
+    ('Fractions', 'fractions', 0.2),
+    ('Decimal', 'decimal', 0.7),
+    ('Percentage', 'percentage', 1.3),
+    ('Ratio', 'ratio', 1.9),
+    ('Geometry', 'geometry', 2.5),
+    ('Measurement', 'measurement', 3.1),
+    ('Number', 'number', 3.7),
+]
+# Close-up landmarks, matching the runtime stage positions in
+# UniverseSceneBuilder.ts stageCoords (cottage back-left, dome front-centre,
+# gate front-right, monument back-right); coordinates are in runtime units.
+CLOSEUP_ORIGIN = (0.0, 0.0)
+CLOSEUPS = [
+    ('Cottage', dioramas.build_closeup_cottage, (0.0, 0.0)),
+    ('Dome', dioramas.build_closeup_dome, (0.0, 0.0)),
+    ('Gate', dioramas.build_closeup_gate, (0.0, 0.0)),
+    ('FractionMonument', dioramas.build_closeup_monument, (0.0, 0.0)),
+]
 
-
-def mat(key, rough=0.74, metal=0.0):
-    name = f'ku_{key}_{int(rough * 100)}_{int(metal * 100)}'
-    cached = _MATS.get(name)
-    if cached is not None:
-        try:
-            if cached.name in bpy.data.materials:
-                return cached
-        except ReferenceError:
-            pass
-    color = PALETTE.get(key, PALETTE['stone'])
-    material = mk.material(name, color, roughness=rough, metallic=metal,
-                           variation=0.09, bump=0.05, scale=7)
-    _MATS[name] = material
-    return material
+# Landmark-kit anchors in the runtime (world units); export is 1:1 so the
+# authored close-up layout above maps straight onto these.
+_PAL = None
 
 
-class Kit:
-    def __init__(self, name):
-        self.collection = mk.collection(name)
-        self.export_objects = []
-
-    def _attach(self, obj, material, bevel=BEVEL, smooth=False):
-        obj.data.materials.append(material)
-        if bevel:
-            mk.finish(obj, bevel=bevel, segments=2, angle=28)
-        elif smooth:
-            mk.shade_smooth(obj)
-        for coll in list(obj.users_collection):
-            coll.objects.unlink(obj)
-        self.collection.objects.link(obj)
-        self.export_objects.append(obj)
-        return obj
-
-    def box(self, name, size, loc, material, rot=(0, 0, 0), bevel=BEVEL):
-        return self._attach(mk.box(name, size, loc, rot), material, bevel)
-
-    def cyl(self, name, radius, depth, loc, material, radius_top=None,
-            seg=SEGMENTS, rot=(0, 0, 0), bevel=BEVEL * 0.7):
-        return self._attach(mk.cylinder(name, radius, depth, loc, rot, seg,
-                                        radius_top=radius_top), material, bevel)
-
-    def sphere(self, name, radius, loc, material, seg=SEGMENTS):
-        return self._attach(mk.sphere(name, radius, loc, segments=seg,
-                                      rings=max(8, seg // 2)), material, 0, True)
-
-    def tube(self, name, points, radius, material):
-        return self._attach(mk.tube(name, points, radius, coll=None), material,
-                            0, True)
-
-    def export(self, filename):
-        for obj in bpy.context.scene.objects:
-            obj.select_set(False)
-        for obj in self.export_objects:
-            obj.select_set(True)
-        bpy.context.view_layer.objects.active = self.export_objects[0]
-        path = os.path.join(OUT, filename)
-        bpy.ops.export_scene.gltf(
-            filepath=path,
-            export_format='GLB',
-            use_selection=True,
-            export_apply=True,
-            export_yup=True,
-            export_materials='EXPORT',
-            export_normals=True,
-            export_tangents=False,
-            export_cameras=False,
-            export_lights=False,
-        )
-        print(f'EXPORTED: {path} ({os.path.getsize(path)} bytes)')
-        return path
+def pal():
+    global _PAL
+    if _PAL is None:
+        _PAL = dioramas.Pal()
+    return _PAL
 
 
-def _ground_pad(kit, x, y):
-    return kit.cyl('GroundPad', 0.16, 0.03, (x, y, 0.015), mat('stone_light'),
-                   seg=14)
+def _island_body(kit, prefix, seed):
+    """Grass plateau + carved rock skirt under a diorama (one two-material mesh)."""
+    dioramas.set_island_seed(seed)
+    mesh = artkit.heightfield_island_mesh(f'{prefix}_Island', segments=80, seed=seed)
+    kit.mesh_obj(f'{prefix}_Island', mesh, (0, 0, 0), [pal()['grass'], pal()['rock']], smooth=True)
 
 
-def build_planet_decor():
-    kit = Kit('PlanetDecor')
-    positions = [
-        (-1.00, 0.52), (-0.72, 0.52), (-0.44, 0.52), (-0.16, 0.52),
-        (0.12, 0.52), (0.40, 0.52), (0.68, 0.52), (0.96, 0.52),
-        (-0.72, -0.44), (-0.40, -0.44), (-0.08, -0.44), (0.24, -0.44),
-        (0.56, -0.44), (0.88, -0.44),
-    ]
-    for x, y in positions:
-        _ground_pad(kit, x, y)
-
-    # Chinese: open book under a blossom tree.
-    kit.box('Book', (0.36, 0.28, 0.10), (-1.00, 0.52, 0.08), mat('coral'))
-    kit.box('BookPage', (0.32, 0.24, 0.035), (-1.00, 0.52, 0.135), mat('paper'), bevel=0.006)
-    kit.cyl('TreeTrunk', 0.046, 0.31, (-0.72, 0.52, 0.18), mat('cocoa'), seg=12)
-    kit.sphere('TreeCrown', 0.17, (-0.72, 0.52, 0.41), mat('leaf'))
-
-    # Mathematics: rounded geometric block.
-    kit.box('GeometryBlock', (0.28, 0.28, 0.28), (-0.44, 0.52, 0.17),
-            mat('lake'), rot=(0, 18, 0), bevel=0.05)
-
-    # English: letter plate with three raised bars that read as ABC at toy scale.
-    kit.box('LetterPlate', (0.32, 0.07, 0.36), (-0.16, 0.52, 0.17), mat('cream'))
-    for i, key in enumerate(('lavender', 'mint', 'coral')):
-        kit.box(f'LetterBar_{i}', (0.055, 0.035, 0.20 + i * 0.03),
-                (-0.255 + i * 0.09, 0.49, 0.17), mat(key), bevel=0.008)
-
-    # Ethics/law: balance with a post, beam and two pans.
-    kit.cyl('ScalePost', 0.035, 0.38, (0.12, 0.52, 0.21), mat('gold'), seg=12)
-    kit.box('ScaleBeam', (0.49, 0.058, 0.058), (0.12, 0.52, 0.40), mat('gold'))
-    for dx in (-0.18, 0.18):
-        kit.cyl(f'ScalePan_{dx}', 0.075, 0.025, (0.12 + dx, 0.52, 0.31),
-                mat('cream'), seg=14)
-        kit.cyl(f'ScaleHanger_{dx}', 0.006, 0.10, (0.12 + dx, 0.52, 0.355),
-                mat('gold'), seg=8, bevel=0)
-
-    # Art: shallow palette with four paint dots.
-    kit.cyl('Palette', 0.18, 0.065, (0.40, 0.52, 0.065), mat('paper'), seg=18)
-    for i, key in enumerate(('coral', 'lake', 'mint', 'lavender')):
-        a = i * math.pi / 2
-        kit.sphere(f'PaintDot_{i}', 0.028,
-                   (0.40 + math.cos(a) * 0.075, 0.52 + math.sin(a) * 0.075, 0.10),
-                   mat(key), seg=10)
-
-    # PE: running track with a pale inner field.
-    kit.box('Track', (0.64, 0.44, 0.045), (0.68, 0.52, 0.05), mat('coral'), bevel=0.05)
-    kit.box('TrackInner', (0.40, 0.24, 0.047), (0.68, 0.52, 0.065), mat('mint'), bevel=0.05)
-
-    # Society: small community house.
-    kit.box('HouseBody', (0.36, 0.32, 0.30), (0.96, 0.52, 0.18), mat('cream'))
-    kit.box('HouseRoof', (0.44, 0.40, 0.16), (0.96, 0.52, 0.39), mat('coral'),
-            rot=(0, 0, 0), bevel=0.07)
-
-    # Technology: rounded robot with a lit visor.
-    kit.box('RobotBody', (0.26, 0.22, 0.32), (-0.72, -0.44, 0.19), mat('lake'))
-    kit.box('RobotHead', (0.22, 0.20, 0.18), (-0.72, -0.44, 0.41), mat('stone_light'))
-    kit.box('RobotVisor', (0.15, 0.025, 0.06), (-0.72, -0.55, 0.42), mat('mint'), bevel=0.006)
-
-    # Unknown-subject fallback: neutral glowing seed.
-    kit.sphere('UnknownSeed', 0.095, (-0.40, -0.44, 0.13), mat('lavender'), seg=14)
-    kit.export('planet-decor.glb')
+def build_subject_worlds():
+    kit = artkit.Kit('LandmarkKit')
+    p = pal()
+    for subject, seed in SUBJECTS:
+        prefix = f'Subject_{subject}'
+        _island_body(kit, prefix, seed)
+        dioramas.SUBJECT_BUILDERS[subject](kit, p, seed=seed)
     return kit
 
 
+def build_domain_islands():
+    kit = artkit.Kit('DomainIslands')
+    p = pal()
+    for _name, slug, seed in DOMAINS:
+        prefix = f'Domain_{_name}'
+        _island_body(kit, prefix, seed)
+        dioramas.BUILDERS['domain'][slug](kit, p, seed=seed)
+    return kit
+
+
+def build_closeups(landmark_kit):
+    """C: three stage landmarks (+ a theme monument), authored at their own origin.
+
+    The runtime places each landmark group at its stage coordinate and scales
+    it by ~1.2, so every landmark is built around (0, 0) standing on y = 0.
+    The shared island body is exported separately as `island-landmarks.glb`.
+    """
+    for name, builder, origin in CLOSEUPS:
+        dioramas.set_island_seed(0.0)
+        if name == 'FractionMonument':
+            builder(landmark_kit, pal(), origin=origin, seed=4.0, label='1/2')
+        else:
+            builder(landmark_kit, pal(), origin=origin, seed=4.0)
+
+
+def build_planet_decor():
+    """Small props instanced across the planet shell in panel A."""
+    kit = artkit.Kit('PlanetDecor')
+    p = pal()
+    rng = __import__('random').Random(11)
+    for k in range(16):
+        a = math.tau * k / 16 + rng.uniform(-0.1, 0.1)
+        tilt = rng.uniform(-0.9, 0.9)
+        r = 1.0
+        x = math.cos(a) * math.cos(tilt) * r
+        y = math.sin(a) * math.cos(tilt) * r
+        z = math.sin(tilt) * r
+        kind = k % 4
+        if kind == 0:
+            kit.cyl(f'PlanetDecor_Tree_{k}', 0.006, 0.02, (x, y, z), p.f('bark', 0.8), seg=5)
+            kit.sphere(f'PlanetDecor_TreeTop_{k}', 0.016, (x, y, z + 0.014), p.f('pine', 0.8), seg=6,
+                       scale=(1, 1, 1.5))
+        elif kind == 1:
+            kit.blob(f'PlanetDecor_Mesa_{k}', (x, y, z), (0.055, 0.04, 0.03), p.f('rock', 0.85),
+                     seed=k, subdiv=1)
+        elif kind == 2:
+            kit.blob(f'PlanetDecor_Shrub_{k}', (x, y, z), (0.025, 0.025, 0.018), p.f('leaf', 0.8),
+                     seed=k + 40, subdiv=1)
+        else:
+            kit.blob(f'PlanetDecor_Cloud_{k}', (x, y, z), (0.07, 0.045, 0.028), p.f('white', 0.9),
+                     seed=k + 80, subdiv=2)
+    kit.export('planet-decor.glb', OUT)
+    return kit
+
+
+def build_hero_globe_asset(kit):
+    dioramas.build_hero_globe(kit, pal())
+
+
 def build_island_landmarks():
-    kit = Kit('IslandLandmarks')
-    kit.cyl('IslandRock', 0.42, 0.46, (0, 0, 0.23), mat('stone'), radius_top=0.36, seg=14)
-    kit.cyl('IslandGrass', 0.44, 0.13, (0, 0, 0.49), mat('mint'), seg=18)
-    kit.cyl('IslandSoil', 0.36, 0.13, (0, 0, 0.0), mat('cocoa'), radius_top=0.40, seg=14)
-    for i, key in enumerate(('chinese', 'mathematics', 'english', 'ethics_law',
-                             'art', 'pe_health', 'personal_social', 'information_technology')):
-        a = i * math.tau / 8
-        x, y = math.cos(a) * 0.24, math.sin(a) * 0.24
-        color = mat(ROOF[key], 0.68)
-        kit.cyl(f'Landmark_{key}', 0.085, 0.14 + (i % 3) * 0.05,
-                (x, y, 0.60 + (i % 3) * 0.025), color, radius_top=0.04, seg=12)
-    kit.export('island-landmarks.glb')
+    """The shared close-up island body (runtime scales it by 2.4)."""
+    kit = artkit.Kit('IslandLandmarks')
+    p = pal()
+    dioramas.build_sky_island(kit, p, seed=0.0)
+    # Rim foliage so the island edge is not a bare green line.
+    island = kit.export_objects[0].data
+    dioramas.rim_foliage(kit, p, 'IslandLandmarks', seed=0.0)
     return kit
 
 
 def build_stage_stations():
-    kit = Kit('StageStations')
-    kit.box('StagePath', (1.25, 0.28, 0.055), (0, 0, 0.025), mat('stone_light'), bevel=0.06)
-    # Three milestones occupy one path; the gate is taller but stays on the same island.
-    kit.cyl('StageBasic', 0.12, 0.32, (-0.42, 0, 0.18), mat('mint'), seg=12)
-    kit.sphere('StageBasicOrb', 0.06, (-0.42, 0, 0.38), mat('cream'), seg=10)
-    kit.cyl('StageAdvanced', 0.13, 0.40, (0, 0, 0.23), mat('lake'), radius_top=0.06, seg=14)
-    kit.sphere('StageAdvancedOrb', 0.07, (0, 0, 0.47), mat('cream'), seg=10)
-    for dx in (-0.11, 0.11):
-        kit.box(f'StageChallengePost_{dx}', (0.055, 0.09, 0.36),
-                (0.42 + dx, 0, 0.21), mat('lavender'))
-    kit.box('StageChallenge', (0.30, 0.11, 0.07), (0.42, 0, 0.41), mat('coral'), bevel=0.022)
-    kit.export('stage-stations.glb')
+    """Three stage markers sitting on the shared island path."""
+    kit = artkit.Kit('StageStations')
+    p = pal()
+    stations = [(-0.42, -0.10, 'Basic', 'mint'), (0.02, -0.20, 'Advanced', 'lake'),
+                (0.44, 0.10, 'Challenge', 'lavender')]
+    for x, y, name, color in stations:
+        z = artkit.island_top(x, y, 0.0)
+        kit.cyl(f'StageStations_{name}Plinth', 0.06, 0.03, (x, y, z + 0.012), p['stone'], seg=12)
+        kit.cyl(f'StageStations_{name}Post', 0.012, 0.16, (x, y, z + 0.10), p.f(color, 0.5), seg=8)
+        kit.sphere(f'StageStations_{name}Orb', 0.028, (x, y, z + 0.20), p.f(color, 0.35), seg=14)
+        kit.cyl(f'StageStations_{name}Halo', 0.042, 0.006, (x, y, z + 0.20), p['glass'], seg=16,
+                rot=(math.pi / 2, 0, 0))
+    kit.export('stage-stations.glb', OUT)
     return kit
 
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mk.reset_scene()
-    build_planet_decor()
-    build_island_landmarks()
-    build_stage_stations()
-    # Keep one reviewable source scene with all three named collections.
+
+    planet = build_planet_decor()
+    island = build_island_landmarks()
+    island.export('island-landmarks.glb', OUT)
+    stages = build_stage_stations()
+
+    landmark = build_subject_worlds()
+    build_domain_islands()
+    build_closeups(landmark)
+    build_hero_globe_asset(landmark)
+    for subject, color in [('chinese', 'coral'), ('mathematics', 'lake'), ('english', 'gold'),
+                           ('ethics_law', 'lavender'), ('art', 'blossom'), ('pe_health', 'mint'),
+                           ('personal_social', 'amber'), ('information_technology', 'aqua')]:
+        dioramas.build_subject_symbol(landmark, pal(), subject, color)
+    landmark.export('landmark-kit.glb', OUT)
+
     path = os.path.join(ASSET_DIR, 'model.blend')
     bpy.ops.wm.save_as_mainfile(filepath=path)
     print(f'BLEND: {path}')
+
+    materials = sorted({mat.name for mat in bpy.data.materials if mat.name.startswith('ku_')
+                        and mat.users > 0} | {mat.name for mat in bpy.data.materials if mat.name.startswith('Sk_')})
     manifest = {
-        'assets': [
-            'planet-decor.glb', 'island-landmarks.glb', 'stage-stations.glb',
-        ],
-        'materials': sorted(_MATS),
-        'collections': ['PlanetDecor', 'IslandLandmarks', 'StageStations'],
+        'assets': GLB_FILES,
+        'materials': materials,
+        'collections': ['PlanetDecor', 'IslandLandmarks', 'StageStations', 'LandmarkKit',
+                        'DomainIslands'],
+        'objects': {
+            'planets': len(planet.export_objects),
+            'islands': len(island.export_objects),
+            'stages': len(stages.export_objects),
+            'landmarks': len(landmark.export_objects),
+        },
         'generator': 'frontend/apps/child/assets/knowledge-universe/build_assets.py',
     }
-    with open(os.path.join(ASSET_DIR, 'manifest.json'), 'w', encoding='utf-8') as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    with open(os.path.join(ASSET_DIR, 'manifest.json'), 'w', encoding='utf-8') as handle:
+        json.dump(manifest, handle, ensure_ascii=False, indent=2)
     print('MANIFEST:', manifest)
 
 

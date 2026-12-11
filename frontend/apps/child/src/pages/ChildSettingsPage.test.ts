@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -18,15 +18,18 @@ const childUser = {
   avatar_url: null,
   avatar_color: '#4F46E5',
 }
+const updateSettings = vi.fn().mockResolvedValue(undefined)
 vi.mock('@numina/auth', () => ({
   useChildAuthStore: () => ({ childUser, childLogout: vi.fn() }),
 }))
+vi.mock('@/api/settings', () => ({ updateSettings: (...args: unknown[]) => updateSettings(...args) }))
 
 vi.mock('@/utils/darkMode', () => ({
   useDarkMode: () => ({ themeMode: { value: 'system' }, setMode: vi.fn() }),
 }))
+const setLocale = vi.fn()
 vi.mock('@/utils/locale', () => ({
-  useLocale: () => ({ currentLocale: { value: 'zh-CN' }, setLocale: vi.fn() }),
+  useLocale: () => ({ currentLocale: { value: 'zh-CN' }, setLocale: (...args: unknown[]) => setLocale(...args) }),
 }))
 vi.mock('@/utils/mainApp', () => ({ getMainBaseUrl: () => 'http://main' }))
 
@@ -81,7 +84,12 @@ async function mountPage() {
 }
 
 describe('ChildSettingsPage profile entry', () => {
-  beforeEach(() => push.mockClear())
+  beforeEach(() => {
+    push.mockClear()
+    setLocale.mockClear()
+    updateSettings.mockClear()
+    updateSettings.mockResolvedValue(undefined)
+  })
 
   it('shows an explicit edit-profile label on the profile entry', async () => {
     const wrapper = await mountPage()
@@ -94,5 +102,16 @@ describe('ChildSettingsPage profile entry', () => {
     const wrapper = await mountPage()
     await wrapper.find('.profile-card').trigger('click')
     expect(push).toHaveBeenCalledWith('/settings/profile')
+  })
+
+  it('persists the selected language to the user settings and updates the UI locale', async () => {
+    const wrapper = await mountPage()
+    const buttons = wrapper.findAll('.theme-btn')
+    const englishButton = buttons.find((button) => button.text().includes('English'))
+    expect(englishButton).toBeDefined()
+    await englishButton!.trigger('click')
+    await flushPromises()
+    expect(setLocale).toHaveBeenCalledWith('en-US')
+    expect(updateSettings).toHaveBeenCalledWith({ language: 'en-US' })
   })
 })

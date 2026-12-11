@@ -1,0 +1,315 @@
+{
+  "generator": "frontend/apps/child/assets/knowledge-universe/build_sprites.py",
+  "source": "frontend/apps/child/assets/knowledge-universe/model.blend",
+  "resolution": 512,
+  "entries": [
+    {
+      "id": "hero-globe",
+      "image": "sprites/hero-globe.png",
+      "prefixes": [
+        "HeroGlobe_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 6.2,
+      "worldHeight": 6.2
+    },
+    {
+      "id": "subject-symbol-chinese",
+      "image": "sprites/subject-symbol-chinese.png",
+      "prefixes": [
+        "SubjectSymbolIcon_chinese_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-mathematics",
+      "image": "sprites/subject-symbol-mathematics.png",
+      "prefixes": [
+        "SubjectSymbolIcon_mathematics_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-english",
+      "image": "sprites/subject-symbol-english.png",
+      "prefixes": [
+        "SubjectSymbolIcon_english_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-ethics_law",
+      "image": "sprites/subject-symbol-ethics_law.png",
+      "prefixes": [
+        "SubjectSymbolIcon_ethics_law_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-art",
+      "image": "sprites/subject-symbol-art.png",
+      "prefixes": [
+        "SubjectSymbolIcon_art_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-pe_health",
+      "image": "sprites/subject-symbol-pe_health.png",
+      "prefixes": [
+        "SubjectSymbolIcon_pe_health_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-personal_social",
+      "image": "sprites/subject-symbol-personal_social.png",
+      "prefixes": [
+        "SubjectSymbolIcon_personal_social_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-symbol-information_technology",
+      "image": "sprites/subject-symbol-information_technology.png",
+      "prefixes": [
+        "SubjectSymbolIcon_information_technology_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.2,
+      "worldHeight": 4.2
+    },
+    {
+      "id": "subject-chinese",
+      "image": "sprites/subject-chinese.png",
+      "prefixes": [
+        "Subject_chinese_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-mathematics",
+      "image": "sprites/subject-mathematics.png",
+      "prefixes": [
+        "Subject_mathematics_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-english",
+      "image": "sprites/subject-english.png",
+      "prefixes": [
+        "Subject_english_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-ethics_law",
+      "image": "sprites/subject-ethics_law.png",
+      "prefixes": [
+        "Subject_ethics_law_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-art",
+      "image": "sprites/subject-art.png",
+      "prefixes": [
+        "Subject_art_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-pe_health",
+      "image": "sprites/subject-pe_health.png",
+      "prefixes": [
+        "Subject_pe_health_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-personal_social",
+      "image": "sprites/subject-personal_social.png",
+      "prefixes": [
+        "Subject_personal_social_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "subject-information_technology",
+      "image": "sprites/subject-information_technology.png",
+      "prefixes": [
+        "Subject_information_technology_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 5.2,
+      "worldHeight": 5.2
+    },
+    {
+      "id": "domain-fractions",
+      "image": "sprites/domain-fractions.png",
+      "prefixes": [
+        "Domain_Fractions_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-decimal",
+      "image": "sprites/domain-decimal.png",
+      "prefixes": [
+        "Domain_Decimal_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-percentage",
+      "image": "sprites/domain-percentage.png",
+      "prefixes": [
+        "Domain_Percentage_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-ratio",
+      "image": "sprites/domain-ratio.png",
+      "prefixes": [
+        "Domain_Ratio_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-geometry",
+      "image": "sprites/domain-geometry.png",
+      "prefixes": [
+        "Domain_Geometry_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-measurement",
+      "image": "sprites/domain-measurement.png",
+      "prefixes": [
+        "Domain_Measurement_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "domain-number",
+      "image": "sprites/domain-number.png",
+      "prefixes": [
+        "Domain_Number_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "closeup-cottage",
+      "image": "sprites/closeup-cottage.png",
+      "prefixes": [
+        "CloseUp_Cottage_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "closeup-dome",
+      "image": "sprites/closeup-dome.png",
+      "prefixes": [
+        "CloseUp_Dome_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "closeup-gate",
+      "image": "sprites/closeup-gate.png",
+      "prefixes": [
+        "CloseUp_Gate_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    },
+    {
+      "id": "closeup-monument",
+      "image": "sprites/closeup-monument.png",
+      "prefixes": [
+        "CloseUp_FractionMonument_"
+      ],
+      "width": 512,
+      "height": 512,
+      "worldWidth": 4.6,
+      "worldHeight": 4.6
+    }
+  ]
+}

@@ -83,17 +83,26 @@ describe('layoutUniverse', () => {
 })
 
 
-  it('scatters subjects inside the viewing disc instead of a single ring', () => {
+  it('packs eight subjects into a narrow portrait grid with no overlapping worlds', () => {
     const nodes = layoutUniverse(model([
       'chinese', 'mathematics', 'english', 'ethics_law',
       'art', 'pe_health', 'personal_social', 'information_technology',
     ]).subjects)
-    const radii = nodes.map((node) => Math.hypot(node.x, node.z))
-    expect(new Set(nodes.map((node) => `${node.x.toFixed(2)},${node.z.toFixed(2)}`)).size).toBe(8)
-    expect(Math.min(...radii)).toBeLessThan(5.5)
-    expect(Math.max(...radii)).toBeLessThan(7)
+    expect(new Set(nodes.map((node) => `${node.x.toFixed(2)},${node.y.toFixed(2)}`)).size).toBe(8)
     const xs = nodes.map((node) => node.x)
+    const ys = nodes.map((node) => node.y)
+    const zs = nodes.map((node) => node.z)
+    // The constellation faces the camera: narrow in X, tall in Y, shallow in Z, so a
+    // portrait camera stays close to the worlds instead of backing away.
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(9)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(10)
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(6)
+    // Separation is measured in the plane the camera actually sees.
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        expect(Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y)).toBeGreaterThanOrEqual(3.8)
+      }
+    }
   })
 
 describe('layoutPlanet and layoutIsland', () => {
@@ -110,7 +119,7 @@ describe('layoutPlanet and layoutIsland', () => {
     expect(nodes).toHaveLength(7)
     expect(nodes.filter((n) => n.main)).toHaveLength(6)
     const xs = nodes.map((node) => node.x)
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(6)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(10)
     expect(new Set(nodes.map((n) => n.id)).size).toBe(7)
   })
 

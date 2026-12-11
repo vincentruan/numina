@@ -115,8 +115,8 @@ async function start() {
     const resp = await createPracticeSession({
       topic_id: props.topicId,
       session_mode: 'rush',
-      // Request enough questions to sustain the full duration.
-      count: Math.max(duration, 30),
+      // Backend practice-session schema caps count at 20.
+      count: Math.min(Math.max(duration, 20), 20),
     })
     session.value = resp
     const fetched = await batchGetQuestions(resp.question_ids)

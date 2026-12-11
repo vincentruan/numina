@@ -82,6 +82,28 @@ describe('LearningProgressPage (U5)', () => {
     expect(wrapper.find('[data-test="streak-section"]').exists()).toBe(true)
   })
 
+  it('renders mastery counts and study minutes from the progress summary', async () => {
+    mockGetMyProgress.mockResolvedValue({
+      mastered_count: 1544,
+      learning_count: 23,
+      available_count: 12,
+      locked_count: 4,
+      review_count: 8,
+      assessing_count: 2,
+      parent_review_count: 1,
+      total_study_minutes: 987,
+      today_study_minutes: 42,
+    })
+    const wrapper = await mountPage()
+    const summary = wrapper.find('[data-test="progress-summary"]')
+    expect(summary.exists()).toBe(true)
+    expect(summary.text()).toContain('1544')
+    expect(summary.text()).toContain('23')
+    expect(summary.text()).toContain('12')
+    expect(summary.text()).toContain('987')
+    expect(summary.text()).toContain('42')
+  })
+
   it('does NOT render the removed sections', async () => {
     const wrapper = await mountPage()
     expect(wrapper.find('.xp-level-section').exists()).toBe(false)
@@ -110,7 +132,7 @@ describe('LearningProgressPage (U5)', () => {
   it('calls getMyLearningMap but NOT getMyProgress or getMyLearningStats', async () => {
     await mountPage()
     expect(mockGetMyLearningMap).toHaveBeenCalled()
-    expect(mockGetMyProgress).not.toHaveBeenCalled()
+    expect(mockGetMyProgress).toHaveBeenCalled()
     expect(mockGetMyLearningStats).not.toHaveBeenCalled()
   })
 

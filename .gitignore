@@ -247,3 +247,6 @@ docs/knowledge-castle-review/
 # Local UI audit reports and skill manager lockfile
 frontend/apps/child/tests/reports/
 skills-lock.json
+
+# Blender iteration renders for the knowledge-universe asset kit (regenerable)
+frontend/apps/child/assets/knowledge-universe/renders/iter_*/

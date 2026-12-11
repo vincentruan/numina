@@ -4,6 +4,7 @@ import { listPracticeQuestions } from '@/api/practice'
 import {
   buildUniverseModel,
   loadIsland,
+  loadDifficulties,
   loadPlanet,
   loadUniverseSummary,
   refreshUniverseSummary,
@@ -147,6 +148,33 @@ describe('loadUniverseSummary', () => {
 })
 
 describe('on-demand question metadata', () => {
+  it('never issues more than 8 concurrent practice question requests', async () => {
+    resetUniverseLoaders()
+    const topics = Array.from({ length: 40 }, (_, index) => ({
+      id: String(20000000000000000000n + BigInt(index)),
+      subject: 'mathematics',
+      domain: 'Fractions',
+      name: 'Extra',
+      name_zh: '额外',
+      age_group: 'mid',
+    }))
+
+    let active = 0
+    let peak = 0
+    vi.mocked(listPracticeQuestions).mockImplementation(async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      await Promise.resolve()
+      active -= 1
+      return [{ difficulty: 1 }] as never
+    })
+
+    await loadDifficulties(topics)
+    expect(listPracticeQuestions).toHaveBeenCalledTimes(40)
+    expect(peak).toBeLessThanOrEqual(8)
+    vi.mocked(listPracticeQuestions).mockReset()
+  })
+
   it('loads real difficulties for one island and caches the result', async () => {
     resetUniverseLoaders()
     const fixture = input()

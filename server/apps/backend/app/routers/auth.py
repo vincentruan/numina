@@ -196,6 +196,33 @@ def update_me(
     return auth_service.update_profile(db, user, req)
 
 
+@router.put("/child/me/settings", response_model=UserResponse)
+def update_child_settings(
+    req: UpdateSettingsRequest,
+    db: Session = Depends(get_db),
+    child_user: User = Depends(get_current_child_user),
+):
+    """Update child account preferences using the child-specific session.
+
+    The child settings page must never go through /auth/me/settings: that route
+    prefers an adult Bearer/cookie and can silently update the parent account
+    on a shared device, leaving the child taxonomy language unchanged.
+    """
+    if req.theme is not None:
+        child_user.theme = req.theme
+    if req.language is not None:
+        child_user.language = req.language
+    if req.default_currency is not None:
+        child_user.default_currency = req.default_currency
+    if req.view_mode is not None:
+        child_user.view_mode = req.view_mode
+    if req.theme_color is not None:
+        child_user.theme_color = req.theme_color
+    db.commit()
+    db.refresh(child_user)
+    return child_user
+
+
 @router.put("/me/settings", response_model=UserResponse)
 def update_settings(
     req: UpdateSettingsRequest,

@@ -180,7 +180,7 @@ config.global.stubs = {
     template: '<button class="van-button" :disabled="disabled" :loading="loading"><slot /></button>',
     props: ['type', 'size', 'block', 'plain', 'round', 'square', 'disabled', 'loading', 'icon', 'iconPosition'],
   },
-  VanIcon: { template: '<i class="van-icon" />', props: ['name', 'size', 'color', 'dot', 'badge'] },
+  VanIcon: { template: '<i class="van-icon" v-bind="$attrs" />', props: ['name', 'size', 'color', 'dot', 'badge'], inheritAttrs: false },
 
   // Feedback
   VanLoading: { template: '<div class="van-loading"><slot /></div>', props: ['size', 'color', 'type', 'vertical'] },

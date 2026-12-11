@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore, useChildAuthStore, setUser } from '@numina/auth'
 import { toChildUser } from '@/utils/childSession'
+import { useLocale } from '@/utils/locale'
 import { getMainBaseUrl } from '@/utils/mainApp'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
@@ -213,7 +214,7 @@ async function verifyChildSession(): Promise<boolean> {
     const user = await authStore.fetchChildMe()
     if (user?.role === 'child') {
       // Populate childAuthStore so child components can access childUser
-      childAuthStore.childUser = toChildUser(user)
+      childAuthStore.childUser = toChildUser(user, useLocale().currentLocale.value)
       // Cache user in child app's localStorage for subsequent checks
       setUser(user)
       childSessionVerified = true
@@ -273,7 +274,12 @@ router.beforeEach(async (to, _from, next) => {
   // If we already have a cached child user, proceed without API call
   if (cachedUser?.role === 'child') {
     // Cached user is the only profile source on a refresh: hydrate the UI store.
-    useChildAuthStore().childUser = toChildUser(cachedUser)
+    // The persisted UI locale is authoritative for the active session; a stale
+    // cached profile language would keep taxonomy lookups on the old locale.
+    const language = useLocale().currentLocale.value
+    cachedUser.language = language
+    setUser(cachedUser)
+    useChildAuthStore().childUser = toChildUser(cachedUser, language)
     next()
     return
   }

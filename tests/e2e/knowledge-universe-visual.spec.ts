@@ -15,6 +15,13 @@ const VIEWPORTS = [
   { name: 'tablet', width: 768, height: 1024 },
 ] as const
 
+const CAMERA_FLIGHT_SETTLE_MS = 900
+
+async function settleCameraFlight(page: Page): Promise<void> {
+  await page.waitForTimeout(CAMERA_FLIGHT_SETTLE_MS)
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 120)))
+}
+
 async function prepareFixture(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const towers = ['chinese', 'mathematics', 'english', 'ethics_law', 'art', 'pe_health', 'personal_social', 'information_technology'].map((subject) => ({
@@ -23,7 +30,7 @@ async function prepareFixture(page: Page): Promise<void> {
       learning_count: 1,
       review_due_count: 1,
       total_count: 4,
-      floors: ['Fractions', 'Geometry', 'Vocabulary', 'Measurement'].map((domain) => ({
+      floors: ['Integer', 'Decimal', 'Fractions', 'Percentage', 'Ratio'].map((domain) => ({
         domain, mastered_count: 1, learning_count: 1, review_due_count: 0, total_count: 3,
       })),
     }))
@@ -75,6 +82,7 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/child/learning/castle-3d?preview=universe-fixture')
     await expect(page.locator('[data-test="universe-scene"]')).toBeVisible({ timeout: 15_000 })
     await page.waitForTimeout(1500)
+    await settleCameraFlight(page)
 
     const root = page.locator('[data-test="universe-scene"]')
     const renderer = await root.getAttribute('data-renderer')
@@ -87,15 +95,23 @@ for (const viewport of VIEWPORTS) {
     const screenshotDir = path.resolve(process.cwd(), '..', 'docs/design/knowledge-universe/verification/screenshots', viewport.name)
 
     await page.screenshot({ path: `${screenshotDir}/A-universe.png`, fullPage: false })
+    const aDrawSources = await page.evaluate(() => (window as unknown as { __universeDrawSources?: unknown }).__universeDrawSources)
+    console.log('DRAW SOURCES A', JSON.stringify(aDrawSources))
     await expect(page.locator('[data-test="universe-node"]')).toHaveCount(8)
     await page.locator('[data-test="universe-node"][data-target-id="mathematics"]').click({ timeout: 15_000 })
     await expect(root).toHaveAttribute('data-scene-level', 'planet')
-    await expect(page.locator('[data-test="universe-node"]')).toHaveCount(4)
+    await expect(page.locator('[data-test="universe-node"]')).toHaveCount(5)
+    await settleCameraFlight(page)
     await page.screenshot({ path: `${screenshotDir}/B-planet.png`, fullPage: false })
+    const bDrawSources = await page.evaluate(() => (window as unknown as { __universeDrawSources?: unknown }).__universeDrawSources)
+    console.log('DRAW SOURCES B', JSON.stringify(bDrawSources))
     await page.locator('[data-test="universe-node"][data-target-id="mathematics:Fractions"]').click({ timeout: 15_000 })
     await expect(root).toHaveAttribute('data-scene-level', 'island')
     await expect(page.locator('[data-test="universe-node"]')).toHaveCount(3)
+    await settleCameraFlight(page)
     await page.screenshot({ path: `${screenshotDir}/C-island.png`, fullPage: false })
+    const cDrawSources = await page.evaluate(() => (window as unknown as { __universeDrawSources?: unknown }).__universeDrawSources)
+    console.log('DRAW SOURCES C', JSON.stringify(cDrawSources))
 
     const canvas = page.locator('[data-test="universe-scene"] canvas')
     const canvasBox = await canvas.boundingBox()
@@ -107,6 +123,8 @@ for (const viewport of VIEWPORTS) {
     await expect(page.locator('.van-tabbar')).toHaveCount(1)
     expect(renderer).toBeTruthy()
 
+    const drawSources = await page.evaluate(() => (window as unknown as { __universeDrawSources?: unknown }).__universeDrawSources)
+    console.log('DRAW SOURCES', viewport.name, JSON.stringify(drawSources))
     const metrics = await page.evaluate(() => (window as unknown as { __universeMetrics?: {
       backend: string
       frameTimes: number[]

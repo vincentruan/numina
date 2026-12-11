@@ -7,7 +7,7 @@
     "dims": [
       2.36,
       1.34,
-      0.84
+      0.67
     ],
     "tol": 0.08
   },
@@ -144,13 +144,11 @@
     },
     "IslandRock": {
       "dims": [
-        0.8,
-        0.8,
-        0.44
+        0.84,
+        0.84,
+        0.46
       ],
-      "attached_to": [
-        "IslandGrass"
-      ]
+      "attached_to": []
     },
     "IslandGrass": {
       "dims": [
@@ -164,8 +162,8 @@
     },
     "StageBasic": {
       "dims": [
-        0.237,
-        0.237,
+        0.24,
+        0.24,
         0.32
       ],
       "attached_to": [
@@ -174,8 +172,8 @@
     },
     "StageAdvanced": {
       "dims": [
-        0.251,
-        0.257,
+        0.25,
+        0.26,
         0.4
       ],
       "attached_to": [
@@ -188,7 +186,10 @@
         0.11,
         0.07
       ],
-      "attached_to": []
+      "attached_to": [
+        "StageChallengePost_-0.11",
+        "StageChallengePost_0.11"
+      ]
     },
     "StagePath": {
       "dims": [
@@ -235,6 +236,16 @@
       "attached_to": [
         "Track"
       ]
+    },
+    "IslandSoil": {
+      "dims": [
+        0.8,
+        0.8,
+        0.13
+      ],
+      "attached_to": [
+        "IslandRock"
+      ]
     }
   },
   "expect_embedded": [
@@ -266,5 +277,6 @@
       "Stage*",
       "StagePath"
     ]
-  ]
+  ],
+  "collection": "PlanetDecor"
 }

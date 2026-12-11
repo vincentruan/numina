@@ -11,19 +11,32 @@ const ASSET_FILES = [
   'planet-decor.glb',
   'island-landmarks.glb',
   'stage-stations.glb',
+  'landmark-kit.glb',
 ] as const
+
+const CASTLE_SUBJECTS = [
+  'chinese', 'mathematics', 'english', 'ethics_law',
+  'art', 'pe_health', 'personal_social', 'information_technology',
+] as const
+
+const CASTLE_KEYS = new Map(CASTLE_SUBJECTS.map((subject) => [`castle-${subject}`, subject]))
 
 function assetUrl(file: string): string {
   const base = import.meta.env.BASE_URL || '/'
-  return `${base.replace(/\/$/, '')}/models/knowledge-universe/${file}`
+  const castleSubject = CASTLE_KEYS.get(file)
+  return castleSubject
+    ? `${base.replace(/\/$/, '')}/models/castle/growth/${castleSubject}-lv5.glb`
+    : `${base.replace(/\/$/, '')}/models/knowledge-universe/${file}`
 }
+
+const ALL_ASSET_FILES: readonly string[] = [...ASSET_FILES, ...CASTLE_KEYS.keys()]
 
 /** Load all art kits; failures are non-fatal so procedural geometry still renders. */
 export async function loadUniverseAssets(): Promise<UniverseAssetSet> {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
   const loader = new GLTFLoader()
   const glbs = new Map<string, Group>()
-  await Promise.all(ASSET_FILES.map((file) => new Promise<void>((resolve) => {
+  await Promise.all(ALL_ASSET_FILES.map((file) => new Promise<void>((resolve) => {
     loader.load(assetUrl(file), (gltf) => {
       gltf.scene.traverse((obj: Object3D) => {
         const mesh = obj as Mesh

@@ -43,21 +43,23 @@ test('real mastery advancement with child bearer', async ({ request }) => {
     questionsByTopic.set(question.topic_id, list)
   }
   const topicRows = (await data(await request.get('/api/v1/learning/topics/index', { headers }))) as Array<{ id: string }>
-  const candidates = [...new Set([...questionsByTopic.keys(), ...topicRows.map(t => t.id).filter(id => eligible.has(id))])]
+  const candidates = [...new Set([...topicRows.map(t => t.id).filter(id => eligible.has(id)), ...questionsByTopic.keys()])]
   let selected = ''
   let qs: Q[] = []
   let checked = 0
   for (const topicId of candidates) {
     if (checked >= 120) break
+    const perTopic = (await data(await request.get('/api/v1/practice/questions', { headers, params: { topic_id: topicId, limit: 3 } }))) as Q[]
+    const answerable = perTopic.length >= 3 ? perTopic : questionsByTopic.get(topicId) ?? []
+    if (answerable.length < 3) continue
     const learning = await request.post('/api/v1/child/learning/sessions', { headers, data: { topic_id: topicId, session_type: 'tutorial' } })
     if (learning.status() !== 201) continue
     checked += 1
     const session = await data(learning) as { id: string }
     const assessed = await request.post(`/api/v1/child/learning/sessions/${session.id}/start-assessment`, { headers })
     if (!assessed.ok()) continue
-    const perTopic = (await data(await request.get('/api/v1/practice/questions', { headers, params: { topic_id: topicId, limit: 3 } }))) as Q[]
     selected = topicId
-    qs = perTopic.length >= 3 ? perTopic : questionsByTopic.get(topicId) ?? []
+    qs = answerable
     break
   }
   console.log('SELECTED', JSON.stringify({ topicId: selected, questions: qs.length, checked }))

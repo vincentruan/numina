@@ -31,6 +31,7 @@ export interface ChildUser {
   avatar_color: string
   avatar_url?: string | null
   is_active: boolean
+  language?: string | null
 }
 
 export interface LoginRequest {

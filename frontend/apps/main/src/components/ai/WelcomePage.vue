@@ -469,8 +469,8 @@ function cardAriaLabel(q: ResolvedWelcomeQuestion): string {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   margin: 0;
   border: none;

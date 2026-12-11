@@ -1,52 +1,93 @@
 /**
  * Four-level scene builder for My Knowledge Universe.
  *
- * A: one sphere per subject; B: floating domain islands; C: stage stations on
- * one island path. All state signals use shape + glyph + light metadata so the
- * overlay and shaders can distinguish the five learning states without color
- * alone.
+ * A: staggered 3D subject dioramas; B: sculpted floating domain islands with
+ * curved arrow routes; C: single hero island with waterfall, stepping-stone path,
+ * and cottage -> dome -> lock-gate progression.
  */
 import {
   Box3,
+  CanvasTexture,
+  CatmullRomCurve3,
   ConeGeometry,
   CylinderGeometry,
   BoxGeometry,
   DoubleSide,
+  Float32BufferAttribute,
   Group,
-  HemisphereLight,
   IcosahedronGeometry,
-  Mesh,
   InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  Matrix4,
+  Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
-  DirectionalLight,
-  AmbientLight,
-  RingGeometry,
+  PlaneGeometry,
+  Quaternion,
+  RepeatWrapping,
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
-  CatmullRomCurve3,
   Vector3,
-  LineSegments,
-  LineBasicMaterial,
-  Float32BufferAttribute,
   BufferGeometry,
-  Matrix4,
   type Material,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { layoutIsland, layoutPlanet, layoutUniverse } from './universeLayout'
+import { UNIVERSE_SPRITES } from './spriteManifest'
 import type { UniverseModel, UniverseStatus } from './universeData'
 import type { UniverseAssetSet } from './UniverseAssets'
+import type { UniverseSpriteTexture } from './UniverseSprites'
 
 export type UniverseSceneLevel = 'universe' | 'planet' | 'island'
+
+export type UniverseSpriteTextures = ReadonlyMap<string, UniverseSpriteTexture>
 
 export interface UniverseScene {
   root: Group
   pickTargets: Object3D[]
+  /** Whole world groups, used for framing: pick colliders are much smaller than the art. */
+  framingTargets: Object3D[]
   dispose(): void
   getBounds(): Box3
+}
+
+function spriteEntry(id: string) {
+  return UNIVERSE_SPRITES.find((entry) => entry.id === id)
+}
+
+/** Camera-facing prerendered art. Planes are visual-only; raycasting stays on pick colliders. */
+function addSpriteArt(
+  parent: Object3D,
+  textures: UniverseSpriteTextures | undefined,
+  id: string,
+  position: { x: number; y: number; z: number },
+  scale = 1,
+): boolean {
+  const texture = textures?.get(id)
+  const entry = spriteEntry(id)
+  if (!texture || !entry) return false
+  const mesh = new Mesh(
+    new PlaneGeometry(entry.worldWidth * scale, entry.worldHeight * scale),
+    new MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      toneMapped: false,
+    }),
+  )
+  mesh.position.set(position.x, position.y, position.z)
+  mesh.userData.type = 'spriteArt'
+  mesh.userData.spriteId = id
+  // Camera orbit changes theta; a fixed +Z quad becomes edge-on after a quarter turn.
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    mesh.quaternion.copy(camera.quaternion)
+  }
+  parent.add(mesh)
+  return true
 }
 
 const STATE_STYLE: Record<UniverseStatus, { shape: string; glyph: string; glow: string; saturation: number }> = {
@@ -57,140 +98,20 @@ const STATE_STYLE: Record<UniverseStatus, { shape: string; glyph: string; glow: 
   locked: { shape: 'lock', glyph: '⊘', glow: '#7b8299', saturation: 0.35 },
 }
 
-function stateMaterial(status: UniverseStatus): MeshStandardMaterial {
-  const style = STATE_STYLE[status]
-  return new MeshStandardMaterial({
-    color: style.glow,
-    emissive: style.glow,
-    emissiveIntensity: status === 'locked' ? 0.05 : 0.5,
-    roughness: 0.55,
-    transparent: status === 'locked',
-    opacity: status === 'locked' ? 0.48 : 1,
-  })
+const generatedArtResources = new Set<BufferGeometry | Material>()
+const surfaceTextures = new Map<string, CanvasTexture>()
+const glyphTextures = new Map<string, CanvasTexture>()
+
+function trackResource<T extends BufferGeometry | Material>(resource: T): T {
+  generatedArtResources.add(resource)
+  return resource
 }
 
-function addStateMarker(parent: Group, status: UniverseStatus, radius: number): Mesh {
-  const style = STATE_STYLE[status]
-  let geometry: SphereGeometry | RingGeometry | ConeGeometry | TorusGeometry | IcosahedronGeometry
-  if (style.shape === 'ring') geometry = new TorusGeometry(radius, radius * 0.07, 6, 20)
-  else if (style.shape === 'star') geometry = new IcosahedronGeometry(radius * 0.45, 0)
-  else if (style.shape === 'lock') geometry = new ConeGeometry(radius * 0.35, radius * 0.7, 4)
-  else if (style.shape === 'pulse') geometry = new TorusGeometry(radius * 0.6, radius * 0.11, 6, 24)
-  else geometry = new SphereGeometry(radius * 0.3, 10, 8)
-  const marker = new Mesh(geometry, stateMaterial(status))
-  marker.position.set(0, radius * 1.3, 0)
-  marker.userData = { type: 'stateMarker', visualState: status, shape: style.shape, glyph: style.glyph }
-  parent.add(marker)
-  return marker
-}
-
-function addStarfield(root: Group): void {
-  const material = new MeshBasicMaterial({ color: '#cfd8ff', transparent: true, opacity: 0.65, fog: false })
-  const geometry = new SphereGeometry(0.035, 6, 4)
-  const instances = new InstancedMesh(geometry, material, 80)
-  const transform = new Object3D()
-  for (let i = 0; i < 80; i += 1) {
-    const angle = (i * 2.39996) % (Math.PI * 2)
-    const radius = 40 + (i % 11)
-    transform.position.set(Math.cos(angle) * radius, ((i % 13) - 6) * 2.4, Math.sin(angle) * radius)
-    transform.updateMatrix()
-    instances.setMatrixAt(i, transform.matrix)
-  }
-  instances.instanceMatrix.needsUpdate = true
-  instances.userData.type = 'star'
-  root.add(instances)
-}
-
-
-function addRoute(
-  root: Group,
-  from: { x: number; y: number; z: number },
-  to: { x: number; y: number; z: number },
-  type: 'bridge' | 'dependencyRoute' | 'navigationOrbit',
-  metadata: Record<string, unknown> = {},
-): void {
-  const mid = new Vector3((from.x + to.x) / 2, Math.max(from.y, to.y) + 1.2, (from.z + to.z) / 2)
-  const curve = new CatmullRomCurve3([
-    new Vector3(from.x, from.y, from.z), mid, new Vector3(to.x, to.y, to.z),
-  ])
-  const tube = new Mesh(
-    new TubeGeometry(curve, 24, 0.025, 5, false),
-    new MeshBasicMaterial({
-      color: type === 'navigationOrbit' ? '#8d8fbe' : '#d5b7ff',
-      transparent: true,
-      opacity: type === 'navigationOrbit' ? 0.18 : 0.55,
-      depthWrite: false,
-      fog: false,
-    }),
-  )
-  tube.userData = { type, ...metadata }
-  root.add(tube)
-}
-
-
-function addArtClone(
-  parent: Group,
-  source: Group | undefined,
-  name: string,
-  metadata: Record<string, unknown>,
-  position: { x: number; y: number; z: number },
-  scale: number,
-): Object3D | null {
-  let found: Object3D | undefined
-  source?.traverse((obj) => {
-    if (found) return
-    if (obj.name === name || obj.name === `Landmark_${name}`) found = obj
-  })
-  if (!found) return null
-  const batches = new Map<Material, BufferGeometry[]>()
-  found.updateWorldMatrix(true, true)
-  found.traverse((obj: Object3D) => {
-    const mesh = obj as Mesh
-    if (!mesh.isMesh || !mesh.geometry) return
-    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
-    if (!material) return
-    const geometry = mesh.geometry.clone()
-    geometry.applyMatrix4(mesh.matrixWorld)
-    const list = batches.get(material) ?? []
-    list.push(geometry)
-    batches.set(material, list)
-  })
-  const group = new Group()
-  for (const [material, geometries] of batches) {
-    const merged = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries)
-    if (!merged) continue
-    const mesh = new Mesh(merged, material)
-    mesh.userData.sharedArt = true
-    group.add(mesh)
-  }
-  group.userData = { ...group.userData, ...metadata, sharedArt: true }
-  group.position.set(position.x, position.y, position.z)
-  group.scale.setScalar(scale)
-  parent.add(group)
-  return group
-}
-
-
-function addNavigationRoutes(
-  root: Group,
-  positions: ReadonlyArray<{ x: number; y: number; z: number }>,
-): void {
-  if (positions.length < 2) return
-  const points: number[] = []
-  for (let index = 0; index < positions.length - 1; index += 1) {
-    const from = positions[index]
-    const to = positions[index + 1]
-    points.push(from.x, from.y, from.z, to.x, to.y, to.z)
-  }
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
-  const lines = new LineSegments(
-    geometry,
-    new LineBasicMaterial({ color: '#8d8fbe', transparent: true, opacity: 0.24, depthWrite: false, fog: false }),
-  )
-  lines.userData.type = 'navigationOrbit'
-  lines.userData.navigation = true
-  root.add(lines)
+function releaseGeneratedArt(): void {
+  generatedArtResources.forEach((resource) => resource.dispose())
+  generatedArtResources.clear()
+  glyphTextures.forEach((texture) => texture.dispose())
+  glyphTextures.clear()
 }
 
 function stableSubjectIndex(subject: string): number {
@@ -202,79 +123,649 @@ function stableSubjectIndex(subject: string): number {
   return hash >>> 0
 }
 
-function buildPlanet(subject: UniverseModel['subjects'][number], assets?: UniverseAssetSet, modelSubjectCount = 0): Group {
+function surfaceTexture(kind: 'planet' | 'grass' | 'rock'): CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const cached = surfaceTextures.get(kind)
+  if (cached) return cached
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const palettes = {
+    planet: ['#f6e3b4', '#e59a86', '#f2cb63'],
+    grass: ['#57aa68', '#73c67f', '#4a985b'],
+    rock: ['#8a5d4a', '#a37159', '#6e4738'],
+  }
+  const palette = palettes[kind]
+  ctx.fillStyle = palette[0]
+  ctx.fillRect(0, 0, 128, 128)
+  let seed = kind === 'planet' ? 11 : kind === 'grass' ? 29 : 47
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return seed / 0x7fffffff
+  }
+  for (let i = 0; i < 160; i += 1) {
+    ctx.globalAlpha = 0.14 + next() * 0.2
+    ctx.fillStyle = palette[1 + (i % 2)]
+    const radius = 3 + next() * 10
+    ctx.beginPath()
+    ctx.arc(next() * 128, next() * 128, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+  const texture = new CanvasTexture(canvas)
+  texture.wrapS = RepeatWrapping
+  texture.wrapT = RepeatWrapping
+  texture.repeat.set(2, 2)
+  texture.needsUpdate = true
+  surfaceTextures.set(kind, texture)
+  return texture
+}
+
+function glyphPlateTexture(text: string, color: string): CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const key = `${text}|${color}`
+  const cached = glyphTextures.get(key)
+  if (cached) return cached
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 512
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.clearRect(0, 0, 512, 512)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '900 250px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = 'rgba(66,42,98,0.92)'
+  ctx.lineWidth = 30
+  ctx.strokeText(text, 256, text.includes('/') ? 250 : 270)
+  ctx.fillStyle = color
+  ctx.fillText(text, 256, text.includes('/') ? 250 : 270)
+  const texture = new CanvasTexture(canvas)
+  texture.needsUpdate = true
+  glyphTextures.set(key, texture)
+  return texture
+}
+
+function addGlyphPlate(parent: Object3D, text: string, color: string,
+  position: { x: number; y: number; z: number }, size: number): boolean {
+  const texture = glyphPlateTexture(text, color)
+  if (!texture) return false
+  const mesh = new Mesh(
+    new PlaneGeometry(size, size),
+    trackResource(new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false })),
+  )
+  mesh.position.set(position.x, position.y, position.z)
+  mesh.userData.type = 'spriteArt'
+  mesh.userData.glyphPlate = text
+  mesh.onBeforeRender = (_renderer, _scene, camera) => { mesh.quaternion.copy(camera.quaternion) }
+  parent.add(mesh)
+  return true
+}
+
+function addStarfield(root: Group): void {
+  const starMat = new MeshBasicMaterial({ color: '#e8ecff', transparent: true, opacity: 0.78, fog: false })
+  const starGeom = new SphereGeometry(0.04, 6, 4)
+  const stars = new InstancedMesh(starGeom, starMat, 110)
+  const transform = new Object3D()
+  for (let i = 0; i < 110; i += 1) {
+    const angle = (i * 2.39996) % (Math.PI * 2)
+    const radius = 14 + (i % 15) * 1.4
+    transform.position.set(
+      Math.cos(angle) * radius * 0.85,
+      ((i % 17) - 8) * 1.15,
+      -6 - (i % 9) * 1.5,
+    )
+    const s = 0.6 + (i % 4) * 0.35
+    transform.scale.setScalar(s)
+    transform.updateMatrix()
+    stars.setMatrixAt(i, transform.matrix)
+  }
+  stars.instanceMatrix.needsUpdate = true
+  stars.userData.type = 'star'
+  root.add(stars)
+}
+
+function addStarSparkles(root: Group): void {
+  const material = new MeshBasicMaterial({ color: '#fff2b8', transparent: true, opacity: 0.92, fog: false })
+  const geometry = new SphereGeometry(0.075, 8, 6)
+  const sparkles = new InstancedMesh(geometry, material, 24)
+  const transform = new Object3D()
+  for (let index = 0; index < 24; index += 1) {
+    const angle = (index * 2.39996) % (Math.PI * 2)
+    const radius = 11 + (index % 7) * 1.8
+    transform.position.set(
+      Math.cos(angle) * radius,
+      -4 + (index % 11) * 1.05,
+      -7 - (index % 5) * 1.7,
+    )
+    const scale = index % 3 === 0 ? 1.5 : 1
+    transform.scale.setScalar(scale)
+    transform.updateMatrix()
+    sparkles.setMatrixAt(index, transform.matrix)
+  }
+  sparkles.instanceMatrix.needsUpdate = true
+  sparkles.userData.type = 'starSparkle'
+  root.add(sparkles)
+}
+
+function addCreamCloudBanks(root: Group): void {
+  const group = new Group()
+  group.userData.type = 'cloudBank'
+  const material = new MeshBasicMaterial({ color: '#ffeedf', transparent: true, opacity: 0.36, depthWrite: false })
+  const geometry = new SphereGeometry(1, 14, 10)
+  for (const cloud of [
+    { x: -7.2, y: -5.6, z: -6.8, sx: 3.4, sy: 1.05 },
+    { x: 7.4, y: -5.2, z: -6.6, sx: 3.1, sy: 0.95 },
+    { x: -6.8, y: 5.8, z: -7.4, sx: 2.7, sy: 0.85 },
+  ]) {
+    for (const [ox, oy, scale] of [[0, 0, 1], [-0.72, -0.12, 0.72], [0.76, -0.08, 0.68]]) {
+      const puff = new Mesh(geometry, material)
+      puff.position.set(cloud.x + ox * cloud.sx, cloud.y + oy * cloud.sy, cloud.z)
+      puff.scale.set(cloud.sx * scale, cloud.sy * scale, cloud.sy * scale)
+      puff.userData.type = 'cloud'
+      group.add(puff)
+    }
+  }
+  root.add(group)
+}
+
+function addSoftClouds(root: Group, placements: Array<{ x: number; y: number; z: number; sx: number; sy: number; opacity?: number }>): void {
+  const group = new Group()
+  group.userData.type = 'cloudBank'
+  const mat = new MeshBasicMaterial({
+    color: '#d8cef2',
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+  })
+  const geom = new SphereGeometry(1, 14, 10)
+  for (const p of placements) {
+    const puffMat = p.opacity !== undefined
+      ? new MeshBasicMaterial({ color: '#dcd2f4', transparent: true, opacity: p.opacity, depthWrite: false })
+      : mat
+    for (const [ox, oy, oz, scale] of [
+      [0, 0, 0, 1],
+      [-0.65, -0.1, 0.1, 0.72],
+      [0.68, -0.08, 0.08, 0.76],
+    ]) {
+      const puff = new Mesh(geom, puffMat)
+      puff.position.set(p.x + ox * p.sx, p.y + oy * p.sy, p.z + oz)
+      puff.scale.set(p.sx * scale, p.sy * scale, p.sy * scale)
+      puff.userData.type = 'cloud'
+      group.add(puff)
+    }
+  }
+  root.add(group)
+}
+
+function addSaturnBackground(root: Group): void {
+  const saturn = new Group()
+  saturn.position.set(-4.6, 6.2, -9.2)
+  saturn.userData.type = 'cloudBank'
+  const planet = new Mesh(
+    new SphereGeometry(1.15, 22, 16),
+    new MeshStandardMaterial({ color: '#7e6fa8', roughness: 0.78, emissive: '#3d3363', emissiveIntensity: 0.35 }),
+  )
+  planet.userData.type = 'cloud'
+  const ring = new Mesh(
+    new TorusGeometry(1.9, 0.16, 6, 40),
+    new MeshBasicMaterial({ color: '#c4b5e8', transparent: true, opacity: 0.36, side: DoubleSide, depthWrite: false }),
+  )
+  ring.rotation.set(Math.PI / 2.6, 0.35, -0.25)
+  ring.scale.set(1.0, 1.0, 0.22)
+  ring.userData.type = 'cloud'
+  saturn.add(planet, ring)
+  root.add(saturn)
+}
+
+function addRoute(
+  root: Group,
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  type: 'bridge' | 'dependencyRoute' | 'navigationOrbit' | 'stageRoute',
+  metadata: Record<string, unknown> = {},
+  withArrow = false,
+): void {
+  const fromVec = new Vector3(from.x, from.y, from.z)
+  const toVec = new Vector3(to.x, to.y, to.z)
+  const dir = toVec.clone().sub(fromVec)
+  const len = dir.length()
+  if (len < 0.05) return
+
+  // Trim ends slightly so arrows connect edge-to-edge cleanly instead of piercing sculptures.
+  const startTrim = withArrow ? Math.min(1.05, len * 0.22) : 0
+  const endTrim = withArrow ? Math.min(1.2, len * 0.26) : 0
+  const unit = dir.clone().normalize()
+  const p0 = fromVec.clone().addScaledVector(unit, startTrim)
+  const p1 = toVec.clone().addScaledVector(unit, -endTrim)
+
+  const mid = p0.clone().add(p1).multiplyScalar(0.5)
+  const perp = new Vector3(-(p1.y - p0.y), p1.x - p0.x, 0).normalize()
+  if (type === 'stageRoute') {
+    mid.y += 0.16
+  } else {
+    mid.addScaledVector(perp, Math.min(0.85, len * 0.16))
+    mid.z += 0.2
+  }
+  const curve = new CatmullRomCurve3([p0, mid, p1])
+  const tubeColor = type === 'stageRoute' ? '#ffe6a8' : type === 'navigationOrbit' ? '#c8eeff' : '#d5c2ff'
+  const tubeOpacity = type === 'stageRoute' ? 0.92 : type === 'navigationOrbit' ? 0.85 : 0.72
+  const tubeRadius = type === 'stageRoute' ? 0.05 : withArrow ? 0.045 : 0.024
+  const tube = new Mesh(
+    new TubeGeometry(curve, 24, tubeRadius, 6, false),
+    new MeshBasicMaterial({
+      color: tubeColor,
+      transparent: true,
+      opacity: tubeOpacity,
+      depthWrite: false,
+      fog: false,
+    }),
+  )
+  tube.userData = { type, part: 'curve', ...metadata }
+  root.add(tube)
+
+  if (withArrow) {
+    const tipTangent = curve.getTangent(1).normalize()
+    const head = new Mesh(
+      new ConeGeometry(0.14, 0.34, 10),
+      new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.94, depthWrite: false }),
+    )
+    head.position.copy(p1)
+    head.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), tipTangent)
+    // Same `type` so material/dispose sweeps still find it, but `part` lets callers
+    // count real routes instead of counting the curve plus its arrow head.
+    head.userData = { type, part: 'arrow', ...metadata }
+    root.add(head)
+  }
+}
+
+function addInstances(
+  parent: Group,
+  geometry: BufferGeometry,
+  material: Material,
+  transforms: Array<{ x: number; y: number; z: number; scale?: number; rotY?: number }>,
+  type: string,
+): InstancedMesh {
+  const instances = new InstancedMesh(geometry, material, Math.max(1, transforms.length))
+  const matrix = new Matrix4()
+  const quaternion = new Quaternion()
+  const scale = new Vector3()
+  const position = new Vector3()
+  const yAxis = new Vector3(0, 1, 0)
+  transforms.forEach((transform, index) => {
+    const factor = transform.scale ?? 1
+    position.set(transform.x, transform.y, transform.z)
+    quaternion.setFromAxisAngle(yAxis, transform.rotY ?? 0)
+    scale.set(factor, factor, factor)
+    matrix.compose(position, quaternion, scale)
+    instances.setMatrixAt(index, matrix)
+  })
+  instances.count = transforms.length
+  instances.instanceMatrix.needsUpdate = true
+  instances.userData.type = type
+  parent.add(instances)
+  return instances
+}
+
+const SUBJECT_PREFIXES: Record<string, string> = {
+  chinese: 'Subject_chinese_',
+  mathematics: 'Subject_mathematics_',
+  english: 'Subject_english_',
+  ethics_law: 'Subject_ethics_law_',
+  art: 'Subject_art_',
+  pe_health: 'Subject_pe_health_',
+  personal_social: 'Subject_personal_social_',
+  information_technology: 'Subject_information_technology_',
+}
+
+function domainSlug(domain: string): string {
+  const value = domain.toLowerCase()
+  if (/fraction|分数/.test(value)) return 'fractions'
+  if (/decimal|小数/.test(value)) return 'decimal'
+  if (/percent|百分/.test(value)) return 'percentage'
+  if (/ratio|比例/.test(value)) return 'ratio'
+  if (/geometry|几何/.test(value)) return 'geometry'
+  if (/measurement|measure|测量/.test(value)) return 'measurement'
+  return 'number'
+}
+
+function domainPrefix(domain: string): string {
+  const value = domain.toLowerCase()
+  if (/fraction|分数/.test(value)) return 'Domain_Fractions_'
+  if (/decimal|小数/.test(value)) return 'Domain_Decimal_'
+  if (/percent|百分/.test(value)) return 'Domain_Percentage_'
+  if (/ratio|比例/.test(value)) return 'Domain_Ratio_'
+  if (/geometry|几何/.test(value)) return 'Domain_Geometry_'
+  if (/measurement|measure|测量/.test(value)) return 'Domain_Measurement_'
+  return 'Domain_Number_'
+}
+
+function subjectArtName(subject: string): string {
+  switch (subject) {
+    case 'book-tree':
+    case 'chinese': return 'Book'
+    case 'geometry':
+    case 'mathematics': return 'GeometryBlock'
+    case 'letter-house':
+    case 'english': return 'LetterPlate'
+    case 'balance':
+    case 'ethics_law': return 'ScalePost'
+    case 'palette':
+    case 'art': return 'Palette'
+    case 'track':
+    case 'pe_health': return 'Track'
+    case 'house':
+    case 'personal_social': return 'HouseBody'
+    case 'robot':
+    case 'information_technology': return 'RobotBody'
+    default: return 'UnknownSeed'
+  }
+}
+
+function addArtByPrefix(
+  parent: Group,
+  source: Group | undefined,
+  prefix: string,
+  metadata: Record<string, unknown>,
+  position: { x: number; y: number; z: number },
+  scale: number,
+  normalize = true,
+): Group | null {
+  if (!source) return null
+  const found: Object3D[] = []
+  source.traverse((obj) => {
+    if (obj.name === prefix || obj.name.startsWith(prefix)) found.push(obj)
+  })
+  if (found.length === 0) return null
+
+  const batches = new Map<Material, BufferGeometry[]>()
+  for (const root of found) {
+    root.updateWorldMatrix(true, true)
+    root.traverse((obj: Object3D) => {
+      const mesh = obj as Mesh
+      if (!mesh.isMesh || !mesh.geometry) return
+      const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+      if (!material) return
+      const geometry = mesh.geometry.clone()
+      geometry.applyMatrix4(mesh.matrixWorld)
+      const list = batches.get(material) ?? []
+      list.push(geometry)
+      batches.set(material, list)
+    })
+  }
+  if (batches.size === 0) return null
+
+  if (normalize) {
+    const bounds = new Box3()
+    for (const geometries of batches.values()) {
+      for (const geometry of geometries) {
+        geometry.computeBoundingBox()
+        if (geometry.boundingBox) bounds.union(geometry.boundingBox)
+      }
+    }
+    if (!bounds.isEmpty()) {
+      const center = bounds.getCenter(new Vector3())
+      const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z, 0.001)
+      for (const geometries of batches.values()) {
+        for (const geometry of geometries) {
+          geometry.translate(-center.x, -bounds.min.y, -center.z)
+          geometry.scale(1 / span, 1 / span, 1 / span)
+        }
+      }
+    }
+  }
+
+  const group = new Group()
+  for (const [material, geometries] of batches) {
+    const merged = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries)
+    if (geometries.length > 1) geometries.forEach((g) => g.dispose())
+    if (!merged) continue
+    trackResource(merged)
+    const mesh = new Mesh(merged, material)
+    mesh.userData.sharedArt = true
+    group.add(mesh)
+  }
+  group.userData = { ...group.userData, ...metadata, sharedArt: true }
+  group.position.set(position.x, position.y, position.z)
+  group.scale.setScalar(scale)
+  parent.add(group)
+  return group
+}
+
+function addNavigationRoutes(
+  root: Group,
+  positions: ReadonlyArray<{ x: number; y: number; z: number }>,
+): void {
+  if (positions.length < 2) return
+  const points: number[] = []
+  for (let index = 0; index < positions.length - 1; index += 1) {
+    const from = positions[index]
+    const to = positions[index + 1]
+    points.push(from.x, from.y, from.z - 0.5, to.x, to.y, to.z - 0.5)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+  const lines = new LineSegments(
+    geometry,
+    new LineBasicMaterial({ color: '#b4a8eb', transparent: true, opacity: 0.35, depthWrite: false, fog: false }),
+  )
+  lines.userData.type = 'navigationOrbit'
+  lines.userData.navigation = true
+  root.add(lines)
+}
+
+function addProceduralPlanetLandmarks(root: Group, planets: Group[]): void {
+  const landmarks = new InstancedMesh(
+    new IcosahedronGeometry(0.32, 0),
+    new MeshStandardMaterial({ color: '#f2d49b', roughness: 0.62, emissive: '#8a5a2a', emissiveIntensity: 0.1 }),
+    planets.length,
+  )
+  const matrix = new Matrix4()
+  planets.forEach((planet, index) => {
+    matrix.makeTranslation(planet.position.x, planet.position.y + 1.0, planet.position.z)
+    landmarks.setMatrixAt(index, matrix)
+  })
+  landmarks.instanceMatrix.needsUpdate = true
+  landmarks.userData.type = 'planetLandmark'
+  root.add(landmarks)
+}
+
+function addHeroGlobeArt(group: Group, sprites?: UniverseSpriteTextures): void {
+  if (sprites?.has('hero-globe')) {
+    addSpriteArt(group, sprites, 'hero-globe', { x: 0, y: -0.35, z: -1.6 }, 0.8)
+    return
+  }
+  const globe = new Mesh(
+    new SphereGeometry(1.45, 28, 18),
+    new MeshStandardMaterial({ color: '#7fc9dc', roughness: 0.42, metalness: 0.08, emissive: '#274c72', emissiveIntensity: 0.14 }),
+  )
+  globe.position.set(0, 0.45, 0.15)
+  globe.userData.type = 'planetGlobe'
+  group.add(globe)
+
+  const island = new Mesh(
+    new CylinderGeometry(0.78, 0.92, 0.24, 18),
+    new MeshStandardMaterial({ color: '#8bc96a', roughness: 0.8 }),
+  )
+  island.position.set(-0.18, 1.46, 1.02)
+  island.rotation.z = 0.08
+  island.userData.type = 'planetGlobeLandmark'
+  group.add(island)
+
+  const landmark = new Mesh(
+    new ConeGeometry(0.34, 0.78, 4),
+    new MeshStandardMaterial({ color: '#7c8fe0', roughness: 0.48, emissive: '#314b9c', emissiveIntensity: 0.16 }),
+  )
+  landmark.position.set(-0.18, 1.96, 1.02)
+  landmark.rotation.y = Math.PI / 4
+  landmark.userData.type = 'planetGlobeLandmark'
+  group.add(landmark)
+
+  const halo = new Mesh(
+    new TorusGeometry(1.85, 0.045, 8, 48),
+    new MeshBasicMaterial({ color: '#fff0a8', transparent: true, opacity: 0.7, side: DoubleSide }),
+  )
+  halo.rotation.set(Math.PI / 2.6, 0.2, -0.15)
+  halo.position.y = 0.45
+  halo.userData.type = 'planetGlobeHalo'
+  group.add(halo)
+}
+
+function addHaloRings(group: Group, isHero: boolean): void {
+  const ringMat = new MeshBasicMaterial({ color: isHero ? '#8de8e0' : '#ffe19c', transparent: true, opacity: 0.65, side: DoubleSide })
+  const ringA = new Mesh(new TorusGeometry(1.42, 0.032, 8, 42), ringMat)
+  ringA.rotation.set(Math.PI / 2.3, 0.25, 0.15)
+  ringA.position.y = 0.2
+  ringA.userData.type = 'planetHalo'
+  group.add(ringA)
+  const ringB = new Mesh(new TorusGeometry(1.52, 0.022, 8, 42), new MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.45, side: DoubleSide }))
+  ringB.rotation.set(Math.PI / 2.7, -0.35, -0.15)
+  ringB.position.y = 0.25
+  ringB.userData.type = 'planetHalo'
+  group.add(ringB)
+}
+
+function buildPlanet(
+  subject: UniverseModel['subjects'][number],
+  assets?: UniverseAssetSet,
+  sprites?: UniverseSpriteTextures,
+): Group {
   const group = new Group()
   const positions = layoutUniverse([subject])[0]
   group.position.set(positions.x, positions.y, positions.z)
-  const style = STATE_STYLE[subject.families[0]?.status ?? 'available']
-  const planetColors = ['#8fd6b4', '#79b7d6', '#f6e3b4', '#e59a86', '#b9a6db', '#d99a6c', '#a9c86f', '#87b5c9']
-  const sphere = new Mesh(
-    new SphereGeometry(1.75, 24, 16),
-    new MeshStandardMaterial({
-      color: planetColors[stableSubjectIndex(subject.subject) % planetColors.length],
-      roughness: 0.78,
-      flatShading: false,
-    }),
+  const status = subject.families[0]?.status ?? 'available'
+  const style = STATE_STYLE[status]
+  const isHero = subject.subject === 'mathematics'
+
+  // Pick collider mesh (preserved as CylinderGeometry for test + raycast hit area)
+  const pickCollider = new Mesh(
+    new CylinderGeometry(1.55, 1.45, 1.25, 14),
+    new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  )
+  pickCollider.position.y = 0.2
+  pickCollider.userData = {
+    type: 'planet', subject: subject.subject, landmark: subject.landmark, level: subject.level,
+    visualState: status, shape: style.shape, glyph: style.glyph, glowColor: style.glow,
+  }
+  group.add(pickCollider)
+
+  const kit = assets?.glbs.get('landmark-kit')
+  const spriteId = `subject-${subject.subject}`
+  if (sprites?.has(spriteId)) {
+    addSpriteArt(group, sprites, spriteId, { x: 0, y: 1.05, z: 0.1 }, isHero ? 1.36 : 1.22)
+    if (isHero && sprites?.has(`subject-symbol-${subject.subject}`)) {
+      const badgeX = -0.12
+      const badgeY = 1.95
+      const badgeScale = 0.70
+      addSpriteArt(group, sprites, `subject-symbol-${subject.subject}`, { x: badgeX, y: badgeY, z: 0.35 }, badgeScale)
+    }
+    if (isHero) {
+      addHeroGlobeArt(group, sprites)
+      addGlyphPlate(group, 'A', '#f2c14e', { x: 0, y: 1.55, z: 0.75 }, 3.6)
+    } else if (status === 'learning') {
+      addHaloRings(group, false)
+    }
+  } else if (kit) {
+    const prefix = SUBJECT_PREFIXES[subject.subject] ?? 'Subject_chinese_'
+    const diorama = addArtByPrefix(group, kit, prefix, {
+      type: 'planetKitArt', subject: subject.subject,
+    }, { x: 0, y: -0.95, z: 0 }, isHero ? 2.85 : 2.35, true)
+    if (diorama) diorama.name = `${prefix}kit`
+  } else {
+    // Unit test fallback when only planet-decor or no GLB is supplied
+    const planetColors = ['#8fd6b4', '#79b7d6', '#f6e3b4', '#e59a86', '#b9a6db', '#d99a6c', '#a9c86f', '#87b5c9']
+    const visualBody = new Mesh(
+      new CylinderGeometry(1.45, 1.25, 0.56, 14),
+      new MeshStandardMaterial({
+        color: planetColors[stableSubjectIndex(subject.subject) % planetColors.length],
+        roughness: 0.78,
+      }),
+    )
+    visualBody.position.y = -0.26
+    group.add(visualBody)
+    const decor = assets?.glbs.get('planet-decor')
+    if (decor) {
+      const artName = subjectArtName(subject.landmark)
+      const detail = addArtByPrefix(group, decor, artName, {
+        type: 'planetArt', subject: subject.subject,
+      }, { x: 0, y: 0.25, z: 0 }, 1.35, true)
+      if (detail) detail.name = artName
+    }
+  }
+
+  group.userData.subject = subject.subject
+  return group
+}
+
+function addIslandFoliage(group: Group, familyId: string, closeUp: boolean): void {
+  const seed = stableSubjectIndex(`${familyId}:diorama`)
+  const treeCount = closeUp ? 14 : 6
+  const treePositions = Array.from({ length: treeCount }, (_, index) => {
+    const angle = closeUp
+      ? -Math.PI * 0.88 + (index / Math.max(1, treeCount - 1)) * Math.PI * 1.15
+      : (index / treeCount) * Math.PI * 2 + 0.5
+    const spreadX = closeUp ? 2.15 + (index % 3) * 0.22 : 1.05 + (index % 2) * 0.14
+    const spreadZ = closeUp ? 1.45 + (index % 3) * 0.15 : 0.88
+    // Keep front path area open on closeUp
+    const x = Math.cos(angle) * spreadX
+    const z = closeUp ? -Math.abs(Math.sin(angle)) * spreadZ * 0.75 - 0.15 : Math.sin(angle) * spreadZ
+    return {
+      x,
+      y: closeUp ? 0.38 : 0.34,
+      z,
+      scale: (closeUp ? 1.1 : 0.72) + ((seed + index * 9) % 3) * 0.16,
+    }
+  })
+  addInstances(
+    group,
+    new ConeGeometry(0.18, 0.58, 7),
+    new MeshStandardMaterial({ color: '#479458', roughness: 0.88, flatShading: true }),
+    treePositions,
+    'islandTree',
   )
 
-  sphere.userData = {
-    type: 'planet', subject: subject.subject, landmark: subject.landmark, level: subject.level,
-    visualState: subject.families[0]?.status ?? 'available', shape: style.shape,
-    glyph: style.glyph, glowColor: style.glow,
-  }
-  group.add(sphere)
-  const ring = new Mesh(
-    new TorusGeometry(2.15, 0.045, 6, 36),
-    new MeshBasicMaterial({ color: '#f4e6bb', transparent: true, opacity: 0.28, side: DoubleSide }),
-  )
-  ring.rotation.x = Math.PI / 2.4
-  group.add(ring)
-  const accent = new MeshStandardMaterial({ color: '#f2d49b', roughness: 0.62, emissive: '#8a5a2a', emissiveIntensity: 0.1 })
-  const add = (geometry: BufferGeometry, x: number, z: number): Mesh => {
-    const mesh = new Mesh(geometry, accent)
-    mesh.position.set(x, 1.85, z)
-    mesh.userData = { type: 'planetLandmark', subject: subject.subject }
-    group.add(mesh)
-    return mesh
-  }
-  switch (subject.landmark) {
-    case 'book-tree':
-      add(new BoxGeometry(0.52, 0.12, 0.36), -0.2, 0); add(new ConeGeometry(0.28, 0.62, 8), 0.35, 0.1); break
-    case 'geometry':
-      add(new ConeGeometry(0.32, 0.68, 4), -0.28, 0.1); add(new CylinderGeometry(0.26, 0.26, 0.22, 6), 0.32, -0.08); break
-    case 'letter-house':
-      add(new BoxGeometry(0.42, 0.6, 0.14), 0, 0); break
-    case 'balance':
-      add(new CylinderGeometry(0.06, 0.06, 0.7, 8), 0, 0); add(new BoxGeometry(0.78, 0.07, 0.07), 0, 0).position.y = 2.25; break
-    case 'palette':
-      add(new CylinderGeometry(0.36, 0.36, 0.12, 14), 0, 0); break
-    case 'track': {
-      const track = add(new TorusGeometry(0.36, 0.1, 6, 20), 0, 0); track.rotation.x = Math.PI / 2; break
+  const flowerCount = closeUp ? 28 : 12
+  const flowerPositions = Array.from({ length: flowerCount }, (_, index) => {
+    const angle = (index / flowerCount) * Math.PI * 2 + seed * 0.00003
+    const radiusX = closeUp ? 1.45 + (index % 5) * 0.24 : 0.82 + (index % 3) * 0.15
+    const radiusZ = closeUp ? 1.05 + (index % 4) * 0.18 : 0.65 + (index % 3) * 0.12
+    return {
+      x: Math.cos(angle) * radiusX,
+      y: closeUp ? 0.18 : 0.18,
+      z: Math.sin(angle) * radiusZ,
+      scale: (closeUp ? 0.85 : 0.6) + ((seed + index) % 3) * 0.14,
     }
-    case 'house':
-      add(new BoxGeometry(0.5, 0.5, 0.42), 0, 0); add(new ConeGeometry(0.4, 0.34, 4), 0, 0).position.y = 2.254; break
-    case 'robot':
-      add(new BoxGeometry(0.42, 0.42, 0.32), 0, 0); add(new BoxGeometry(0.34, 0.16, 0.08), 0, -0.18).position.y = 2.21; break
-    default:
-      add(new IcosahedronGeometry(0.32, 0), 0, 0)
-  }
-  if (assets) {
-    const decor = assets.glbs.get('planet-decor')
-    const artName = subject.landmark === 'book-tree' ? 'Book'
-      : subject.landmark === 'geometry' ? 'GeometryBlock'
-        : subject.landmark === 'letter-house' ? 'LetterPlate'
-          : subject.landmark === 'balance' ? 'ScalePost'
-            : subject.landmark === 'palette' ? 'Palette'
-              : subject.landmark === 'track' ? 'Track'
-                : subject.landmark === 'house' ? 'HouseBody'
-                  : subject.landmark === 'robot' ? 'RobotBody' : 'UnknownSeed'
-    const clone = addArtClone(group, decor, artName, {
-      type: 'planetArt', subject: subject.subject,
-    }, { x: 0, y: 1.85, z: 0 }, 1.9)
-    if (clone) clone.name = artName
-  }
-  group.add(addStateMarker(group, subject.families[0]?.status ?? 'available', 1.75))
-  return group
+  })
+  addInstances(
+    group,
+    new IcosahedronGeometry(0.08, 0),
+    new MeshStandardMaterial({ color: '#ff9ebb', roughness: 0.72 }),
+    flowerPositions,
+    'islandFlower',
+  )
+
+  const bushCount = closeUp ? 14 : 6
+  const bushPositions = Array.from({ length: bushCount }, (_, index) => {
+    const angle = (index / bushCount) * Math.PI * 2 + 0.3
+    const rx = closeUp ? 1.85 + (index % 3) * 0.2 : 0.96
+    const rz = closeUp ? 1.25 + (index % 3) * 0.14 : 0.74
+    return {
+      x: Math.cos(angle) * rx,
+      y: closeUp ? 0.2 : 0.18,
+      z: Math.sin(angle) * rz,
+      scale: closeUp ? 0.85 + (index % 3) * 0.15 : 0.55,
+    }
+  })
+  addInstances(
+    group,
+    new SphereGeometry(0.16, 8, 6),
+    new MeshStandardMaterial({ color: '#78c97f', roughness: 0.9 }),
+    bushPositions,
+    'islandGrassPatch',
+  )
 }
 
 function buildIsland(
@@ -282,104 +773,195 @@ function buildIsland(
   subject: string,
   subjectFamilies: UniverseModel['subjects'][number]['families'] = [family],
   assets?: UniverseAssetSet,
+  closeUp = false,
+  sprites?: UniverseSpriteTextures,
 ): Group {
   const group = new Group()
   const positions = layoutPlanet(subject, subjectFamilies.map((item) => ({
     id: item.id, domain: item.domain, topicCount: item.stages.length,
   })))
   const position = positions.find((item) => item.id === family.id) ?? positions[0]
-  group.position.set(position.x, position.y + 1.4, position.z)
+  group.position.set(position.x, position.y, position.z)
   const style = STATE_STYLE[family.status]
-  const landmarkId = subject
+  const isHeroDomain = !closeUp && /fraction|分数/i.test(family.domain)
+  const islandScale = closeUp ? 1.0 : isHeroDomain ? 1.15 : 0.92
+
+  // Faceted layered rocky cliff underside
+  const rockHeight = closeUp ? 2.6 : 1.55
+  const rockRadius = closeUp ? 2.25 : 1.38
   const rock = new Mesh(
-    new ConeGeometry(1.85, 1.5, 9),
-    new MeshStandardMaterial({ color: '#8e7465', roughness: 0.9, flatShading: true }),
+    new ConeGeometry(rockRadius, rockHeight, closeUp ? 11 : 9),
+    new MeshStandardMaterial({ color: '#8a5c48', roughness: 0.92, flatShading: true, map: surfaceTexture('rock') ?? undefined }),
   )
   rock.rotation.x = Math.PI
-  rock.position.y = -0.92
+  rock.position.y = closeUp ? -1.35 : -0.82
   rock.userData = { type: 'islandRock', islandId: family.id }
   group.add(rock)
-  const grass = new Mesh(
-    new CylinderGeometry(1.92, 1.76, 0.32, 12),
-    new MeshStandardMaterial({ color: '#74b98e', roughness: 0.82 }),
+
+  // Multi-strata rocky shelves for sculpted cliff depth
+  addInstances(
+    group,
+    new CylinderGeometry(closeUp ? 1.95 : 1.18, closeUp ? 1.55 : 0.92, closeUp ? 0.45 : 0.28, closeUp ? 12 : 9),
+    new MeshStandardMaterial({ color: '#a37159', roughness: 0.94, flatShading: true, map: surfaceTexture('rock') ?? undefined }),
+    Array.from({ length: 3 }, (_, index) => ({
+      x: 0,
+      y: (closeUp ? -0.35 : -0.25) - index * (closeUp ? 0.55 : 0.34),
+      z: 0,
+      scale: 1 - index * 0.2,
+      rotY: index * 0.42,
+    })),
+    'islandStrata',
   )
-  group.add(grass)
+
+  // Sculpted green grass plateau
+  const grassRadius = closeUp ? 2.45 : 1.52
+  const grassGeometry = new CylinderGeometry(grassRadius, grassRadius * 0.9, closeUp ? 0.32 : 0.24, 18, 1)
+  const grassPosition = grassGeometry.getAttribute('position')
+  for (let i = 0; i < grassPosition.count; i += 1) {
+    const x = grassPosition.getX(i)
+    const z = grassPosition.getZ(i)
+    const radius = Math.hypot(x, z)
+    if (radius < 0.25) continue
+    const angle = Math.atan2(z, x)
+    const irregular = 1 + Math.sin(angle * 3 + stableSubjectIndex(family.id) * 0.001) * 0.08
+      + Math.cos(angle * 5 + stableSubjectIndex(subject) * 0.002) * 0.04
+    grassPosition.setX(i, x * irregular)
+    grassPosition.setZ(i, z * irregular * (closeUp ? 0.78 : 0.85))
+  }
+  grassPosition.needsUpdate = true
+  grassGeometry.computeVertexNormals()
+  const grass = new Mesh(
+    grassGeometry,
+    new MeshStandardMaterial({ color: '#63b870', roughness: 0.82, map: surfaceTexture('grass') ?? undefined }),
+  )
+  grass.position.y = 0.04
   group.userData = {
     type: 'island', islandId: family.id, visualState: family.status,
     shape: style.shape, glyph: style.glyph, glowColor: style.glow,
     displayName: family.domain || family.label,
   }
   grass.userData = { ...group.userData, type: 'islandSurface', displayName: family.domain || family.label }
+  group.add(grass)
 
-  // Domain-specific landmark silhouette: geometry, book, letters, balance,
-  // palette, track, house and robot. These are toy-scale primitives, not emoji.
-  const accent = new MeshStandardMaterial({ color: '#f2d49b', roughness: 0.62, emissive: '#8a5a2a', emissiveIntensity: 0.1 })
-  const add = (geometry: BufferGeometry, x: number, z: number, material: MeshStandardMaterial = accent): Mesh => {
-    const mesh = new Mesh(geometry, material)
-    mesh.position.set(x, 0.58, z)
-    mesh.userData = { type: 'landmark', subject: landmarkId, domain: family.domain }
-    group.add(mesh)
-    return mesh
+  addIslandFoliage(group, family.id, closeUp)
+
+  if (!closeUp) {
+    group.scale.setScalar(islandScale)
+    if (family.status === 'learning' || isHeroDomain) {
+      const rim = new Mesh(
+        new TorusGeometry(1.52, 0.045, 8, 36),
+        new MeshBasicMaterial({ color: '#ffe082', transparent: true, opacity: 0.75 }),
+      )
+      rim.rotation.x = Math.PI / 2
+      rim.scale.set(1, 0.85, 1)
+      rim.position.y = 0.1
+      rim.userData.type = 'islandHalo'
+      group.add(rim)
+    }
+    const kit = assets?.glbs.get('landmark-kit')
+    const spriteId = `domain-${domainSlug(family.domain)}`
+    if (sprites?.has(spriteId)) {
+      addSpriteArt(group, sprites, spriteId, { x: 0, y: 1.15, z: 0.15 }, 1.16)
+      const symbolByDomain: Record<string, string> = {
+        fractions: '1/2', decimal: '0.1', percentage: '%', ratio: '2:3',
+        geometry: '△', measurement: '↔', number: '123',
+      }
+      const domainKey = symbolByDomain[domainSlug(family.domain)]
+      const glyphColors: Record<string, string> = {
+        fractions: '#d94f9a', decimal: '#e39b2b', percentage: '#e8559a', ratio: '#2b8fc9',
+        geometry: '#2f8fd8', measurement: '#e07b3c', number: '#d24b4b',
+      }
+      if (domainKey) {
+        const slug = domainSlug(family.domain)
+        addGlyphPlate(group, domainKey, glyphColors[slug] ?? '#4a3b7c',
+          { x: 0, y: 1.05, z: 1.1 }, slug === 'percentage' ? 2.4 : 2.0)
+      }
+      if (kit) {
+        for (const art of group.children) {
+          if (art.userData.type === 'domainLandmarkArt') art.visible = false
+        }
+      }
+    } else if (kit) {
+      addArtByPrefix(group, kit, domainPrefix(family.domain), {
+        type: 'domainLandmarkArt', subject, domain: family.domain,
+      }, { x: 0, y: 0.14, z: 0 }, 1.65, true)
+    } else {
+      const landmarks = assets?.glbs.get('island-landmarks')
+      if (landmarks) {
+        addArtByPrefix(group, landmarks, `Landmark_${subject}`, {
+          type: 'islandArt', subject, domain: family.domain,
+        }, { x: 0, y: 0.14, z: 0 }, 1.2, true)
+      }
+    }
   }
-  if (/math|frac|geometry|number|ratio/i.test(`${subject} ${family.domain}`)) {
-    add(new ConeGeometry(0.22, 0.64, 4), -0.3, 0.1)
-    add(new CylinderGeometry(0.28, 0.28, 0.12, 6), 0.3, -0.1)
-  } else if (/english|vocab|grammar/i.test(`${subject} ${family.domain}`)) {
-    add(new BoxGeometry(0.32, 0.46, 0.12), -0.25, 0.05)
-    add(new BoxGeometry(0.28, 0.4, 0.12), 0.22, -0.05)
-  } else if (/chinese|literature|writing/i.test(`${subject} ${family.domain}`)) {
-    add(new BoxGeometry(0.5, 0.08, 0.34), 0, 0)
-    add(new ConeGeometry(0.2, 0.4, 8), 0, 0.1).position.y = 0.82
-  } else if (/ethic|law|moral/i.test(`${subject} ${family.domain}`)) {
-    add(new CylinderGeometry(0.06, 0.06, 0.62, 8), 0, 0)
-    add(new BoxGeometry(0.7, 0.06, 0.06), 0, 0).position.y = 0.9
-  } else if (/art|music|paint/i.test(`${subject} ${family.domain}`)) {
-    const palette = add(new CylinderGeometry(0.34, 0.34, 0.1, 16), 0, 0)
-    palette.rotation.x = 0.2
-  } else if (/pe|health|sport/i.test(`${subject} ${family.domain}`)) {
-    const track = add(new TorusGeometry(0.34, 0.1, 6, 20), 0, 0)
-    track.rotation.x = Math.PI / 2
-  } else if (/social|personal|community/i.test(`${subject} ${family.domain}`)) {
-    add(new BoxGeometry(0.5, 0.5, 0.42), 0, 0)
-    add(new ConeGeometry(0.38, 0.3, 4), 0, 0).position.y = 0.98
-  } else if (/tech|comput|robot|science/i.test(`${subject} ${family.domain}`)) {
-    add(new BoxGeometry(0.38, 0.38, 0.3), 0, 0)
-    add(new BoxGeometry(0.3, 0.16, 0.08), 0, -0.18).position.y = 0.82
-  } else {
-    add(new IcosahedronGeometry(0.34, 0), 0, 0)
-  }
-  const landmarks = assets?.glbs.get('island-landmarks')
-  addArtClone(group, landmarks, `Landmark_${landmarkId}`, {
-    type: 'islandArt', subject: landmarkId, domain: family.domain,
-  }, { x: 0, y: 0.9, z: 0 }, 2.3)
-  const ecology = new Group()
-  ecology.userData = { type: 'ecology', islandId: family.id }
-  const foliage = new MeshStandardMaterial({ color: '#6fb78d', roughness: 0.9, flatShading: true })
-  const stone = new MeshStandardMaterial({ color: '#a58f78', roughness: 0.9, flatShading: true })
-  for (let index = 0; index < 6; index += 1) {
-    const angle = (index / 6) * Math.PI * 2 + stableSubjectIndex(family.id) * 0.01
-    const mesh = new Mesh(index % 2 === 0 ? new ConeGeometry(0.16, 0.42, 6) : new IcosahedronGeometry(0.18, 0), index % 2 === 0 ? foliage : stone)
-    mesh.position.set(Math.cos(angle) * 1.05, 0.38, Math.sin(angle) * 0.72)
-    ecology.add(mesh)
-  }
-  group.add(ecology)
+
   return group
+}
+
+function addCloseUpWaterfallAndPath(closeUp: Group): void {
+  // Aqua pond pool on front-left rim
+  const pond = new Mesh(
+    new CylinderGeometry(0.55, 0.45, 0.08, 18),
+    new MeshStandardMaterial({ color: '#4cc4e0', emissive: '#1e7ba8', emissiveIntensity: 0.25, roughness: 0.25 }),
+  )
+  pond.position.set(-1.12, 0.18, 0.88)
+  pond.userData.type = 'decor'
+  closeUp.add(pond)
+
+  // Cascading cyan waterfall over front-left cliff edge
+  const waterMat = new MeshStandardMaterial({
+    color: '#63ddf2', emissive: '#279ac7', emissiveIntensity: 0.35, roughness: 0.2, transparent: true, opacity: 0.9,
+  })
+  const fall = new Mesh(new BoxGeometry(0.46, 2.35, 0.14), waterMat)
+  fall.position.set(-1.26, -0.95, 1.28)
+  fall.rotation.set(0.18, -0.25, 0)
+  fall.userData.type = 'decor'
+  closeUp.add(fall)
+
+  // White foam splash puffs at base of waterfall
+  const foamMat = new MeshBasicMaterial({ color: '#eef7ff', transparent: true, opacity: 0.72, depthWrite: false })
+  for (const [fx, fy, fz, fr] of [
+    [-1.35, -2.05, 1.48, 0.28],
+    [-1.12, -2.12, 1.55, 0.22],
+    [-1.52, -2.1, 1.35, 0.2],
+  ]) {
+    const foam = new Mesh(new SphereGeometry(fr, 10, 8), foamMat)
+    foam.position.set(fx, fy, fz)
+    foam.userData.type = 'decor'
+    closeUp.add(foam)
+  }
+
+  // Curved stepping stone path from back-left Cottage -> front-center Dome -> front-right Gate
+  const pathCurve = new CatmullRomCurve3([
+    new Vector3(-1.35, 0.19, -0.45),
+    new Vector3(-0.75, 0.19, 0.25),
+    new Vector3(-0.08, 0.19, 0.78),
+    new Vector3(0.75, 0.19, 0.72),
+    new Vector3(1.42, 0.19, 0.45),
+  ])
+  const stones = pathCurve.getPoints(14).map((pt) => ({
+    x: pt.x, y: pt.y, z: pt.z, scale: 1,
+  }))
+  addInstances(
+    closeUp,
+    new CylinderGeometry(0.16, 0.18, 0.05, 10),
+    new MeshStandardMaterial({ color: '#efe3c6', roughness: 0.85 }),
+    stones,
+    'path',
+  )
 }
 
 function buildStation(
   stage: UniverseModel['subjects'][number]['families'][number]['stages'][number],
   familyId: string,
-  assets?: UniverseAssetSet,
 ): Group {
   const group = new Group()
   const position = layoutIsland(familyId, [stage.difficulty])[0]
-  group.position.set(position.x, 0.72, position.z)
+  group.position.set(position.x, 0.22, position.z)
   const style = STATE_STYLE[stage.status]
   const body = new Mesh(
-    stage.difficulty === 3 ? new ConeGeometry(0.34, 0.9, 6)
-      : stage.difficulty === 2 ? new CylinderGeometry(0.32, 0.36, 0.72, 10)
-        : new CylinderGeometry(0.28, 0.32, 0.56, 10),
-    stateMaterial(stage.status),
+    new CylinderGeometry(0.32, 0.36, 0.45, 12),
+    new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   )
   body.userData = {
     type: 'stage', stageId: stage.id, islandId: familyId, topicId: stage.topicIds[0],
@@ -404,64 +986,91 @@ export function buildUniverseScene(
   model: UniverseModel,
   focusId?: string,
   assets?: UniverseAssetSet,
+  sprites?: UniverseSpriteTextures,
 ): UniverseScene {
   const root = new Group()
   root.name = `universe-${level}`
   addStarfield(root)
   const pickTargets: Object3D[] = []
+  const framingTargets: Object3D[] = []
   const disposed = new Set<Material>()
 
   if (level === 'universe') {
+    addSaturnBackground(root)
+    addStarSparkles(root)
+    addCreamCloudBanks(root)
+    addSoftClouds(root, [
+      { x: -4.2, y: -5.4, z: -3.8, sx: 2.2, sy: 0.8, opacity: 0.2 },
+      { x: 4.1, y: -4.8, z: -3.8, sx: 2.0, sy: 0.75, opacity: 0.18 },
+      { x: -4.5, y: 1.5, z: -4.8, sx: 1.8, sy: 0.65, opacity: 0.14 },
+      { x: 4.4, y: 2.2, z: -4.8, sx: 1.7, sy: 0.6, opacity: 0.14 },
+    ])
+
     const positions = layoutUniverse(model.subjects)
-    const byId = new Map(positions.map((position) => [position.id, position]))
-    for (const subject of model.subjects) {
-      const planet = buildPlanet(subject, assets, model.subjects.length)
+    const byId = new Map(positions.map((pos) => [pos.id, pos]))
+    const planetObjects = model.subjects.map((subject) => {
+      const planet = buildPlanet(subject, assets, sprites)
+      const pos = byId.get(subject.id)
+      if (pos) planet.position.set(pos.x, pos.y, pos.z)
       root.add(planet)
+      framingTargets.push(planet)
       planet.traverse((obj) => {
         if (obj.userData.type === 'planet') pickTargets.push(obj)
       })
+      return planet
+    })
+
+    if (!assets?.glbs.has('landmark-kit')) {
+      addProceduralPlanetLandmarks(root, planetObjects)
     }
-    addNavigationRoutes(root, positions)
+
+    addNavigationRoutes(root, planetObjects.map((planet) => planet.position))
+    const bridgePoints: number[] = []
     for (const bridge of model.bridges) {
-      const from = byId.get(bridge.from_subject)
-      const to = byId.get(bridge.to_subject)
+      const fromIndex = model.subjects.findIndex((s) => s.id === bridge.from_subject)
+      const toIndex = model.subjects.findIndex((s) => s.id === bridge.to_subject)
+      const from = planetObjects[fromIndex]?.position
+      const to = planetObjects[toIndex]?.position
       if (!from || !to) continue
-      addRoute(root, from, to, 'bridge', {
-        sourceType: bridge.source_type,
-        edgeCount: bridge.edge_count,
-        fromDomain: bridge.from_cluster_domain,
-        toDomain: bridge.to_cluster_domain,
-      })
+      bridgePoints.push(from.x, from.y, from.z - 0.3, to.x, to.y, to.z - 0.3)
+    }
+    if (bridgePoints.length) {
+      const bridgeGeometry = new BufferGeometry()
+      bridgeGeometry.setAttribute('position', new Float32BufferAttribute(bridgePoints, 3))
+      const bridges = new LineSegments(
+        bridgeGeometry,
+        new LineBasicMaterial({ color: '#e6ceff', transparent: true, opacity: 0.55, depthWrite: false, fog: false }),
+      )
+      bridges.userData = {
+        type: 'bridge', count: model.bridges.length,
+        sourceTypes: [...new Set(model.bridges.map((b) => b.source_type))],
+        edgeCount: model.bridges.reduce((sum, b) => sum + b.edge_count, 0),
+      }
+      root.add(bridges)
     }
   } else if (level === 'planet') {
     const subject = model.subjects.find((item) => item.subject === focusId) ?? model.subjects[0]
-    const clouds = new InstancedMesh(
-      new SphereGeometry(0.45, 8, 6),
-      new MeshBasicMaterial({ color: '#d8d8f5', transparent: true, opacity: 0.12, depthWrite: false }),
-      18,
-    )
-    clouds.userData = { type: 'cloud' }
-    const cloudMatrix = new Matrix4()
-    for (let index = 0; index < 18; index += 1) {
-      const angle = (index / 18) * Math.PI * 2
-      const radius = 7.2 + (index % 3) * 1.2
-      cloudMatrix.makeTranslation(Math.cos(angle) * radius, -3.2 + (index % 4) * 0.8, Math.sin(angle) * radius)
-      clouds.setMatrixAt(index, cloudMatrix)
-    }
-    clouds.instanceMatrix.needsUpdate = true
-    root.add(clouds)
+    addSoftClouds(root, [
+      { x: -3.6, y: -3.8, z: -3.5, sx: 2.1, sy: 0.72, opacity: 0.24 },
+      { x: 3.4, y: -3.9, z: -3.5, sx: 2.2, sy: 0.75, opacity: 0.22 },
+      { x: -3.8, y: 2.6, z: -4.2, sx: 1.8, sy: 0.62, opacity: 0.16 },
+      { x: 3.6, y: 0.8, z: -4.2, sx: 1.7, sy: 0.6, opacity: 0.15 },
+    ])
 
     for (const family of subject?.families ?? []) {
-      const island = buildIsland(family, subject.subject, subject.families, assets)
+      const island = buildIsland(family, subject.subject, subject.families, assets, false, sprites)
       root.add(island)
+      framingTargets.push(island)
       island.traverse((obj) => {
         if (obj.userData.type === 'island') pickTargets.push(obj)
       })
     }
     const islands = collectIslands(root)
     if (islands.length > 1) {
-      for (let index = 0; index < islands.length - 1; index += 1) {
-        addRoute(root, islands[index].position, islands[index + 1].position, 'navigationOrbit')
+      // Order along vertical top-to-bottom progression so arrows flow naturally like panel B.
+      const ordered = [...islands].sort((a, b) => b.position.y - a.position.y)
+      for (let i = 0; i < ordered.length - 1; i += 1) {
+        addRoute(root, ordered[i].position, ordered[i + 1].position, 'navigationOrbit', {}, true)
       }
       const byId = new Map(islands.map((island) => [String(island.userData.islandId), island]))
       const familyByTopic = new Map<string, string>()
@@ -478,63 +1087,141 @@ export function buildUniverseScene(
           strength: dependency.strength,
           from: from.userData.islandId,
           to: to.userData.islandId,
-        })
+        }, true)
       }
     }
   } else {
-    const subject = model.subjects.find((item) => item.families.some((family) => family.id === focusId))
+    const subject = model.subjects.find((item) => item.families.some((f) => f.id === focusId))
     const family = subject?.families.find((item) => item.id === focusId)
     const island = buildIsland({
       id: focusId ?? '',
       domain: family?.domain ?? '',
       label: family?.label ?? '',
       status: family?.status ?? 'available',
-      stages: [],
-    }, subject?.subject ?? '', family ? [family] : [])
-    island.scale.setScalar(1.8)
-    island.position.set(0, 0.2, 0)
-    root.add(island)
-    const path = new Mesh(
-      new BoxGeometry(2.2, 0.08, 0.22),
-      new MeshStandardMaterial({ color: '#d9c9a3', roughness: 0.9 }),
-    )
-    path.position.set(0, 0.72, 0)
-    path.userData.type = 'path'
-    root.add(path)
-    const rockMat = new MeshStandardMaterial({ color: '#9b846b', roughness: 0.9, flatShading: true })
-    const leafMat = new MeshStandardMaterial({ color: '#6fb78d', roughness: 0.85, flatShading: true })
-    for (let i = 0; i < 6; i += 1) {
-      const angle = (i / 6) * Math.PI * 2
-      const decor = new Mesh(i % 2 === 0 ? new ConeGeometry(0.12, 0.34, 6) : new IcosahedronGeometry(0.13, 0), i % 2 === 0 ? leafMat : rockMat)
-      decor.position.set(Math.cos(angle) * 0.78, 0.78, Math.sin(angle) * 0.35)
-      decor.userData.type = 'decor'
-      root.add(decor)
+      stages: family?.stages ?? [],
+    }, subject?.subject ?? '', subject?.families ?? [], assets, true, sprites)
+
+    const closeUp = new Group()
+    closeUp.scale.setScalar(2.65)
+    closeUp.position.set(0, 0.1, 0)
+    island.position.set(0, 0, 0)
+    // The close-up landmarks are children of `island`, so the whole island group is the
+    // correct framing subject. Without this, island-level framing fell back to the tiny
+    // stage colliders and cropped the outer cottage / lock gate at tablet width.
+    framingTargets.push(island)
+    closeUp.add(island)
+    root.add(closeUp)
+
+    addSoftClouds(root, [
+      { x: -4.4, y: -4.6, z: -2.5, sx: 2.3, sy: 0.78, opacity: 0.25 },
+      { x: 4.2, y: -4.8, z: -2.5, sx: 2.2, sy: 0.76, opacity: 0.24 },
+    ])
+    addCloseUpWaterfallAndPath(closeUp)
+
+    const kit = assets?.glbs.get('landmark-kit')
+    const stages = family?.stages ?? []
+    const stageCoords = [
+      { x: -1.42, y: 0.18, z: -0.45 },
+      { x: -0.08, y: 0.18, z: 0.78 },
+      { x: 1.48, y: 0.18, z: 0.42 },
+    ]
+
+    if (kit && !sprites?.has('closeup-cottage')) {
+      // Station 1: Cream Cottage (Back-Left)
+      addArtByPrefix(closeUp, kit, 'CloseUp_Cottage_', {
+        type: 'closeUpLandmarkArt', landmark: 'cottage',
+      }, stageCoords[0], 1.15, true)
     }
-    const allPositions = layoutIsland(focusId ?? '', (family?.stages ?? []).map((stage) => stage.difficulty))
-    for (const [index, stage] of (family?.stages ?? []).entries()) {
-      const position = allPositions[index] ?? { x: 0, y: 0, z: 0 }
-      const station = buildStation(stage, focusId ?? '', assets)
+    if (kit && !sprites?.has('closeup-dome')) {
+      // Station 2: Lake-Blue Dome Pavilion (Front-Center)
+      addArtByPrefix(closeUp, kit, 'CloseUp_Dome_', {
+        type: 'closeUpLandmarkArt', landmark: 'dome',
+      }, stageCoords[1], 1.08, true)
+    }
+    if (kit && !sprites?.has('closeup-gate')) {
+      // Station 3: Stone Lock Gate (Front-Right)
+      addArtByPrefix(closeUp, kit, 'CloseUp_Gate_', {
+        type: 'closeUpLockGate', landmark: 'gate',
+      }, stageCoords[2], 1.05, true)
+    }
+    const closeUpMonumentId = 'closeup-monument'
+    if (kit && !sprites?.has(closeUpMonumentId)) {
+      // Theme Monument (Back-Right, unobstructed)
+      const monumentPrefix = /decimal|小数/i.test(family?.domain ?? '')
+        ? 'Domain_Decimal_'
+        : /percent|百分/i.test(family?.domain ?? '')
+          ? 'Domain_Percentage_'
+          : /ratio|比例/i.test(family?.domain ?? '')
+            ? 'Domain_Ratio_'
+            : /geometry|几何/i.test(family?.domain ?? '')
+              ? 'Domain_Geometry_'
+              : 'CloseUp_FractionMonument_'
+      addArtByPrefix(closeUp, kit, monumentPrefix, {
+        type: 'closeUpFractionMonument', landmark: 'monument',
+      }, { x: 1.15, y: 0.18, z: -0.95 }, 1.25, true)
+    }
+    if (sprites?.has('closeup-cottage')) {
+      addSpriteArt(closeUp, sprites, 'closeup-cottage', stageCoords[0], 1.46)
+    }
+    if (sprites?.has('closeup-dome')) {
+      addSpriteArt(closeUp, sprites, 'closeup-dome', stageCoords[1], 1.08)
+    }
+    if (sprites?.has('closeup-gate')) {
+      addSpriteArt(closeUp, sprites, 'closeup-gate', stageCoords[2], 1.46)
+    }
+    if (sprites?.has(closeUpMonumentId)) {
+      addSpriteArt(closeUp, sprites, closeUpMonumentId, { x: 1.15, y: 0.18, z: -0.95 }, 1.3)
+    }
+    if (!kit && !sprites?.has(closeUpMonumentId)) {
+      // Fallback placeholders for unit tests without landmark-kit
+      const monument = new Mesh(new CylinderGeometry(0.45, 0.45, 0.14, 18), new MeshStandardMaterial({ color: '#f6e3b4' }))
+      monument.position.set(1.15, 0.35, -0.95)
+      monument.userData.type = 'closeUpFractionMonument'
+      closeUp.add(monument)
+    }
+    if (!kit && !sprites?.has('closeup-gate')) {
+      const gate = new Mesh(new BoxGeometry(0.45, 0.55, 0.18), new MeshStandardMaterial({ color: '#b7aa9b' }))
+      gate.position.set(1.48, 0.45, 0.42)
+      gate.userData.type = 'closeUpLockGate'
+      closeUp.add(gate)
+    }
+
+    for (const [index, stage] of stages.entries()) {
+      const coord = stageCoords[index] ?? { x: (index - 1) * 0.9, y: 0.18, z: 0 }
+      const station = buildStation(stage, focusId ?? '')
       station.position.set(0, 0, 0)
+
       const pedestal = new Mesh(
-        new CylinderGeometry(0.32, 0.38, 0.12, 10),
-        new MeshStandardMaterial({ color: '#e4d2a8', roughness: 0.82 }),
+        new CylinderGeometry(0.42, 0.48, 0.08, 16),
+        new MeshStandardMaterial({
+          color: stage.status === 'learning' ? '#6fd6c8' : stage.status === 'mastered' ? '#f2cb63' : '#e4d2a8',
+          emissive: stage.status === 'learning' ? '#36b5a5' : '#000000',
+          emissiveIntensity: stage.status === 'learning' ? 0.35 : 0,
+          roughness: 0.72,
+        }),
       )
-      pedestal.position.set(position.x, 0.76, position.z)
+      pedestal.position.set(coord.x, 0.18, coord.z)
       pedestal.userData.type = 'stagePedestal'
-      root.add(pedestal)
+      closeUp.add(pedestal)
+
       const body = station.children.find((child) => (child as Mesh).isMesh && (child as Object3D).userData.type === 'stage') as Mesh | undefined
-      body?.scale.setScalar(1.6)
-      body?.position.set(position.x, 0.86, position.z)
+      body?.scale.setScalar(1.0)
+      body?.position.set(coord.x, 0.42, coord.z)
       station.userData.displayName = `stage-${stage.difficulty}`
-      root.add(station)
+      closeUp.add(station)
       station.traverse((obj) => {
         if (obj.userData.type === 'stage') pickTargets.push(obj)
       })
-      const stations = assets?.glbs.get('stage-stations')
-      const artName = stage.difficulty >= 3 ? 'StageChallenge' : stage.difficulty === 2 ? 'StageAdvanced' : 'StageBasic'
-      addArtClone(root, stations, artName, {
-        type: 'stageArt', stageId: stage.id, islandId: focusId ?? '',
-      }, { x: position.x, y: 0.9, z: position.z }, 2.0)
+
+      if (!kit) {
+        const stationGlb = assets?.glbs.get('stage-stations')
+        if (stationGlb) {
+          const artName = stage.difficulty >= 3 ? 'StageChallenge' : stage.difficulty === 2 ? 'StageAdvanced' : 'StageBasic'
+          addArtByPrefix(closeUp, stationGlb, artName, {
+            type: 'stageArt', stageId: stage.id, islandId: focusId ?? '',
+          }, { x: coord.x, y: 0.25, z: coord.z }, 0.7, true)
+        }
+      }
     }
   }
 
@@ -550,11 +1237,13 @@ export function buildUniverseScene(
   return {
     root,
     pickTargets,
+    framingTargets,
     getBounds: () => {
       const bounds = new Box3()
       root.traverse((obj) => {
         const type = String(obj.userData.type ?? '')
-        if (['planet', 'island', 'stage', 'stateMarker', 'planetLandmark'].includes(type)) bounds.expandByObject(obj)
+        if (!type || type === 'star' || type === 'starSparkle' || type === 'cloud' || type === 'cloudBank' || type === 'navigationOrbit' || type === 'spriteArt') return
+        bounds.expandByObject(obj)
       })
       return bounds.isEmpty() ? new Box3().setFromObject(root) : bounds
     },
@@ -579,4 +1268,7 @@ export function buildUniverseScene(
 
 export function disposeScene(scene: UniverseScene): void {
   scene.dispose()
+  releaseGeneratedArt()
+  surfaceTextures.forEach((texture) => texture.dispose())
+  surfaceTextures.clear()
 }

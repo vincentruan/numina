@@ -32,6 +32,30 @@
             </span>
           </button>
 
+          <!-- Mastery + study-time summary -->
+          <div class="progress-summary" data-test="progress-summary">
+            <div class="progress-summary__item">
+              <span class="progress-summary__value">{{ progressSummary?.mastered_count ?? 0 }}</span>
+              <span class="progress-summary__label">{{ t('learning.progress.masteredCount') }}</span>
+            </div>
+            <div class="progress-summary__item">
+              <span class="progress-summary__value">{{ progressSummary?.learning_count ?? 0 }}</span>
+              <span class="progress-summary__label">{{ t('learning.progress.learningCount') }}</span>
+            </div>
+            <div class="progress-summary__item">
+              <span class="progress-summary__value">{{ progressSummary?.available_count ?? 0 }}</span>
+              <span class="progress-summary__label">{{ t('learning.progress.availableCount') }}</span>
+            </div>
+            <div class="progress-summary__item">
+              <span class="progress-summary__value">{{ progressSummary?.total_study_minutes ?? 0 }}</span>
+              <span class="progress-summary__label">{{ t('learning.progress.totalMinutes') }}</span>
+            </div>
+            <div class="progress-summary__item">
+              <span class="progress-summary__value">{{ progressSummary?.today_study_minutes ?? 0 }}</span>
+              <span class="progress-summary__label">{{ t('learning.progress.todayMinutes') }}</span>
+            </div>
+          </div>
+
           <!-- Up next recommendation card -->
           <div
             v-if="nextRecommendation"
@@ -85,7 +109,12 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { useRecommendationPath } from '@/composables/useRecommendationPath'
-import { getMyLearningMap, type ProgressResponse } from '@/api/learning'
+import {
+  getMyLearningMap,
+  getMyProgress,
+  type ChildProgressOverview,
+  type ProgressResponse,
+} from '@/api/learning'
 import RoleShimmer from '@/components/RoleShimmer.vue'
 
 const { t, locale } = useI18n()
@@ -96,6 +125,7 @@ const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const progressList = ref<ProgressResponse[]>([])
+const progressSummary = ref<ChildProgressOverview | null>(null)
 const router = useRouter()
 
 // --- Up next recommendation ---
@@ -155,8 +185,9 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const progress = await getMyLearningMap()
+    const [progress, summary] = await Promise.all([getMyLearningMap(), getMyProgress()])
     progressList.value = progress
+    progressSummary.value = summary
 
     await refreshRecommendations()
   } catch {
@@ -186,6 +217,32 @@ onMounted(async () => {
   padding: var(--space-md);
   background: var(--color-canvas);
   min-height: 100vh;
+}
+
+.progress-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.progress-summary__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-card);
+  text-align: center;
+}
+.progress-summary__value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.progress-summary__label {
+  font-size: 12px;
+  color: var(--color-muted);
 }
 
 .page-title {

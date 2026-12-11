@@ -269,6 +269,23 @@ async def _orphan_recovery_observed_after_heartbeat(record: RunRecord) -> bool:
 
 
 # [Integrated with Numina Multi-Tenant] — family_id in metadata
+# Apps that have a dedicated backend trigger endpoint. Frontend callers must
+# use that endpoint instead of dispatching these apps directly.
+_BACKEND_ONLY_APPS = frozenset(
+    {
+        "asset-report",
+        "import-parse",
+        "finance-coach",
+        "wish-advice",
+        "dashboard-narrative",
+        "literacy-weekly-report",
+        "learning-tutor",
+        "learning-smart-tutor",
+        "learning-topic-generator",
+    }
+)
+
+
 def _app_rejected_error(*, status_code: int, app: str, reason: str) -> HTTPException:
     """Build an HTTPException rejecting a disallowed ``app`` dispatch value.
 
@@ -342,6 +359,19 @@ async def start_run(
     #   - any other value: 400.
     body_meta = getattr(body, "metadata", None) or {}
     app = body_meta.get("app", "numina") if isinstance(body_meta, dict) else "numina"
+    # LangGraph Platform clients may name the target with ``assistant_id``
+    # instead of ``metadata.app`` (or mirror it into metadata). Validate both
+    # fields so a browser caller cannot select a backend-only app just by
+    # using the SDK's wire field. Internal service-to-service calls bypass.
+    assistant_id = getattr(body, "assistant_id", None)
+    if isinstance(body_meta, dict):
+        assistant_id = body_meta.get("assistant_id") or assistant_id
+    if not internal and assistant_id in _BACKEND_ONLY_APPS:
+        raise _app_rejected_error(
+            status_code=409,
+            app=assistant_id,
+            reason="须经由后端触发端点，请勿直连 /runs/stream",
+        )
     if not internal and app == "asset-report":
         raise _app_rejected_error(
             status_code=409,
