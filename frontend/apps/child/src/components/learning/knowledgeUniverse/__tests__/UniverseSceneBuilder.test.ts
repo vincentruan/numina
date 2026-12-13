@@ -2,7 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { Box3, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, SphereGeometry, Texture, Vector3 } from 'three'
 import { buildUniverseScene, disposeScene } from '../UniverseSceneBuilder'
 import { UNIVERSE_SPRITES } from '../spriteManifest'
+import type { NuminaAssetKey, NuminaAssetSet } from '../NuminaAssetRuntime'
 import type { UniverseModel } from '../universeData'
+
+function fakeNuminaBundle(overrides: Partial<Record<NuminaAssetKey, Group>> = {}): NuminaAssetSet {
+  const groups = new Map<NuminaAssetKey, Group>()
+  const keys: NuminaAssetKey[] = [
+    'island', 'tree', 'cottage', 'book', 'fractionPie', 'planet', 'portal', 'observatory', 'balanceScale',
+  ]
+  for (const key of keys) groups.set(key, overrides[key] ?? new Group())
+  return {
+    groups,
+    animator: { register: vi.fn((root: Object3D) => root), unregister: vi.fn(), update: vi.fn(), dispose: vi.fn(), setReducedMotion: vi.fn() } as never,
+    get: (key: NuminaAssetKey) => groups.get(key) ?? null,
+    dispose: vi.fn(),
+  }
+}
 
 function model(): UniverseModel {
   return {
@@ -504,5 +519,94 @@ describe('knowledge universe planet landmark visibility', () => {
     position.setFromMatrixPosition(matrix)
     expect(position.y).toBeGreaterThan(0.8)
     disposeScene(scene)
+  })
+})
+
+describe('numina GLB visual layer', () => {
+  it('adds universe-level art without changing pick targets', () => {
+    const baseline = buildUniverseScene('universe', model())
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('universe', model(), undefined, undefined, undefined, bundle)
+
+    const art = collect(scene.root, (obj) => obj.userData.type === 'numinaArt')
+    expect(art.length).toBeGreaterThan(0)
+    expect(scene.pickTargets).toHaveLength(baseline.pickTargets.length)
+    expect(scene.pickTargets.some((obj) => obj.userData.numinaInstance)).toBe(false)
+    expect(scene.numinaAnimator).toBe(bundle.animator)
+    disposeScene(baseline)
+    disposeScene(scene)
+  })
+
+  it('places fraction-pie art on the mathematics fraction island', () => {
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('planet', model(), 'mathematics', undefined, undefined, bundle)
+
+    const art = collect(scene.root, (obj) => obj.userData.type === 'numinaArt')
+      .filter((obj) => obj.userData.numinaAsset === 'fractionPie')
+    expect(art.length).toBeGreaterThan(0)
+    expect(scene.pickTargets.every((obj) => !obj.userData.numinaInstance)).toBe(true)
+    disposeScene(scene)
+  })
+
+  it('places book, fraction-pie and portal art at the three stages', () => {
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('island', model(), 'mathematics:Fractions', undefined, undefined, bundle)
+    const art = collect(scene.root, (obj) => obj.userData.type === 'numinaArt')
+      .map((obj) => obj.userData.numinaAsset)
+
+    expect(art).toEqual(expect.arrayContaining(['cottage', 'fractionPie', 'portal']))
+    expect(scene.pickTargets).toHaveLength(3)
+    expect(scene.pickTargets.some((obj) => obj.userData.type === 'numinaArt')).toBe(false)
+    disposeScene(scene)
+  })
+
+  it('combines subject-specific models in the universe view', () => {
+    const source = model()
+    source.subjects.push(
+      {
+        id: 'chinese', subject: 'chinese', level: 1, totalCount: 1, masteredCount: 0,
+        landmark: 'book-tree', accent: '#fff', domains: [], families: [],
+      },
+      {
+        id: 'information_technology', subject: 'information_technology', level: 1,
+        totalCount: 1, masteredCount: 0, landmark: 'gear', accent: '#fff', domains: [], families: [],
+      },
+    )
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('universe', source, undefined, undefined, undefined, bundle)
+    const artBySubject = new Map<string, string[]>()
+    for (const obj of collect(scene.root, (item) => item.userData.type === 'numinaArt')) {
+      const parent = obj.parent?.userData.subject as string | undefined
+      if (!parent) continue
+      const keys = artBySubject.get(parent) ?? []
+      keys.push(String(obj.userData.numinaAsset))
+      artBySubject.set(parent, keys)
+    }
+
+    expect(artBySubject.get('chinese')).toEqual(expect.arrayContaining(['book', 'cottage']))
+    expect(artBySubject.get('mathematics')).toEqual(expect.arrayContaining(['balanceScale', 'fractionPie']))
+    expect(artBySubject.get('information_technology')).toEqual(expect.arrayContaining(['observatory', 'planet']))
+    disposeScene(scene)
+  })
+
+  it('uses a ringed planet for ratio domains on mathematics islands', () => {
+    const source = model()
+    source.subjects[0].families[0].domain = 'Ratio'
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('planet', source, 'mathematics', undefined, undefined, bundle)
+    const ratioArt = collect(scene.root, (obj) => obj.userData.type === 'numinaArt')
+      .filter((obj) => obj.userData.numinaAsset === 'planet')
+    expect(ratioArt.length).toBeGreaterThan(0)
+    disposeScene(scene)
+  })
+
+  it('keeps the scene-owned bundle alive for later rebuilds', () => {
+    const bundle = fakeNuminaBundle()
+    const scene = buildUniverseScene('planet', model(), 'mathematics', undefined, undefined, bundle)
+
+    disposeScene(scene)
+
+    expect(collect(scene.root, (obj) => obj.userData.type === 'numinaArt')).toHaveLength(0)
+    expect(bundle.dispose).not.toHaveBeenCalled()
   })
 })

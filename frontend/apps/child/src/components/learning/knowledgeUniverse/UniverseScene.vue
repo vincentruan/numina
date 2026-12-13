@@ -42,6 +42,12 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { useSceneLifecycle } from '../scene3d/useSceneLifecycle'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 import { buildUniverseScene, disposeScene, type UniverseSceneLevel } from './UniverseSceneBuilder'
+import {
+  NuminaAssetLibrary,
+  prepareNuminaAssets,
+  type NuminaAssetKey,
+  type NuminaAssetSet,
+} from './NuminaAssetRuntime'
 import type { UniverseModel } from './universeData'
 import { landmarkFor } from './subjectLandmarks'
 import UniverseHud from './UniverseHud.vue'
@@ -77,6 +83,9 @@ const renderBackend = ref<'webgpu' | 'webgl2' | 'unavailable'>('unavailable')
 const sceneLevel = ref<'universe' | 'planet' | 'island' | 'none'>('none')
 let assets: UniverseAssetSet | null = null
 let textures: UniverseSpriteTextures | null = null
+let numina: NuminaAssetSet | null = null
+const numinaLibrary = new NuminaAssetLibrary()
+const NUMINA_KEYS: readonly NuminaAssetKey[] = ['island', 'tree', 'cottage', 'book', 'fractionPie', 'planet', 'portal', 'observatory', 'balanceScale']
 const lifecycle = useSceneLifecycle()
 const labels = ref<UniverseNodeLabel[]>([])
 const DRAG_THRESHOLD = 10
@@ -445,7 +454,7 @@ function rebuildWorld(renderScene: Scene, activeCamera: PerspectiveCamera, conta
     disposeScene(world)
     world = null
   }
-  world = buildUniverseScene(props.level, props.model, props.focusId, assets ?? undefined, textures ?? undefined)
+  world = buildUniverseScene(props.level, props.model, props.focusId, assets ?? undefined, textures ?? undefined, numina ?? undefined)
   sceneLevel.value = props.level
   renderScene.add(world.root)
   renderScene.updateMatrixWorld(true)
@@ -566,6 +575,21 @@ async function mountScene(): Promise<void> {
     textures = null
     return
   }
+  const coarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  numina = await prepareNuminaAssets(NUMINA_KEYS, {
+    library: numinaLibrary,
+    castShadow: !coarsePointer,
+    receiveShadow: !coarsePointer,
+  })
+  if (currentGeneration !== generation) {
+    assets.dispose()
+    textures.forEach((texture) => texture.dispose())
+    numina.dispose()
+    assets = null
+    textures = null
+    numina = null
+    return
+  }
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.0
   const renderScene = new Scene()
@@ -584,6 +608,7 @@ async function mountScene(): Promise<void> {
   renderScene.add(fill)
   rebuildWorld(renderScene, camera, container)
   const frameCamera = camera
+  let lastNuminaFrameAt = 0
   lifecycle.mount(canvas, container, {
     THREE: await import('three'),
     scene: renderScene,
@@ -595,7 +620,12 @@ async function mountScene(): Promise<void> {
       recordFrameTime(performance.now())
       publishMetrics()
     },
-    onFrame: () => maybeRefreshLabels(),
+    onFrame: (now: number) => {
+      maybeRefreshLabels()
+      const delta = lastNuminaFrameAt > 0 ? (now - lastNuminaFrameAt) / 1000 : 0
+      lastNuminaFrameAt = now
+      world?.numinaAnimator?.update(delta)
+    },
     onContextLost: () => {
       renderBackend.value = 'unavailable'
       emitRendererState()
@@ -622,6 +652,9 @@ function dispose(): void {
   cameraController = null
   if (world) disposeScene(world)
   world = null
+  numina?.dispose()
+  numina = null
+  void numinaLibrary.dispose()
   renderSceneRef = null
   assets?.dispose()
   assets = null

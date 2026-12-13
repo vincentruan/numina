@@ -1,0 +1,45 @@
+{
+  "format": "numina-pbr-palette-v1",
+  "colorSpace": "sRGB",
+  "materials": {
+    "grass": {
+      "baseColor": "#75AE5B",
+      "roughness": 0.92,
+      "metalness": 0.0,
+      "texture": "../textures/grass-painted.png"
+    },
+    "rock": {
+      "baseColor": "#8F6F70",
+      "roughness": 0.96,
+      "metalness": 0.0,
+      "texture": "../textures/rock-painted.png"
+    },
+    "storybookWood": {
+      "baseColor": "#A66F4C",
+      "roughness": 0.82,
+      "metalness": 0.0,
+      "texture": "../textures/storybook-wood.png"
+    },
+    "magicFabric": {
+      "baseColor": "#6964A9",
+      "roughness": 0.58,
+      "metalness": 0.05,
+      "texture": "../textures/magic-fabric.png"
+    },
+    "gold": {
+      "baseColor": "#F4BB4B",
+      "roughness": 0.36,
+      "metalness": 0.55
+    },
+    "water": {
+      "baseColor": "#48C2DC",
+      "roughness": 0.22,
+      "metalness": 0.08
+    },
+    "cream": {
+      "baseColor": "#FFE8BE",
+      "roughness": 0.78,
+      "metalness": 0.0
+    }
+  }
+}

@@ -40,6 +40,7 @@ import { UNIVERSE_SPRITES } from './spriteManifest'
 import type { UniverseModel, UniverseStatus } from './universeData'
 import type { UniverseAssetSet } from './UniverseAssets'
 import type { UniverseSpriteTexture } from './UniverseSprites'
+import type { NuminaAssetKey, NuminaAssetSet, NuminaMotion } from './NuminaAssetRuntime'
 
 export type UniverseSceneLevel = 'universe' | 'planet' | 'island'
 
@@ -50,8 +51,59 @@ export interface UniverseScene {
   pickTargets: Object3D[]
   /** Whole world groups, used for framing: pick colliders are much smaller than the art. */
   framingTargets: Object3D[]
+  numinaAnimator?: NuminaAssetSet['animator']
   dispose(): void
   getBounds(): Box3
+}
+
+function attachNuminaArt(
+  parent: Object3D,
+  bundle: NuminaAssetSet | undefined,
+  key: NuminaAssetKey,
+  position: { x: number; y: number; z: number },
+  scale: number,
+  motion: NuminaMotion,
+  linkId: string,
+): void {
+  const source = bundle?.get(key)
+  if (!source) return
+  const art = source.clone(true)
+  art.position.set(position.x, position.y, position.z)
+  art.scale.setScalar(scale)
+  art.userData.type = 'numinaArt'
+  art.userData.numinaAsset = key
+  art.userData.numinaMotion = motion
+  art.userData.linkId = linkId
+  art.traverse((obj) => {
+    obj.userData.numinaInstance = true
+    if ((obj as Mesh).isMesh) obj.userData.sharedArt = true
+  })
+  bundle?.animator.register(art, motion)
+  parent.add(art)
+}
+
+function numinaKeyForSubject(subject: string): NuminaAssetKey[] {
+  if (subject === 'chinese') return ['book', 'cottage']
+  if (subject === 'mathematics') return ['balanceScale', 'fractionPie']
+  if (subject === 'ethics_law') return ['balanceScale', 'cottage']
+  if (subject === 'information_technology' || subject === 'science') return ['observatory', 'planet']
+  return ['tree', 'island']
+}
+
+function numinaKeyForDomain(domain: string): NuminaAssetKey {
+  const value = domain.toLowerCase()
+  if (/ratio|比例/.test(value)) return 'planet'
+  if (/fraction|分数|percent|百分|decimal|小数|geometry|几何/.test(value)) return 'fractionPie'
+  if (/law|道德|法治|balance/.test(value)) return 'balanceScale'
+  if (/science|technology|information|科学|信息|技术/.test(value)) return 'observatory'
+  if (/language|reading|chinese|english|语文|英语|阅读/.test(value)) return 'book'
+  return 'island'
+}
+
+function numinaKeyForStage(stage: { difficulty: number; status: UniverseStatus }): NuminaAssetKey {
+  if (stage.difficulty >= 3 || stage.status === 'locked') return 'portal'
+  if (stage.difficulty === 2) return 'fractionPie'
+  return 'cottage'
 }
 
 function spriteEntry(id: string) {
@@ -632,6 +684,7 @@ function buildPlanet(
   subject: UniverseModel['subjects'][number],
   assets?: UniverseAssetSet,
   sprites?: UniverseSpriteTextures,
+  numina?: NuminaAssetSet,
 ): Group {
   const group = new Group()
   const positions = layoutUniverse([subject])[0]
@@ -697,6 +750,12 @@ function buildPlanet(
   }
 
   group.userData.subject = subject.subject
+  const artKeys = numinaKeyForSubject(subject.subject)
+  for (const [index, key] of artKeys.entries()) {
+    attachNuminaArt(group, numina, key, {
+      x: index === 0 ? -0.45 : 0.45, y: 1.15, z: 0.5,
+    }, 0.42, index === 0 ? 'float' : subject.subject === 'mathematics' ? 'orbit' : 'sway', subject.subject)
+  }
   return group
 }
 
@@ -775,6 +834,7 @@ function buildIsland(
   assets?: UniverseAssetSet,
   closeUp = false,
   sprites?: UniverseSpriteTextures,
+  numina?: NuminaAssetSet,
 ): Group {
   const group = new Group()
   const positions = layoutPlanet(subject, subjectFamilies.map((item) => ({
@@ -895,9 +955,13 @@ function buildIsland(
     }
   }
 
+  if (!closeUp && numina) {
+    const key = numinaKeyForDomain(family.domain)
+    attachNuminaArt(group, numina, key, { x: 0.55, y: 0.85, z: 0.2 }, 0.62, key === 'fractionPie' ? 'orbit' : 'float', family.id)
+  }
+
   return group
 }
-
 function addCloseUpWaterfallAndPath(closeUp: Group): void {
   // Aqua pond pool on front-left rim
   const pond = new Mesh(
@@ -987,6 +1051,7 @@ export function buildUniverseScene(
   focusId?: string,
   assets?: UniverseAssetSet,
   sprites?: UniverseSpriteTextures,
+  numina?: NuminaAssetSet,
 ): UniverseScene {
   const root = new Group()
   root.name = `universe-${level}`
@@ -1009,7 +1074,7 @@ export function buildUniverseScene(
     const positions = layoutUniverse(model.subjects)
     const byId = new Map(positions.map((pos) => [pos.id, pos]))
     const planetObjects = model.subjects.map((subject) => {
-      const planet = buildPlanet(subject, assets, sprites)
+      const planet = buildPlanet(subject, assets, sprites, numina)
       const pos = byId.get(subject.id)
       if (pos) planet.position.set(pos.x, pos.y, pos.z)
       root.add(planet)
@@ -1058,7 +1123,7 @@ export function buildUniverseScene(
     ])
 
     for (const family of subject?.families ?? []) {
-      const island = buildIsland(family, subject.subject, subject.families, assets, false, sprites)
+      const island = buildIsland(family, subject.subject, subject.families, assets, false, sprites, numina)
       root.add(island)
       framingTargets.push(island)
       island.traverse((obj) => {
@@ -1099,7 +1164,7 @@ export function buildUniverseScene(
       label: family?.label ?? '',
       status: family?.status ?? 'available',
       stages: family?.stages ?? [],
-    }, subject?.subject ?? '', subject?.families ?? [], assets, true, sprites)
+    }, subject?.subject ?? '', subject?.families ?? [], assets, true, sprites, numina)
 
     const closeUp = new Group()
     closeUp.scale.setScalar(2.65)
@@ -1222,6 +1287,11 @@ export function buildUniverseScene(
           }, { x: coord.x, y: 0.25, z: coord.z }, 0.7, true)
         }
       }
+
+      const stageKey = numinaKeyForStage(stage)
+      attachNuminaArt(closeUp, numina, stageKey, {
+        x: coord.x, y: 0.36, z: coord.z,
+      }, stageKey === 'portal' ? 0.42 : 0.38, stageKey === 'portal' ? 'pulse' : 'float', stage.id)
     }
   }
 
@@ -1238,6 +1308,7 @@ export function buildUniverseScene(
     root,
     pickTargets,
     framingTargets,
+    numinaAnimator: numina?.animator,
     getBounds: () => {
       const bounds = new Box3()
       root.traverse((obj) => {
@@ -1249,6 +1320,14 @@ export function buildUniverseScene(
     },
     dispose: () => {
       pickTargets.length = 0
+      if (numina) {
+        root.traverse((obj) => {
+          if (obj.userData.type === 'numinaArt') numina.animator.unregister(obj)
+        })
+      }
+      root.traverse((obj) => {
+        if (obj.userData.type === 'numinaArt') obj.userData.numinaInstance = true
+      })
       root.traverse((obj) => {
         const mesh = obj as Mesh
         if (!mesh.geometry || mesh.userData.sharedArt) return

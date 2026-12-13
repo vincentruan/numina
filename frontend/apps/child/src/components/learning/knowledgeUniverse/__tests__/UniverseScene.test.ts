@@ -451,6 +451,15 @@ describe('knowledge universe collision-aware near labels', () => {
   })
 })
 
+describe('knowledge universe numina runtime wiring', () => {
+  it('prepares GLB assets and animates them from the existing frame callback', () => {
+    expect(component).toContain('prepareNuminaAssets')
+    expect(component).toContain('numinaAnimator?.update')
+    expect(component).not.toContain('requestAnimationFrame(')
+    expect(component).not.toContain('new WebGLRenderer')
+  })
+})
+
 describe('knowledge universe portrait camera elevation', () => {
   it('uses a higher camera for planet and island depth', () => {
     expect(component).toContain('targetY: -1.4, phi: Math.PI / 4.4 }')
