@@ -1,0 +1,310 @@
+[
+  {
+    "file": "cloud-puff.glb",
+    "triangles": 960,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 26492,
+    "sha256": "e204e6cf2265e8fd6724d1a357a34af1c6e87a745f03be928abb29c5bf98c793"
+  },
+  {
+    "file": "discovery-star.glb",
+    "triangles": 40,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 2364,
+    "sha256": "90974920eacaad1c7a7e15fd619600e1fb478d25a5a7db642033ac1cade3cda2"
+  },
+  {
+    "file": "landmark-cottage.glb",
+    "triangles": 2320,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 62692,
+    "sha256": "3cdc2d43f020de8805ebbfedd7785941c4ffe49b0ad7590e030eb56832424a80"
+  },
+  {
+    "file": "landmark-pavilion.glb",
+    "triangles": 2336,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 62776,
+    "sha256": "8be5f3a00a0a7afe8c18bd183a5bedf20df2254b307d06583a51ab5e041f0040"
+  },
+  {
+    "file": "landmark-portal.glb",
+    "triangles": 2140,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 58020,
+    "sha256": "fb14dc9d38cc79665fb983271333856d2110bb46266e2355b93e70316c3156df"
+  },
+  {
+    "file": "mascot-rocket.glb",
+    "triangles": 3280,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 86928,
+    "sha256": "c2188df8818074221fcf1a99019b8c11fc5e7819b60ddf81943de5e7ff5c1e53"
+  },
+  {
+    "file": "mascot-star.glb",
+    "triangles": 1544,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 41996,
+    "sha256": "c276f83c039b714c6cadc31d094dc91ebd48cf8e80e4f552fa3451eee4951f43"
+  },
+  {
+    "file": "prop-decimal.glb",
+    "triangles": 1252,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 33984,
+    "sha256": "b0abfc0b51b52af5070a352c532c371b08df77e5353ecdf13ae331e48b404cf1"
+  },
+  {
+    "file": "prop-fraction.glb",
+    "triangles": 532,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 15464,
+    "sha256": "9402903c2850e478e2a6615f2ba57652bed7b9edf9349497593d1330b4709cfa"
+  },
+  {
+    "file": "prop-generic.glb",
+    "triangles": 900,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 25256,
+    "sha256": "22ff8644e3d1743586c1c5911a45dbe36a8da26b00458d02ac1641f3879d60c7"
+  },
+  {
+    "file": "prop-geometry.glb",
+    "triangles": 468,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 13684,
+    "sha256": "62a3913078b20aa6603b7f3a2446b8ed12740465232e1316b02e597738131791"
+  },
+  {
+    "file": "prop-integer.glb",
+    "triangles": 900,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 25132,
+    "sha256": "40855412b90bef1fb7d61b0671a21e89a845255c28afdcbec1ae51f935012c6f"
+  },
+  {
+    "file": "prop-measurement.glb",
+    "triangles": 1400,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 38256,
+    "sha256": "9202acd0a9d739f09c5961088a90eaa0971ce29475ff8ac31e72bffe925db11f"
+  },
+  {
+    "file": "prop-percent.glb",
+    "triangles": 1072,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 29168,
+    "sha256": "9f3c8ec07d9e7d3c7b848e9ed0ff6597e825d2d29ec69c08586580fcefb9475a"
+  },
+  {
+    "file": "prop-probability.glb",
+    "triangles": 760,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 21396,
+    "sha256": "03958bb4c67742bd58de90414d408c4dd4b349966609f7a6445bb3a078445ab9"
+  },
+  {
+    "file": "prop-ratio.glb",
+    "triangles": 2056,
+    "meshNodes": 1,
+    "animations": [],
+    "bytes": 55484,
+    "sha256": "c7142f54831490a8a5c1dd04f1ad1fcc7e06b8096a16d3b2e1cdb24b39a6adb2"
+  },
+  {
+    "file": "stage-world.glb",
+    "triangles": 12712,
+    "meshNodes": 6,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 345720,
+    "sha256": "784ab39a0c60d38d8bb9d16ab8b106debca968eefba4117090fef2a1fdf9864c"
+  },
+  {
+    "file": "subject-art.glb",
+    "triangles": 12992,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 348932,
+    "sha256": "1634118434ca9602a441f9e165b8f2c53ab778c975ab09907f24dc85420d52b2"
+  },
+  {
+    "file": "subject-chinese.glb",
+    "triangles": 12732,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 342340,
+    "sha256": "57b69e189662707d8ca79d7b3466e5b5de21bdb6bd94da6af1434895a85822f0"
+  },
+  {
+    "file": "subject-english.glb",
+    "triangles": 11780,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 317808,
+    "sha256": "1a87bbb281ce7062ed24e5e242254b6a073acfb4b1296a3d15a549684481e8ca"
+  },
+  {
+    "file": "subject-ethics.glb",
+    "triangles": 12968,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 348420,
+    "sha256": "84705ee9c29ca13dbda727f3451a41045a198a23ee6eceb7339252b9b7514a40"
+  },
+  {
+    "file": "subject-math.glb",
+    "triangles": 14192,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 379908,
+    "sha256": "33d4da518618db55a935fdc06e93efe1559e0cf390c3c7d25d7cf6caa45c67ff"
+  },
+  {
+    "file": "subject-science.glb",
+    "triangles": 13248,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 355644,
+    "sha256": "28487baf0cbf7a4c0f9c9bba185983d2d828b26c7ad16038e499ccd268e5a422"
+  },
+  {
+    "file": "subject-social.glb",
+    "triangles": 12736,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 342384,
+    "sha256": "1baf0bd92f7845438e162457a5277c55d7465319f05c5d0ca91b5c0b466a3fa2"
+  },
+  {
+    "file": "subject-sports.glb",
+    "triangles": 13084,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 351656,
+    "sha256": "de5c50c738b7348cd544959938296642ad4b6d694e977d8880e3fa198e9b0a71"
+  },
+  {
+    "file": "topic-decimal.glb",
+    "triangles": 12004,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 322908,
+    "sha256": "e5a14bcd922837e3e7e2df3bb61c90f8eb9998f7f60653fc222cc4109c3ac4f6"
+  },
+  {
+    "file": "topic-fraction.glb",
+    "triangles": 11444,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 308348,
+    "sha256": "8e52a83f10d5b104b49a0a188c5aec660690da9b169a63cd66ca2baffc82cfbc"
+  },
+  {
+    "file": "topic-generic.glb",
+    "triangles": 11380,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 306624,
+    "sha256": "590c8e4da469784ad7169449c37324ec6a9a4b9d31d8aa2f440ee5923898b155"
+  },
+  {
+    "file": "topic-geometry.glb",
+    "triangles": 11380,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 306624,
+    "sha256": "050f517ffdecd5a8a599576b4fc806f74847b8e9e93b6bd00ce7048a5772a5e8"
+  },
+  {
+    "file": "topic-integer.glb",
+    "triangles": 11812,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 318196,
+    "sha256": "7797a2dbf486647aebe1cb683a1c1bf6d8c7bddb81533b7ac09f2baba8662b96"
+  },
+  {
+    "file": "topic-measurement.glb",
+    "triangles": 12312,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 331248,
+    "sha256": "ae450ef213b99d56a55d316e044c23115a899b263fc7dd312425c4e148288d0c"
+  },
+  {
+    "file": "topic-percent.glb",
+    "triangles": 11856,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 318892,
+    "sha256": "e8658409ffee704966fa72eba9e4aeea42007835377ba40b70a033f0ae14e4db"
+  },
+  {
+    "file": "topic-probability.glb",
+    "triangles": 11672,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 314496,
+    "sha256": "39eb7addf30529a29d723e7875f5c99cdb9acd13eba0e69ad53e3aa7624090e2"
+  },
+  {
+    "file": "topic-ratio.glb",
+    "triangles": 12968,
+    "meshNodes": 4,
+    "animations": [
+      "StorybookIdle"
+    ],
+    "bytes": 348416,
+    "sha256": "7ce6aaff2a8d0ea3bd0dbda2bc0baf17942cf4c6501e2b2d9df17d3122ebd58c"
+  }
+]

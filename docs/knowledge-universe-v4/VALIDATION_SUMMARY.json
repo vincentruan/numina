@@ -1,0 +1,16 @@
+{
+  "glbCount": 34,
+  "nativeAnimationCount": 18,
+  "assetLibraryTriangles": 245232,
+  "pureTypeScriptTests": "PASS: 1844 paginated layout scenarios, business gates and edge rules",
+  "stageAnchorCollision": "PASS",
+  "scriptSyntaxTranspile": "PASS (7 modules; not typecheck)",
+  "notTested": [
+    "actual Numina compilation",
+    "Vue template compilation",
+    "WebGPU/WebGL2 browser runtime",
+    "real data and routing",
+    "device performance",
+    "legacy deletion in local repository"
+  ]
+}

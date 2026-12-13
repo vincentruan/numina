@@ -1,0 +1,55 @@
+{
+  "version": 4,
+  "coordinateSystem": "Y-up, +Z front",
+  "source": "V3 original semantic props reworked with new V4 terrain, gardens, separated stage landmarks and new props",
+  "subjects": {
+    "chinese": "models/subject-chinese.glb",
+    "english": "models/subject-english.glb",
+    "math": "models/subject-math.glb",
+    "ethics": "models/subject-ethics.glb",
+    "sports": "models/subject-sports.glb",
+    "art": "models/subject-art.glb",
+    "social": "models/subject-social.glb",
+    "science": "models/subject-science.glb"
+  },
+  "topics": {
+    "integer": "models/topic-integer.glb",
+    "decimal": "models/topic-decimal.glb",
+    "fraction": "models/topic-fraction.glb",
+    "percent": "models/topic-percent.glb",
+    "ratio": "models/topic-ratio.glb",
+    "geometry": "models/topic-geometry.glb",
+    "measurement": "models/topic-measurement.glb",
+    "probability": "models/topic-probability.glb",
+    "generic": "models/topic-generic.glb"
+  },
+  "stage": {
+    "world": "models/stage-world.glb",
+    "landmarks": [
+      "models/landmark-cottage.glb",
+      "models/landmark-pavilion.glb",
+      "models/landmark-portal.glb"
+    ],
+    "independentPlacement": true
+  },
+  "extras": [
+    "mascot-star",
+    "mascot-rocket",
+    "discovery-star",
+    "cloud-puff",
+    "prop-fraction",
+    "prop-ratio",
+    "prop-geometry",
+    "prop-generic",
+    "prop-integer",
+    "prop-decimal",
+    "prop-percent",
+    "prop-measurement",
+    "prop-probability"
+  ],
+  "textures": [
+    "storybook-sky.webp",
+    "cloud-soft.png",
+    "spark-glow.png"
+  ]
+}

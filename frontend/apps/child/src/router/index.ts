@@ -150,8 +150,9 @@ const router = createRouter({
         },
         {
           path: 'learning/castle-3d',
+          alias: 'learning/universe',
           name: 'KnowledgeCastle3D',
-          component: () => import('@/pages/learning/LearningCastle3DPage.vue'),
+          component: () => import('@/pages/learning/KnowledgeUniverse3DPage.vue'),
           meta: { hasSkeleton: true },
         },
         {
