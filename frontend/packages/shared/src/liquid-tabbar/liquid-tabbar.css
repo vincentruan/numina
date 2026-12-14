@@ -1,0 +1,158 @@
+/* Shared floating glass tabbar primitives. Consumers provide theme tokens. */
+:root {
+  --liquid-nav-height: 64px;
+  --liquid-nav-gap: 8px;
+  --liquid-nav-inset: 12px;
+  --liquid-nav-padding: 5px;
+  --liquid-nav-bottom-gap: var(--liquid-nav-gap);
+  --liquid-nav-safe-area: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --liquid-nav-occupied: calc(var(--liquid-nav-height) + var(--liquid-nav-bottom-gap) + var(--liquid-nav-safe-area));
+  --liquid-nav-reserve: calc(var(--liquid-nav-occupied) + 8px);
+}
+
+.liquid-tabbar-shell {
+  position: fixed;
+  left: var(--liquid-nav-inset);
+  right: var(--liquid-nav-inset);
+  bottom: calc(var(--liquid-nav-bottom-gap) + var(--liquid-nav-safe-area));
+  z-index: 1000;
+  width: min(calc(100vw - (var(--liquid-nav-inset) * 2)), 520px);
+  max-width: 520px;
+  margin-inline: auto;
+  height: var(--liquid-nav-height);
+  padding: var(--liquid-nav-padding);
+  box-sizing: border-box;
+  border-radius: 9999px;
+  isolation: isolate;
+  pointer-events: auto;
+  color: var(--liquid-nav-text, var(--text-primary, #0a0a0a));
+  background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.92));
+  border: 1px solid var(--liquid-nav-border, rgba(255, 255, 255, 0.78));
+  box-shadow: 0 18px 42px var(--liquid-nav-shadow, rgba(12, 16, 32, 0.18)), inset 0 1px 0 var(--liquid-nav-highlight, rgba(255, 255, 255, 0.9)), inset 0 -1px 0 var(--liquid-nav-inner-shadow, rgba(1, 1, 32, 0.06));
+  overflow: hidden;
+}
+
+.liquid-tabbar-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--liquid-nav-fill, rgba(255, 255, 255, 0.58));
+  pointer-events: none;
+}
+
+.liquid-tabbar-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--liquid-nav-sheen, linear-gradient(135deg, rgba(255, 255, 255, 0.42), transparent 46%, rgba(255, 255, 255, 0.16)));
+  pointer-events: none;
+}
+
+.liquid-tabbar-shell .van-tabbar,
+.liquid-tabbar-shell .van-tabbar--fixed {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.liquid-tabbar-shell .van-tabbar::before,
+.liquid-tabbar-shell .van-tabbar::after,
+.liquid-tabbar-shell .van-hairline--top-bottom::after,
+.liquid-tabbar-shell .van-safe-area-bottom {
+  display: none;
+}
+
+.liquid-tabbar-shell .van-tabbar-item {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 2px;
+  color: var(--liquid-nav-inactive, var(--text-secondary, #616161));
+  background: transparent;
+  transition: color 120ms ease, opacity 120ms ease;
+}
+
+.liquid-tabbar-shell .van-tabbar-item--active {
+  background: transparent;
+  color: var(--liquid-nav-active, var(--van-primary-color, #010120));
+}
+
+.liquid-tabbar-shell .van-tabbar-item__text {
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.liquid-tabbar-shell .van-tabbar-item__icon {
+  margin-bottom: 3px;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-tabbar-shell {
+    background: var(--liquid-nav-fill, rgba(255, 255, 255, 0.58));
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-tabbar-shell {
+    background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.96));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-tabbar-shell,
+  .liquid-tabbar-shell .van-tabbar-item {
+    transition: none;
+  }
+}
+
+/* Selected-item lens: one layer that moves between items. It never takes
+   pointer input, so taps always reach the Vant item underneath. */
+.liquid-tabbar-lens {
+  position: absolute;
+  top: var(--liquid-nav-padding);
+  bottom: var(--liquid-nav-padding);
+  left: 0;
+  width: 0;
+  border-radius: 9999px;
+  background: var(--liquid-nav-lens, rgba(1, 1, 32, 0.08));
+  box-shadow: inset 0 1px 0 var(--liquid-nav-highlight, rgba(255, 255, 255, 0.9));
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A measured lens is visible; only a lens that has already been placed
+   animates, so the first render never slides in from width 0. */
+.liquid-tabbar-lens.is-visible {
+  opacity: 1;
+}
+
+.liquid-tabbar-lens.is-settled {
+  transition: transform 360ms cubic-bezier(0.2, 0.85, 0.3, 1.12), width 360ms cubic-bezier(0.2, 0.85, 0.3, 1.12);
+  will-change: transform, width;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-tabbar-lens.is-settled {
+    transition: none;
+    will-change: auto;
+  }
+}

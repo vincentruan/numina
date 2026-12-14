@@ -1,16 +1,65 @@
 <template>
-  <van-tabbar :model-value="activeTab" class="app-tabbar" :z-index="1000" @change="onTabChange">
-    <van-tabbar-item name="dashboard" data-tab="dashboard" icon="chart-trending-o">{{ t('nav.dashboard') }}</van-tabbar-item>
-    <van-tabbar-item name="finance" data-tab="finance" icon="balance-o">{{ t('nav.finance') }}</van-tabbar-item>
-    <van-tabbar-item name="ai" data-tab="ai" :aria-label="t('settings.aiAssistant')">
-      <template #icon="{ active: isActive }">
-        <AIBrainIcon :active="isActive" />
-      </template>
-      {{ t('nav.ai') }}
-    </van-tabbar-item>
-    <van-tabbar-item v-if="isAdult" name="baby" data-tab="baby" icon="friends-o">{{ t('nav.baby') }}</van-tabbar-item>
-    <van-tabbar-item name="settings" data-tab="settings" icon="setting-o">{{ t('nav.settings') }}</van-tabbar-item>
-  </van-tabbar>
+  <div ref="shellRef" class="liquid-tabbar-shell app-tabbar">
+    <div
+      class="liquid-tabbar-lens"
+      :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
+      aria-hidden="true"
+      :style="lensStyle"
+    />
+    <van-tabbar
+      :model-value="activeTab"
+      :fixed="false"
+      :border="false"
+      :placeholder="false"
+      :safe-area-inset-bottom="false"
+      @change="onTabChange"
+    >
+      <van-tabbar-item
+        :ref="(el) => setItemRef('dashboard', el)"
+        name="dashboard"
+        data-tab="dashboard"
+        icon="chart-trending-o"
+      >
+        {{ t('nav.dashboard') }}
+      </van-tabbar-item>
+      <van-tabbar-item
+        :ref="(el) => setItemRef('finance', el)"
+        name="finance"
+        data-tab="finance"
+        icon="balance-o"
+      >
+        {{ t('nav.finance') }}
+      </van-tabbar-item>
+      <van-tabbar-item
+        :ref="(el) => setItemRef('ai', el)"
+        name="ai"
+        data-tab="ai"
+        :aria-label="t('settings.aiAssistant')"
+      >
+        <template #icon="{ active: isActive }">
+          <AIBrainIcon :active="isActive" />
+        </template>
+        {{ t('nav.ai') }}
+      </van-tabbar-item>
+      <van-tabbar-item
+        v-if="isAdult"
+        :ref="(el) => setItemRef('baby', el)"
+        name="baby"
+        data-tab="baby"
+        icon="friends-o"
+      >
+        {{ t('nav.baby') }}
+      </van-tabbar-item>
+      <van-tabbar-item
+        :ref="(el) => setItemRef('settings', el)"
+        name="settings"
+        data-tab="settings"
+        icon="setting-o"
+      >
+        {{ t('nav.settings') }}
+      </van-tabbar-item>
+    </van-tabbar>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -18,6 +67,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useLiquidTabbar } from '@numina/shared/liquid-tabbar'
 import AIBrainIcon from './AIBrainIcon.vue'
 
 const { t } = useI18n()
@@ -35,7 +85,7 @@ const activeTab = computed(() => {
   if (path === '/baby' || path.startsWith('/baby/')) return 'baby'
   if (path.startsWith('/blind-box/')) return 'baby'
   if (path === '/chore-approvals') return 'baby'
-  // KTD-2: finance hub covers assets/liabilities/wishes groups (path-prefix match,
+  // finance hub covers assets/liabilities/wishes groups (path-prefix match,
   // covers all sub-routes incl. params). All three list paths now live under finance.
   if (path.startsWith('/assets') || path.startsWith('/liabilities')) return 'finance'
   if (path.startsWith('/finance')) return 'finance'
@@ -45,6 +95,10 @@ const activeTab = computed(() => {
   return 'dashboard'
 })
 
+const visibleTabs = computed(() => (isAdult.value
+  ? ['dashboard', 'finance', 'ai', 'baby', 'settings']
+  : ['dashboard', 'finance', 'ai', 'settings']))
+
 const tabToRoute: Record<string, string> = {
   dashboard: '/',
   finance: '/finance',
@@ -52,6 +106,11 @@ const tabToRoute: Record<string, string> = {
   settings: '/settings',
   ai: '/ai',
 }
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, setItemRef } = useLiquidTabbar({
+  activeName: activeTab,
+  visibleNames: visibleTabs,
+})
 
 function onTabChange(name: string | number) {
   if (typeof name !== 'string') return
@@ -63,27 +122,16 @@ function onTabChange(name: string | number) {
 </script>
 
 <style scoped>
-/* Force all tab items to share width equally regardless of count.
-   Also pin position:fixed/bottom:0 to override Vant's .van-hairline--top-bottom
-   which sets position:relative (same specificity, loses CSS cascade battle when
-   Vant CSS loads after scoped styles). See hairline root-cause analysis. */
-.app-tabbar :deep(.van-tabbar),
-.app-tabbar {
+/* The shell owns positioning; Vant renders a static flex row inside it. */
+.app-tabbar :deep(.van-tabbar) {
   display: flex;
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  z-index: 1000 !important;
+  position: relative;
+  height: 100%;
 }
+
 .app-tabbar :deep(.van-tabbar-item) {
   flex: 1;
   min-width: 0;
   padding: 0 2px;
-}
-.app-tabbar :deep(.van-tabbar-item__text) {
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 </style>

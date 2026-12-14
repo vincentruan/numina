@@ -101,6 +101,17 @@
      ChildLayout and LearningMapPage reference this instead of Vant's private
      --van-tabbar-height, so a Vant upgrade cannot silently shift our padding. */
   --child-tabbar-height: 50px;
+  --liquid-nav-fill: rgba(255, 250, 240, 0.64);
+  --liquid-nav-fallback: rgba(255, 250, 240, 0.96);
+  --liquid-nav-border: rgba(255, 255, 255, 0.72);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.86);
+  --liquid-nav-inner-shadow: rgba(10, 26, 26, 0.08);
+  --liquid-nav-shadow: rgba(10, 26, 26, 0.18);
+  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.5), transparent 48%, rgba(232, 185, 74, 0.18));
+  --liquid-nav-text: #0a0a0a;
+  --liquid-nav-inactive: #6a6a6a;
+  --liquid-nav-active: var(--color-primary);
+  --liquid-nav-lens: rgba(10, 26, 26, 0.08);
 
   --space-xxs: 4px;
   --space-xs:  8px;
@@ -322,6 +333,17 @@
 
 /* ── Vant dark mode overrides ── */
 [data-theme="dark"] {
+  --liquid-nav-fill: rgba(15, 32, 32, 0.68);
+  --liquid-nav-fallback: rgba(15, 32, 32, 0.97);
+  --liquid-nav-border: rgba(240, 236, 224, 0.16);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.18);
+  --liquid-nav-inner-shadow: rgba(0, 0, 0, 0.32);
+  --liquid-nav-shadow: rgba(0, 0, 0, 0.42);
+  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.12), transparent 48%, rgba(232, 185, 74, 0.16));
+  --liquid-nav-text: #f0ece0;
+  --liquid-nav-inactive: #c0bcb0;
+  --liquid-nav-active: #d4a83a;
+  --liquid-nav-lens: rgba(255, 255, 255, 0.12);
   /* Plain van-tag paints --van-tag-plain-background (default #fff) on a
      dark card; match the card surface instead. */
   --van-tag-plain-background: var(--color-surface-card);
