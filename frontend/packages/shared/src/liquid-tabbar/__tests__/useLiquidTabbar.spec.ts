@@ -196,6 +196,51 @@ describe('useLiquidTabbar', () => {
     wrapper.unmount()
   })
 
+  it('remeasures when the viewport resizes', async () => {
+    stubRects(80)
+    const wrapper = mountHarness({ names: ['a', 'b', 'c'], active: 'b' })
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('translateX(80px)')
+
+    // A resize changes the item geometry; the lens moves to the new bounds.
+    stubRects(100)
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('translateX(100px)')
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('width: 100px')
+    wrapper.unmount()
+  })
+
+  it('remeasures on orientation change', async () => {
+    stubRects(80)
+    const wrapper = mountHarness({ names: ['a', 'b'], active: 'b' })
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('translateX(80px)')
+
+    stubRects(120)
+    window.dispatchEvent(new Event('orientationchange'))
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('translateX(120px)')
+    wrapper.unmount()
+  })
+
+  it('removes its window listeners on unmount', async () => {
+    const remove = vi.spyOn(window, 'removeEventListener')
+    stubRects(80)
+    const wrapper = mountHarness({ names: ['a', 'b'], active: 'a' })
+    await nextTick()
+    await vi.runAllTimersAsync()
+    wrapper.unmount()
+
+    const removed = remove.mock.calls.map((call) => call[0])
+    expect(removed).toContain('resize')
+    expect(removed).toContain('orientationchange')
+  })
+
   it('disconnects its resize observer on unmount', async () => {
     const disconnect = vi.fn()
     const observed: unknown[] = []

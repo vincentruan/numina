@@ -37,6 +37,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   let resizeObserver: ResizeObserver | null = null
   let rafId: number | null = null
   let lastObserverRoot: HTMLElement | null = null
+  let windowListenersAttached = false
 
   function cancelFrame() {
     if (rafId !== null) {
@@ -134,15 +135,37 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     for (const item of Object.values(itemRefs.value)) observer.observe(item)
   }
 
+  function onViewportChange() {
+    scheduleLens()
+  }
+
+  function attachWindowListeners() {
+    if (windowListenersAttached) return
+    window.addEventListener('resize', onViewportChange, { passive: true })
+    window.addEventListener('orientationchange', onViewportChange, { passive: true })
+    windowListenersAttached = true
+  }
+
+  function detachWindowListeners() {
+    if (!windowListenersAttached) return
+    window.removeEventListener('resize', onViewportChange)
+    window.removeEventListener('orientationchange', onViewportChange)
+    windowListenersAttached = false
+  }
+
   function cleanup() {
     cancelFrame()
     resizeObserver?.disconnect()
     resizeObserver = null
     lastObserverRoot = null
+    detachWindowListeners()
   }
 
   function activate() {
     attachObserver()
+    attachWindowListeners()
+    // Re-activation can change layout without resizing the observed nodes
+    // (e.g. a cached page re-inserted), so always measure once more.
     scheduleLens()
   }
 
