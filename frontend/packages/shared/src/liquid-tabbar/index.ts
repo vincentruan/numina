@@ -12,3 +12,6 @@ export type {
 } from './useLiquidTabbar'
 
 export { useLiquidTabbar } from './useLiquidTabbar'
+
+export type { LiquidTabbarPhase } from './interaction'
+export { createLiquidPointerInteraction } from './interaction'

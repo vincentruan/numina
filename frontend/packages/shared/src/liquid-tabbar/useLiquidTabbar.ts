@@ -1,10 +1,15 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type Ref } from 'vue'
+import { createLiquidPointerInteraction, type LiquidPointerInteraction, type LiquidTabbarPhase } from './interaction'
 
 export interface LiquidTabListOptions {
   /** The selected tab, derived from the route by the calling component. */
   activeName: Ref<string | null | undefined>
   /** The tabs currently rendered; the lens hides when the selection is not among them. */
   visibleNames: Ref<readonly string[]>
+  /** Called by drag/keyboard selection with the chosen tab name. */
+  onSelect?: (name: string) => void
+  /** Optional test seam; defaults to window.matchMedia('(prefers-reduced-motion: reduce)'). */
+  isReducedMotion?: () => boolean
 }
 
 export interface LiquidTabListState {
@@ -12,6 +17,8 @@ export interface LiquidTabListState {
   lensStyle: Ref<Record<string, string>>
   isLensVisible: Ref<boolean>
   isLensSettled: Ref<boolean>
+  phase: Ref<LiquidTabbarPhase>
+  isPressed: Ref<boolean>
   setItemRef: (name: string, element: unknown) => void
 }
 
@@ -34,6 +41,10 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   const isLensVisible = ref(false)
   // True once a real position has been measured; the lens only animates after this.
   const isLensSettled = ref(false)
+  const phase = ref<LiquidTabbarPhase>('idle')
+  const isPressed = ref(false)
+  let previewName: string | null = null
+  let interaction: LiquidPointerInteraction | null = null
   let resizeObserver: ResizeObserver | null = null
   let rafId: number | null = null
   let lastObserverRoot: HTMLElement | null = null
@@ -68,7 +79,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
 
   function updateLens() {
     const shell = shellRef.value
-    const selected = options.activeName.value
+    const selected = previewName ?? options.activeName.value
     if (!shell || !selected || !options.visibleNames.value.includes(selected)) {
       hideLens()
       return
@@ -153,17 +164,65 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     windowListenersAttached = false
   }
 
+  function prefersReducedMotion(): boolean {
+    if (options.isReducedMotion) return options.isReducedMotion()
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+
+  function visibleItems(): Array<{ name: string; element: HTMLElement }> {
+    const items: Array<{ name: string; element: HTMLElement }> = []
+    for (const name of options.visibleNames.value) {
+      const element = itemRefs.value[name]
+      if (element) items.push({ name, element })
+    }
+    return items
+  }
+
+  function ensureInteraction(): LiquidPointerInteraction {
+    if (interaction) return interaction
+    interaction = createLiquidPointerInteraction({
+      getActiveName: () => options.activeName.value,
+      getItems: visibleItems,
+      onSelect: (name) => options.onSelect?.(name),
+      onPreview: (name) => {
+        if (previewName === name) return
+        previewName = name
+        scheduleLens()
+      },
+      onPhaseChange: (next) => {
+        phase.value = next
+        isPressed.value = next === 'pressed' || next === 'dragging'
+      },
+      isReducedMotion: prefersReducedMotion,
+    })
+    return interaction
+  }
+
   function cleanup() {
     cancelFrame()
     resizeObserver?.disconnect()
     resizeObserver = null
     lastObserverRoot = null
     detachWindowListeners()
+    interaction?.detach()
+    interaction = null
+    previewName = null
+    phase.value = 'idle'
+    isPressed.value = false
+  }
+
+  function attachInteraction() {
+    const shell = shellRef.value
+    if (!shell) return
+    const interactionImpl = ensureInteraction()
+    interactionImpl.attach(shell)
   }
 
   function activate() {
     attachObserver()
     attachWindowListeners()
+    attachInteraction()
     // Re-activation can change layout without resizing the observed nodes
     // (e.g. a cached page re-inserted), so always measure once more.
     scheduleLens()
@@ -172,9 +231,15 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   watch(shellRef, () => {
     lastObserverRoot = null
     attachObserver()
+    attachInteraction()
     scheduleLens()
   })
-  watch([options.activeName, options.visibleNames], scheduleLens, { deep: true })
+  watch(options.activeName, () => {
+    // An external route change during a drag cancels the drag.
+    interaction?.reset()
+    scheduleLens()
+  })
+  watch(options.visibleNames, scheduleLens, { deep: true })
   watch(itemRefs, () => {
     observeItems()
     scheduleLens()
@@ -190,6 +255,8 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     lensStyle,
     isLensVisible,
     isLensSettled,
+    phase,
+    isPressed,
     setItemRef,
   }
 }

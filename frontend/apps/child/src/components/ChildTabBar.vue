@@ -1,5 +1,5 @@
 <template>
-  <div ref="shellRef" class="liquid-tabbar-shell tab-bar-wrapper">
+  <div ref="shellRef" class="liquid-tabbar-shell tab-bar-wrapper" :class="{ 'is-pressed': isPressed }">
     <div
       class="liquid-tabbar-lens"
       :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
@@ -64,12 +64,7 @@ function routeToTab(path: string): string {
 const activeTab = computed(() => routeToTab(route.path))
 const visibleTabs = computed(() => tabs.map((tab) => tab.name))
 
-const { shellRef, lensStyle, isLensVisible, isLensSettled, setItemRef } = useLiquidTabbar({
-  activeName: activeTab,
-  visibleNames: visibleTabs,
-})
-
-function onTabChange(name: string) {
+function navigateToTab(name: string) {
   const target = TAB_ROUTES[name] ?? '/'
   // Always navigate — replace when already on the same route to avoid duplicate errors
   if (route.path === target) {
@@ -77,6 +72,16 @@ function onTabChange(name: string) {
   } else {
     router.push(target)
   }
+}
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, setItemRef } = useLiquidTabbar({
+  activeName: activeTab,
+  visibleNames: visibleTabs,
+  onSelect: navigateToTab,
+})
+
+function onTabChange(name: string) {
+  navigateToTab(name)
 }
 </script>
 

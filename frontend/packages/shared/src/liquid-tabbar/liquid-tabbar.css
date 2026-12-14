@@ -101,6 +101,19 @@
   margin-bottom: 3px;
 }
 
+/* Press feedback: a short scale on the pressed item, no layout shift. */
+.liquid-tabbar-shell .van-tabbar-item:active .van-tabbar-item__icon {
+  transform: scale(0.94);
+  transition: transform 120ms ease;
+}
+
+/* Keyboard focus must stay visible inside the capsule. */
+.liquid-tabbar-shell .van-tabbar-item:focus-visible {
+  outline: 2px solid var(--liquid-nav-focus, var(--van-primary-color, #010120));
+  outline-offset: -2px;
+  border-radius: 9999px;
+}
+
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-tabbar-shell {
     background: var(--liquid-nav-fill, rgba(255, 255, 255, 0.58));
@@ -150,8 +163,16 @@
   will-change: transform, width;
 }
 
+/* While pressed or dragging, the lens follows the pointer directly; no settle transition. */
+.liquid-tabbar-shell.is-pressed .liquid-tabbar-lens.is-settled {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .liquid-tabbar-lens.is-settled {
+  .liquid-tabbar-lens.is-settled,
+  .liquid-tabbar-shell .van-tabbar-item__icon,
+  .liquid-tabbar-shell,
+  .liquid-tabbar-shell .van-tabbar-item {
     transition: none;
     will-change: auto;
   }

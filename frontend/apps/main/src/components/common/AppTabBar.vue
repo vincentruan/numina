@@ -1,5 +1,5 @@
 <template>
-  <div ref="shellRef" class="liquid-tabbar-shell app-tabbar">
+  <div ref="shellRef" class="liquid-tabbar-shell app-tabbar" :class="{ 'is-pressed': isPressed }">
     <div
       class="liquid-tabbar-lens"
       :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
@@ -107,17 +107,22 @@ const tabToRoute: Record<string, string> = {
   ai: '/ai',
 }
 
-const { shellRef, lensStyle, isLensVisible, isLensSettled, setItemRef } = useLiquidTabbar({
-  activeName: activeTab,
-  visibleNames: visibleTabs,
-})
-
-function onTabChange(name: string | number) {
-  if (typeof name !== 'string') return
+function navigateToTab(name: string) {
   const target = tabToRoute[name]
   if (target && route.path !== target) {
     router.push(target)
   }
+}
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, setItemRef } = useLiquidTabbar({
+  activeName: activeTab,
+  visibleNames: visibleTabs,
+  onSelect: navigateToTab,
+})
+
+function onTabChange(name: string | number) {
+  if (typeof name !== 'string') return
+  navigateToTab(name)
 }
 </script>
 

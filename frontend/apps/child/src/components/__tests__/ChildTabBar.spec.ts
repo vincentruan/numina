@@ -169,4 +169,73 @@ describe('ChildTabBar', () => {
     })
   })
 
+  describe('keyboard and drag selection', () => {
+    beforeEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    function stubItemRects() {
+      return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const shell = this.closest('.liquid-tabbar-shell')
+        if (this.classList.contains('van-tabbar-item') && shell) {
+          const index = [...shell.querySelectorAll('.van-tabbar-item')].indexOf(this)
+          const left = 5 + index * 72
+          return { left, top: 0, right: left + 72, bottom: 52, width: 72, height: 52, x: left, y: 0, toJSON: () => ({}) } as DOMRect
+        }
+        if (shell === this) {
+          return { left: 0, top: 0, right: 374, bottom: 64, width: 374, height: 64, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+        }
+        if (this.classList.contains('van-tabbar') && shell) {
+          return { left: 5, top: 5, right: 369, bottom: 59, width: 364, height: 54, x: 5, y: 5, toJSON: () => ({}) } as DOMRect
+        }
+        return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+      })
+    }
+
+    it('activates a tab once on Enter and once on Space', () => {
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(ChildTabBar, { global: { stubs } })
+      const items = wrapper.findAll('.van-tabbar-item')
+      items[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/wishes')
+      pushMock.mockReset()
+      items[3].element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/treasures')
+    })
+
+    it('drags horizontally and navigates once to the nearest tab', () => {
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(ChildTabBar, { global: { stubs } })
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 150, clientY: 22 })
+      shell.dispatchEvent(move)
+      const up = new Event('pointerup', { bubbles: true, cancelable: true })
+      Object.assign(up, { pointerId: 1, isPrimary: true, button: 0, clientX: 150, clientY: 22 })
+      shell.dispatchEvent(up)
+      // Tabs: home 5..77, wishes 77..149, tasks 149..221. x=150 is in tasks.
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/tasks')
+    })
+  })
+
 })
