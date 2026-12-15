@@ -585,7 +585,7 @@ describe('LearningOcean3DPage', () => {
     expect(index).toBeDefined()
     expect(index?.path).toBe('/learning/ocean-3d')
 
-    const children = router.getRoutes().find((route) => route.name === 'KnowledgeCastle3D')
+    const children = router.getRoutes().find((route) => route.name === 'KnowledgeAtlas')
     expect(children).toBeDefined()
     const all = router.getRoutes().map((route) => route.path)
     expect(all.indexOf('/learning/ocean-3d')).toBeGreaterThan(all.indexOf('/learning/castle-3d'))

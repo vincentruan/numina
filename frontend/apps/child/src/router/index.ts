@@ -149,10 +149,12 @@ const router = createRouter({
           meta: { hasSkeleton: true },
         },
         {
+          // Canonical knowledge-atlas entry. The legacy castle-3d / universe URLs
+          // stay valid so existing links keep working; they load the V5 atlas only.
           path: 'learning/castle-3d',
           alias: 'learning/universe',
-          name: 'KnowledgeCastle3D',
-          component: () => import('@/pages/learning/KnowledgeUniverse3DPage.vue'),
+          name: 'KnowledgeAtlas',
+          component: () => import('@/pages/learning/KnowledgeAtlasPage.vue'),
           meta: { hasSkeleton: true },
         },
         {
