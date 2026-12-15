@@ -16,10 +16,11 @@ export const useFamilyStore = defineStore('family', () => {
   const coinToYuanRate = ref(1)
   // AI assistant master switch (family-level toggle, independent of provider configs)
   const aiEnabled = ref(false)
-  // Per-feature homepage toggles
-  const financeCoachEnabled = ref(true)
-  const narrativeEnabled = ref(true)
-  const literacyEnabled = ref(true)
+  // Per-feature homepage toggles — null until settings load, so AI cards stay gated
+  const financeCoachEnabled = ref<boolean | null>(null)
+  const narrativeEnabled = ref<boolean | null>(null)
+  const literacyEnabled = ref<boolean | null>(null)
+  const settingsLoaded = ref(false)
 
   let _fetchPromise: Promise<void> | null = null
 
@@ -55,8 +56,9 @@ export const useFamilyStore = defineStore('family', () => {
       financeCoachEnabled.value = res.data.finance_coach_enabled
       narrativeEnabled.value = res.data.narrative_enabled
       literacyEnabled.value = res.data.literacy_enabled
+      settingsLoaded.value = true
     } catch {
-      // Keep defaults on failure — non-critical
+      // Keep cards gated on failure — settings are not optional for AI cards
     }
   }
 
@@ -88,7 +90,7 @@ export const useFamilyStore = defineStore('family', () => {
     family, members, loading,
     coinCopperToSilver, coinSilverToGold,
     educationRewardEnabled, coinToYuanRate, aiEnabled,
-    financeCoachEnabled, narrativeEnabled, literacyEnabled,
+    financeCoachEnabled, narrativeEnabled, literacyEnabled, settingsLoaded,
     fetchFamily, fetchMembers, loadCoinConfig,
     regenerateInviteCode, updateMemberRole, removeMember, updateFamilyTitle,
   }
