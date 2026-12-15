@@ -690,7 +690,7 @@ onMounted(loadSkills)
 .add-skill-section {
   padding: 16px;
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   left: 0;
   right: 0;
   z-index: 1;

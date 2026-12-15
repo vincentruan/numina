@@ -1126,7 +1126,7 @@ onUnmounted(() => {
 
 .input-box {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   left: 0;
   right: 0;
   width: 100%;

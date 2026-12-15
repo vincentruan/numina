@@ -96,11 +96,11 @@
   --color-on-feature-ochre:    var(--color-ink);
 
   /* ── Spacing ── */
-  /* #246 C / KTD4: child app's own TabBar height token. Vant 4 renders the
-     bar at 50px by default and no theme overrides it in this app.
-     ChildLayout and LearningMapPage reference this instead of Vant's private
-     --van-tabbar-height, so a Vant upgrade cannot silently shift our padding. */
-  --child-tabbar-height: 50px;
+  /* #246 C / KTD4: child app's own TabBar clearance token. It follows the
+     floating capsule's occupied height (bar + bottom gap + safe area) instead
+     of Vant's private --van-tabbar-height, so neither a Vant upgrade nor a
+     change to the capsule geometry can silently shift our padding. */
+  --child-tabbar-height: var(--liquid-nav-occupied);
   --liquid-nav-fill: rgba(255, 250, 240, 0.64);
   --liquid-nav-fallback: rgba(255, 250, 240, 0.96);
   --liquid-nav-border: rgba(255, 255, 255, 0.72);

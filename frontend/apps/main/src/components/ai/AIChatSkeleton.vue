@@ -67,7 +67,7 @@
   flex-direction: column;
   position: fixed;
   inset: 0;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   background: var(--van-background, #f7f8fa);
   z-index: 10;
 }
@@ -231,7 +231,7 @@
 /* Input box skeleton (fixed at bottom) */
 .input-box-skeleton {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   left: 0;
   right: 0;
   z-index: 100;
