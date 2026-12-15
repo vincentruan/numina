@@ -236,8 +236,8 @@ describe('Knowledge Atlas data loading and route races', () => {
 
     atlas.activate('topic:topic-2')
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/learning/castle-3d',
-      query: { subject: 'mathematics', topic: 'topic-2' },
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', topic: 'topic-2' },
     })
   })
 
@@ -311,6 +311,53 @@ describe('Knowledge Atlas data loading and route races', () => {
     await atlas.reload()
     expect(atlas.error.value).toBe('')
     expect(atlas.snapshot.value.nodes).toHaveLength(1)
+  })
+
+  it('falls back to the taxonomy that actually holds the child progress rows', async () => {
+    // The locale default (beijing) has no topic in common with the progress rows,
+    // which are keyed by os-taxonomy IDs — as happens when the plan language and
+    // the UI locale disagree. The atlas must follow the progress taxonomy.
+    const osIndex = [
+      { id: 'os-1', subject: 'science', domain: 'space', name: 'Space', name_zh: null, age_group: '6-12' },
+      { id: 'os-2', subject: 'science', domain: 'space', name: 'Earth', name_zh: null, age_group: '6-12' },
+    ]
+    mocks.index.mockImplementation(async (taxonomy?: string) =>
+      taxonomy === 'os-taxonomy' ? osIndex : [topicRow(0)],
+    )
+    mocks.progress.mockResolvedValue([
+      { topic_id: 'os-1', mastery_level: 'mastered', next_review_at: null },
+    ])
+    mocks.batch.mockImplementation(async (batch: string[]) =>
+      batch.map((id) => ({ ...topicDetail(id), subject: 'science' })),
+    )
+
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['subject:science'])
+    // The mastered ratio from the os-taxonomy progress row is reflected.
+    expect(atlas.snapshot.value.nodes[0].progress).toBe(0.5)
+
+    // Deeper layers ask for details under the same taxonomy.
+    atlas.syncFromQuery({ subject: 'science', topic: 'os-1' })
+    await atlas.reload()
+    expect(mocks.batch).toHaveBeenCalledWith(['os-1', 'os-2'], 'os-taxonomy')
+    expect(mocks.dependencies).toHaveBeenCalledWith('science', 'os-taxonomy')
+    // B cached the topic details, so C does not need another /topics/{id} call.
+    expect(mocks.detail).not.toHaveBeenCalledWith('os-1', 'beijing')
+    expect(atlas.snapshot.value.level).toBe('C')
+  })
+
+  it('keeps the locale taxonomy when the child has no progress yet', async () => {
+    mocks.index.mockImplementation(async (taxonomy?: string) =>
+      taxonomy === 'os-taxonomy' ? [topicRow(9, 'science')] : [topicRow(0)],
+    )
+    mocks.progress.mockResolvedValue([])
+
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['subject:mathematics'])
   })
 
   it('chunks large topic batches to stay below proxy URL limits', async () => {

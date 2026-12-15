@@ -31,12 +31,25 @@ type ProgressRow = Awaited<ReturnType<typeof getMyLearningMapIndex>>[number]
 /** Keep query strings well below proxy header/URL limits for large real taxonomies. */
 const TOPIC_BATCH_SIZE = 100
 
-async function loadTopicsByIds(ids: readonly string[]): Promise<TopicResponse[]> {
+type SourceTaxonomy = 'beijing' | 'os-taxonomy'
+
+async function loadTopicsByIds(
+  ids: readonly string[],
+  taxonomy?: SourceTaxonomy,
+): Promise<TopicResponse[]> {
   const rows: TopicResponse[] = []
   for (let start = 0; start < ids.length; start += TOPIC_BATCH_SIZE) {
-    rows.push(...(await getTopicsBatch(ids.slice(start, start + TOPIC_BATCH_SIZE))))
+    rows.push(...(await getTopicsBatch(ids.slice(start, start + TOPIC_BATCH_SIZE), taxonomy)))
   }
   return rows
+}
+
+/** Number of progress rows whose topic ID is present in the index. */
+function countOverlap(index: readonly TopicIndexRow[], progress: readonly ProgressRow[]): number {
+  const ids = new Set(index.map((row) => row.id))
+  let hits = 0
+  for (const row of progress) if (ids.has(row.topic_id)) hits += 1
+  return hits
 }
 
 /**
@@ -59,6 +72,9 @@ export function useKnowledgeAtlas() {
   const error = ref('')
   /** Late responses from a superseded location must never flip the atlas back. */
   let requestGeneration = 0
+  /** Taxonomy the index actually came from — may differ from the locale default
+   *  when the child's progress belongs to the other taxonomy (see ensureIndex). */
+  const taxonomy = ref<SourceTaxonomy>(sourceTaxonomyForLocale(locale.value))
 
   const progressByTopic = computed(
     () => new Map(progressRows.value.map((row) => [row.topic_id, row.mastery_level])),
@@ -177,8 +193,30 @@ export function useKnowledgeAtlas() {
     }
   })
 
+  /**
+   * Picks the taxonomy whose index actually contains the child's progress rows.
+   * The child's profile language (which drives /child/learning/map/index) can
+   * disagree with the UI locale (which drives the index default): progress rows
+   * are then keyed by the other taxonomy and every mastered count reads 0.
+   * When the locale default has no overlap, try the other taxonomy and use it
+   * only if it does have progress, so a brand-new child still sees the locale
+   * default.
+   */
   async function ensureIndex(): Promise<void> {
-    const [index, progress] = await Promise.all([getTopicIndex(), getMyLearningMapIndex()])
+    const preferred = sourceTaxonomyForLocale(locale.value)
+    const progress = await getMyLearningMapIndex()
+    let chosen = preferred
+    let index = await getTopicIndex(preferred)
+    if (!countOverlap(index, progress)) {
+      const other: SourceTaxonomy = preferred === 'beijing' ? 'os-taxonomy' : 'beijing'
+      const altIndex = await getTopicIndex(other).catch(() => [] as TopicIndexRow[])
+      if (countOverlap(altIndex, progress) > 0) {
+        chosen = other
+        index = altIndex
+      }
+    }
+    if (chosen !== taxonomy.value) detailCache.value = new Map()
+    taxonomy.value = chosen
     topicIndex.value = index
     progressRows.value = progress
   }
@@ -187,8 +225,8 @@ export function useKnowledgeAtlas() {
     const ids = topicIndex.value.filter((row) => row.subject === subject).map((row) => row.id)
     const missing = ids.filter((id) => !detailCache.value.has(id))
     const [details, edges] = await Promise.all([
-      missing.length ? loadTopicsByIds(missing) : Promise.resolve([] as TopicResponse[]),
-      getSubjectDependencies(subject).catch(() => [] as DependencyEdge[]),
+      missing.length ? loadTopicsByIds(missing, taxonomy.value) : Promise.resolve([] as TopicResponse[]),
+      getSubjectDependencies(subject, taxonomy.value).catch(() => [] as DependencyEdge[]),
     ])
     // A superseded response must not overwrite the current location's data.
     if (generation !== requestGeneration) return
@@ -203,7 +241,7 @@ export function useKnowledgeAtlas() {
   async function loadTopic(topicId: string, generation: number): Promise<void> {
     let detail = detailCache.value.get(topicId)
     if (!detail) {
-      detail = await getTopicDetail(topicId, sourceTaxonomyForLocale(locale.value))
+      detail = await getTopicDetail(topicId, taxonomy.value)
       if (generation !== requestGeneration) return
       const cache = new Map(detailCache.value)
       cache.set(topicId, detail)
@@ -247,12 +285,14 @@ export function useKnowledgeAtlas() {
     return changed
   }
 
+  const ATLAS_PATH = '/learning'
+
   function pushLevel(subject: string, topicId = '', stage: number | null = null): void {
-    const query: Record<string, string> = {}
+    const query: Record<string, string> = { view: 'atlas' }
     if (subject) query.subject = subject
     if (topicId) query.topic = topicId
     if (stage !== null) query.stage = String(stage)
-    void router.push({ path: '/learning/castle-3d', query })
+    void router.push({ path: ATLAS_PATH, query })
   }
 
   /** Host admission: re-checks layer, ID and lock state the visual gate already applied. */
@@ -272,7 +312,7 @@ export function useKnowledgeAtlas() {
       const difficulty = difficultyOf(id)
       if (difficulty !== null) {
         selectedDifficulty.value = difficulty
-        void router.replace({ path: '/learning/castle-3d', query: { subject: currentSubject.value, topic: currentTopicId.value, stage: String(difficulty) } })
+        void router.replace({ path: ATLAS_PATH, query: { view: 'atlas', subject: currentSubject.value, topic: currentTopicId.value, stage: String(difficulty) } })
       }
     }
   }

@@ -272,8 +272,13 @@ export async function getTodayLearning(): Promise<TodayLearningResponse> {
   return res.data
 }
 
-export async function getTopicsBatch(ids: string[]): Promise<TopicResponse[]> {
-  const res = await http.get(`/learning/topics/batch?ids=${ids.join(',')}`)
+export async function getTopicsBatch(
+  ids: string[],
+  sourceTaxonomy?: 'beijing' | 'os-taxonomy',
+): Promise<TopicResponse[]> {
+  const res = await http.get(`/learning/topics/batch?ids=${ids.join(',')}`, {
+    params: sourceTaxonomy ? { source_taxonomy: sourceTaxonomy } : {},
+  })
   return res.data
 }
 
@@ -293,8 +298,13 @@ export interface DependencyEdge {
   strength: string | null
 }
 
-export async function getSubjectDependencies(subject: string): Promise<DependencyEdge[]> {
-  const res = await http.get(`/learning/dependencies`, { params: { subject } })
+export async function getSubjectDependencies(
+  subject: string,
+  sourceTaxonomy?: 'beijing' | 'os-taxonomy',
+): Promise<DependencyEdge[]> {
+  const res = await http.get(`/learning/dependencies`, {
+    params: sourceTaxonomy ? { subject, source_taxonomy: sourceTaxonomy } : { subject },
+  })
   return res.data
 }
 
