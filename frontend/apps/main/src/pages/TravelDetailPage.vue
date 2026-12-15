@@ -517,7 +517,7 @@ onActivated(async () => {
 .fab-button {
   position: fixed;
   right: 20px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  bottom: calc(var(--liquid-nav-occupied) + 8px);
   width: 56px;
   height: 56px;
   border-radius: 50%;

@@ -18,6 +18,17 @@ export interface LiquidTabListOptions {
   allowScrollMinimize?: () => boolean
   /** Optional test seam: the scroll owner to observe (defaults to window). */
   getScrollOwner?: () => HTMLElement | Window
+  /**
+   * Route identity used to cancel an in-flight drag on any route change, even
+   * one that maps to the same tab name (e.g. /finance -> /assets/1).
+   */
+  routeKey?: Ref<string | null | undefined>
+  /**
+   * Optional overlay predicate. When supplied, the tabbar watches for open
+   * Vant overlays/popups (teleported to body) and pauses scroll-minimize and
+   * drag while one is visible. Defaults to off so existing tests stay inert.
+   */
+  watchOverlays?: boolean
 }
 
 export interface LiquidTabListState {
@@ -62,16 +73,57 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   let rafId: number | null = null
   let lastObserverRoot: HTMLElement | null = null
   let windowListenersAttached = false
+  let overlayObserver: MutationObserver | null = null
+
+  function countOpenOverlays(): number {
+    if (typeof document === 'undefined') return 0
+    return document.body.querySelectorAll('.van-overlay:not([style*="display: none"]), .van-popup:not([style*="display: none"])').length
+  }
+
+  function syncOverlays() {
+    // setOverlayOpen is a counter; keep it in step with the live DOM count.
+    const open = countOpenOverlays() > 0
+    if (open && overlayOpen === 0) setOverlayOpen(true)
+    else if (!open && overlayOpen > 0) setOverlayOpen(false)
+  }
+
+  function attachOverlayObserver() {
+    if (!options.watchOverlays || overlayObserver) return
+    if (typeof MutationObserver === 'undefined') return
+    overlayObserver = new MutationObserver(syncOverlays)
+    overlayObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
+    syncOverlays()
+  }
+
+  function detachOverlayObserver() {
+    overlayObserver?.disconnect()
+    overlayObserver = null
+  }
+
+  let settleRafId: number | null = null
 
   function cancelFrame() {
     if (rafId !== null) {
       cancelAnimationFrame(rafId)
       rafId = null
     }
+    if (settleRafId !== null) {
+      cancelAnimationFrame(settleRafId)
+      settleRafId = null
+    }
+  }
+
+  function scheduleSettle() {
+    if (settleRafId !== null) return
+    settleRafId = requestAnimationFrame(() => {
+      settleRafId = null
+      if (isLensVisible.value) isLensSettled.value = true
+    })
   }
 
   function hideLens() {
     isLensVisible.value = false
+    isLensSettled.value = false
     lensStyle.value = { transform: 'translateX(0)', width: '0px' }
   }
 
@@ -84,10 +136,8 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     if (isLensSettled.value) return
     // The first placement jumps straight into place. Animation switches on
     // one frame later, so the browser never sees this placement as a transition
-    // from width 0.
-    requestAnimationFrame(() => {
-      if (isLensVisible.value) isLensSettled.value = true
-    })
+    // from width 0. The frame is tracked so cleanup can cancel it.
+    scheduleSettle()
   }
 
   function updateLens() {
@@ -167,6 +217,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     if (windowListenersAttached) return
     window.addEventListener('resize', onViewportChange, { passive: true })
     window.addEventListener('orientationchange', onViewportChange, { passive: true })
+    document.addEventListener('focusin', onFocusIn)
     windowListenersAttached = true
   }
 
@@ -174,6 +225,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     if (!windowListenersAttached) return
     window.removeEventListener('resize', onViewportChange)
     window.removeEventListener('orientationchange', onViewportChange)
+    document.removeEventListener('focusin', onFocusIn)
     windowListenersAttached = false
   }
 
@@ -249,7 +301,16 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   /** Called by the tabbar when a modal/popup/overlay opens or closes. */
   function setOverlayOpen(open: boolean) {
     overlayOpen = Math.max(0, overlayOpen + (open ? 1 : -1))
+    if (overlayOpen > 0) interaction?.reset()
     scrollMinimize?.setPaused(overlayOpen > 0)
+  }
+
+  /** Keyboard focus on a tab restores the compact bar immediately. */
+  function onFocusIn(event: FocusEvent) {
+    if (!isTabbarTarget(event.target)) return
+    // Pressed/dragging presses keep stable geometry until the gesture ends.
+    if (phase.value === 'pressed' || phase.value === 'dragging') return
+    scrollMinimize?.restore()
   }
 
   function cleanup() {
@@ -258,11 +319,14 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     resizeObserver = null
     lastObserverRoot = null
     detachWindowListeners()
+    detachOverlayObserver()
     interaction?.detach()
     interaction = null
     previewName = null
     phase.value = 'idle'
     isPressed.value = false
+    isLensSettled.value = false
+    overlayOpen = 0
     detachScrollMinimize()
   }
 
@@ -278,6 +342,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     attachWindowListeners()
     attachInteraction()
     attachScrollMinimize()
+    attachOverlayObserver()
     // Re-activation can change layout without resizing the observed nodes
     // (e.g. a cached page re-inserted), so always measure once more.
     scheduleLens()
@@ -295,6 +360,13 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     attachScrollMinimize()
     scheduleLens()
   })
+  if (options.routeKey) {
+    // Any route change cancels a drag even when the tab name stays the same.
+    watch(options.routeKey, () => {
+      interaction?.reset()
+      scheduleLens()
+    })
+  }
   watch(options.visibleNames, scheduleLens, { deep: true })
   watch(itemRefs, () => {
     observeItems()

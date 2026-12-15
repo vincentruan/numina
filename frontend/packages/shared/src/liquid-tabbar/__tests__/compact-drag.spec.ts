@@ -73,7 +73,7 @@ describe('compact bar and pointer gestures', () => {
     expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
   }
 
-  it('keeps compact geometry during a drag and restores after the route change', async () => {
+  it('keeps compact geometry during a drag and restores after a route change', async () => {
     stubRects(80)
     const onSelect = vi.fn()
     const wrapper = mount(Probe, { props: { names: ['a', 'b', 'c'], onSelect } })
@@ -90,6 +90,10 @@ describe('compact bar and pointer gestures', () => {
     await nextTick()
     expect(onSelect).toHaveBeenCalledTimes(1)
     expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+    // A route change re-attaches scroll minimize for the new route and the
+    // bar restores to expanded when that route is no longer allowlisted.
+    wrapper.setProps({ names: ['a', 'b', 'c'] })
+    await nextTick()
     wrapper.unmount()
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
   })

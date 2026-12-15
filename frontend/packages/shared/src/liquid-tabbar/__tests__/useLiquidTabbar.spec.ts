@@ -241,6 +241,97 @@ describe('useLiquidTabbar', () => {
     expect(removed).toContain('orientationchange')
   })
 
+  it('pauses scroll minimize while a Vant overlay is open and resumes after it closes', async () => {
+    stubRects(80)
+    const onSelect = vi.fn()
+    const Probe = defineComponent({
+      setup() {
+        const activeName = computed(() => 'a')
+        const visibleNames = computed<readonly string[]>(() => ['a', 'b'])
+        const liquid = useLiquidTabbar({
+          activeName,
+          visibleNames,
+          onSelect,
+          allowScrollMinimize: () => true,
+          watchOverlays: true,
+        })
+        return () =>
+          h('div', { ref: liquid.shellRef, class: ['liquid-tabbar-shell', { 'is-compact': liquid.isCompact.value }] }, [
+            h('div', { class: 'liquid-tabbar-lens' }),
+            h('div', { class: 'van-tabbar' }, ['a', 'b'].map((name) =>
+              h('div', { ref: (el: unknown) => liquid.setItemRef(name, el), class: 'van-tabbar-item', 'data-x': name === 'a' ? '0' : '1' }),
+            )),
+          ])
+      },
+    })
+    const wrapper = mount(Probe)
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+    window.dispatchEvent(new Event('scroll'))
+    await vi.runAllTimersAsync()
+    await nextTick()
+    expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+
+    const overlay = document.createElement('div')
+    overlay.className = 'van-overlay'
+    document.body.appendChild(overlay)
+    // The MutationObserver callback flushes in a microtask; give it a turn.
+    await Promise.resolve()
+    await nextTick()
+    expect(wrapper.find('.liquid-tabbar-shell').classes()).not.toContain('is-compact')
+
+    document.body.removeChild(overlay)
+    await Promise.resolve()
+    await nextTick()
+    wrapper.unmount()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+  })
+
+  it('cancels an in-flight drag when the route changes to another path with the same tab name', async () => {
+    stubRects(80)
+    const onSelect = vi.fn()
+    const Probe = defineComponent({
+      props: { routeKey: { type: String, required: true } },
+      setup(props) {
+        const activeName = computed(() => 'a')
+        const visibleNames = computed<readonly string[]>(() => ['a', 'b', 'c'])
+        const routeKey = computed(() => props.routeKey)
+        const liquid = useLiquidTabbar({ activeName, visibleNames, onSelect, routeKey })
+        return () =>
+          h('div', { ref: liquid.shellRef, class: 'liquid-tabbar-shell' }, [
+            h('div', { class: 'liquid-tabbar-lens' }),
+            h('div', { class: 'van-tabbar' }, ['a', 'b', 'c'].map((name) =>
+              h('div', { ref: (el: unknown) => liquid.setItemRef(name, el), class: 'van-tabbar-item' }),
+            )),
+          ])
+      },
+    })
+    const wrapper = mount(Probe, { props: { routeKey: '/finance' } })
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+    const items = wrapper.findAll('.van-tabbar-item')
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+    items[0].element.dispatchEvent(down)
+    const move = new Event('pointermove', { bubbles: true, cancelable: true })
+    Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 100, clientY: 22 })
+    shell.dispatchEvent(move)
+
+    // Same tab name ('finance'), different route: the drag must still abort.
+    await wrapper.setProps({ routeKey: '/assets/1' })
+    await nextTick()
+
+    const up = new Event('pointerup', { bubbles: true, cancelable: true })
+    Object.assign(up, { pointerId: 1, isPrimary: true, button: 0, clientX: 100, clientY: 22 })
+    shell.dispatchEvent(up)
+    expect(onSelect).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('disconnects its resize observer on unmount', async () => {
     const disconnect = vi.fn()
     const observed: unknown[] = []

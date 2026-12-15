@@ -114,7 +114,9 @@ const tabToRoute: Record<string, string> = {
 function navigateToTab(name: string) {
   const target = tabToRoute[name]
   if (target && route.path !== target) {
-    router.push(target)
+    // Guard redirects/aborts reject; the route stays the source of truth, so
+    // swallow the rejection instead of raising an unhandled navigation error.
+    void router.push(target).catch(() => {})
   }
 }
 
@@ -122,12 +124,16 @@ function navigateToTab(name: string) {
 // scroll owner (document) was verified; complex pages stay excluded.
 const SCROLL_MINIMIZE_ROUTES = new Set(['/', '/finance'])
 
+const routeKey = computed(() => route.fullPath)
+
 const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
   useLiquidTabbar({
     activeName: activeTab,
     visibleNames: visibleTabs,
     onSelect: navigateToTab,
     allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
+    routeKey,
+    watchOverlays: true,
   })
 
 function onTabChange(name: string | number) {
@@ -137,13 +143,6 @@ function onTabChange(name: string | number) {
 </script>
 
 <style scoped>
-/* The shell owns positioning; Vant renders a static flex row inside it. */
-.app-tabbar :deep(.van-tabbar) {
-  display: flex;
-  position: relative;
-  height: 100%;
-}
-
 .app-tabbar :deep(.van-tabbar-item) {
   flex: 1;
   min-width: 0;

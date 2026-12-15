@@ -7,9 +7,12 @@ vi.mock('vue-i18n', () => ({
   createI18n: () => ({ global: { t: (k: string) => k, te: () => true } }),
 }))
 
-const pushMock = vi.fn()
+const pushMock = vi.fn(() => Promise.resolve())
 // A reactive route, as vue-router provides; the component reads route.path.
-const routeState = reactive({ path: '/' })
+const routeState = reactive({
+  path: '/',
+  fullPath: '/',
+})
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
   useRoute: () => routeState,
@@ -282,6 +285,53 @@ describe('AppTabBar (U6)', () => {
       expect(pushMock).toHaveBeenCalledWith('/ai')
     })
 
+    it('does not navigate when the drag is cancelled by pointercancel', async () => {
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(move)
+      const cancel = new Event('pointercancel', { bubbles: true, cancelable: true })
+      Object.assign(cancel, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(cancel)
+
+      expect(pushMock).not.toHaveBeenCalled()
+    })
+
+    it('still navigates once when reduced motion is preferred', async () => {
+      const matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+      vi.stubGlobal('matchMedia', matchMedia)
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(move)
+      const up = new Event('pointerup', { bubbles: true, cancelable: true })
+      Object.assign(up, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(up)
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/ai')
+    })
+
     it('drags horizontally and navigates once to the nearest tab', async () => {
       userRef.user = { role: 'owner' }
       stubItemRects()
@@ -307,6 +357,13 @@ describe('AppTabBar (U6)', () => {
       // Dragging from home to the settings tab (third? nearest to x=170: finance=85..165 center 125, ai=165..245 center 205) — x=170 is in ai.
       expect(pushMock).toHaveBeenCalledTimes(1)
       expect(pushMock).toHaveBeenCalledWith('/ai')
+
+      // The browser's synthetic click that follows pointerup must be swallowed
+      // so Vant's item click cannot navigate a second time.
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      items[0].element.dispatchEvent(click)
+      expect(click.defaultPrevented).toBe(true)
+      expect(pushMock).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -341,6 +398,19 @@ describe('AppTabBar (U6)', () => {
       window.dispatchEvent(new Event('scroll'))
       await settle()
       expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+      wrapper.unmount()
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    })
+
+    it('does not compact on an excluded route', async () => {
+      userRef.user = { role: 'owner' }
+      routeState.path = '/ai/chat'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await settle()
+      Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(wrapper.find('.liquid-tabbar-shell').classes()).not.toContain('is-compact')
       wrapper.unmount()
       Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
     })

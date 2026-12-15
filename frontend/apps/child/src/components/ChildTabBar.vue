@@ -69,12 +69,14 @@ const activeTab = computed(() => routeToTab(route.path))
 const visibleTabs = computed(() => tabs.map((tab) => tab.name))
 
 function navigateToTab(name: string) {
-  const target = TAB_ROUTES[name] ?? '/'
-  // Always navigate — replace when already on the same route to avoid duplicate errors
+  const target = TAB_ROUTES[name]
+  if (!target) return
   if (route.path === target) {
-    router.replace(target)
+    // Replace on the same route so re-tapping the active tab still resolves
+    // the navigation (and its rejection) instead of leaving it unhandled.
+    void router.replace(target).catch(() => {})
   } else {
-    router.push(target)
+    void router.push(target).catch(() => {})
   }
 }
 
@@ -82,12 +84,16 @@ function navigateToTab(name: string) {
 // scroll owner (document) was verified; learning/3D pages stay excluded.
 const SCROLL_MINIMIZE_ROUTES = new Set(['/', '/tasks', '/ledger', '/wishes', '/treasures'])
 
+const routeKey = computed(() => route.fullPath)
+
 const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
   useLiquidTabbar({
     activeName: activeTab,
     visibleNames: visibleTabs,
     onSelect: navigateToTab,
     allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
+    routeKey,
+    watchOverlays: true,
   })
 
 function onTabChange(name: string) {
@@ -97,9 +103,4 @@ function onTabChange(name: string) {
 
 <style scoped>
 /* The shell owns positioning; Vant renders a static flex row inside it. */
-.tab-bar-wrapper :deep(.van-tabbar) {
-  display: flex;
-  position: relative;
-  height: 100%;
-}
 </style>

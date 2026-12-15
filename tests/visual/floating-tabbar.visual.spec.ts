@@ -23,8 +23,6 @@ const VANT_CSS = fs.readFileSync(
   'utf8',
 )
 
-const SHOTS = path.resolve(__dirname, '../screenshots')
-
 function harness(app: 'main' | 'child', dark: boolean, background: string): string {
   return `<!doctype html><html lang="en"${dark ? ' data-theme="dark"' : ''}><head><meta charset="utf-8">
 <style>${VANT_CSS}</style><style>${SHARED_CSS}</style><style>${app === 'main' ? MAIN_CSS : CHILD_CSS}</style>
@@ -59,10 +57,10 @@ test.describe('floating tabbar visuals', () => {
       test(`${app} ${dark ? 'dark' : 'light'} over high-contrast content`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 })
         await open(page, app, dark, BACKGROUNDS.contrast)
-        await page.screenshot({
-          path: path.join(SHOTS, `floating-tabbar-${app}-${dark ? 'dark' : 'light'}-contrast.png`),
-          clip: { x: 0, y: 844 - 120, width: 390, height: 120 },
-        })
+        await expect(page.locator('.liquid-tabbar-shell')).toHaveScreenshot(
+          `floating-tabbar-${app}-${dark ? 'dark' : 'light'}-contrast.png`,
+          { clip: { x: 0, y: 844 - 120, width: 390, height: 120 } },
+        )
       })
     }
   }
@@ -72,10 +70,10 @@ test.describe('floating tabbar visuals', () => {
     await open(page, 'main', false, BACKGROUNDS.contrast)
     await page.evaluate(() => window.scrollTo(0, 200))
     await page.waitForTimeout(200)
-    await page.screenshot({
-      path: path.join(SHOTS, 'floating-tabbar-main-light-scrolled.png'),
-      clip: { x: 0, y: 844 - 120, width: 390, height: 120 },
-    })
+    await expect(page.locator('.liquid-tabbar-shell')).toHaveScreenshot(
+      'floating-tabbar-main-light-scrolled.png',
+      { clip: { x: 0, y: 844 - 120, width: 390, height: 120 } },
+    )
   })
 
   test('compact state keeps labels readable', async ({ page }) => {
@@ -87,9 +85,9 @@ test.describe('floating tabbar visuals', () => {
       () => Math.round(document.querySelector('.liquid-tabbar-shell')!.getBoundingClientRect().height),
     )
     expect(height).toBe(54)
-    await page.screenshot({
-      path: path.join(SHOTS, 'floating-tabbar-child-light-compact.png'),
-      clip: { x: 0, y: 844 - 120, width: 390, height: 120 },
-    })
+    await expect(page.locator('.liquid-tabbar-shell')).toHaveScreenshot(
+      'floating-tabbar-child-light-compact.png',
+      { clip: { x: 0, y: 844 - 120, width: 390, height: 120 } },
+    )
   })
 })

@@ -145,6 +145,17 @@ describe('liquid tabbar pointer interaction', () => {
     expect(interaction.phase()).toBe('idle')
   })
 
+  it('does not arm a click-suppression window after Enter/Space', () => {
+    const { shell, items, onSelect } = setup()
+    items[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(onSelect).toHaveBeenCalledTimes(1)
+    // A subsequent pointer tap must reach the item: the click is not swallowed.
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    items[2].element.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(false)
+    expect(shell).toBeTruthy()
+  })
+
   it('does not suppress the click that follows a normal tap', () => {
     const { shell } = setup()
     const target = shell.querySelectorAll('.van-tabbar-item')[0]
@@ -164,6 +175,30 @@ describe('liquid tabbar pointer interaction', () => {
     const click = new Event('click', { bubbles: true, cancelable: true })
     target.dispatchEvent(click)
     expect(click.defaultPrevented).toBe(true)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('a pointercancel mid-drag aborts without selecting', () => {
+    const { shell, onSelect, interaction, items } = setup()
+    const start = items[0].element
+    start.dispatchEvent(pointerEvent('pointerdown', { clientX: 10, clientY: 20 }))
+    shell.dispatchEvent(pointerEvent('pointermove', { clientX: 100, clientY: 22 }))
+    shell.dispatchEvent(pointerEvent('pointercancel', { clientX: 100, clientY: 22 }))
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(interaction.phase()).toBe('idle')
+  })
+
+  it('a release outside the shell before the drag threshold ends the press', () => {
+    const { shell, onSelect, interaction, items } = setup()
+    const start = items[0].element
+    start.dispatchEvent(pointerEvent('pointerdown', { clientX: 10, clientY: 20 }))
+    // Horizontal move under threshold, then the pointer leaves the shell.
+    window.dispatchEvent(pointerEvent('pointerup', { clientX: 12, clientY: 20 }))
+    expect(interaction.phase()).toBe('idle')
+    // A later drag starts cleanly rather than being ignored.
+    start.dispatchEvent(pointerEvent('pointerdown', { clientX: 10, clientY: 20 }))
+    shell.dispatchEvent(pointerEvent('pointermove', { clientX: 100, clientY: 22 }))
+    shell.dispatchEvent(pointerEvent('pointerup', { clientX: 100, clientY: 22 }))
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 

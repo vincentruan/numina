@@ -95,12 +95,21 @@ describe('liquid scroll minimize', () => {
     document.body.removeChild(shell)
   })
 
+  it('removes its scroll and focusin listeners on detach', async () => {
+    const { owner, minimize } = setup()
+    const removeOwner = vi.spyOn(owner, 'removeEventListener')
+    const removeDoc = vi.spyOn(document, 'removeEventListener')
+    minimize.detach()
+    expect(removeOwner.mock.calls.map((c) => c[0])).toContain('scroll')
+    expect(removeDoc.mock.calls.map((c) => c[0])).toContain('focusin')
+  })
+
   it('does not change layout reserve (only signals compact state)', async () => {
     const { owner, minimize } = setup()
     await scrollTo(owner, 60)
     expect(minimize.isCompact()).toBe(true)
-    expect(minimize.compactHeightPx()).toBe(54)
-    expect(minimize.expandedHeightPx()).toBe(64)
+    // Height comes from CSS tokens (--liquid-nav-height / --liquid-nav-compact-height),
+    // never from this module; only the compact signal changes.
   })
 
   it('does not thrash under rapid alternating scroll', async () => {

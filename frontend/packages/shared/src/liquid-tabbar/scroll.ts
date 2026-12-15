@@ -13,9 +13,6 @@
  */
 
 export interface LiquidScrollMinimizeOptions {
-  /** Pixel height when expanded and compact. */
-  expandedHeightPx?: number
-  compactHeightPx?: number
   /** Cumulative downward distance that enters compact. */
   compactAfterPx?: number
   /** Cumulative upward distance that restores. */
@@ -26,8 +23,6 @@ export interface LiquidScrollMinimizeOptions {
   onCompactChange: (compact: boolean) => void
 }
 
-const DEFAULT_EXPANDED_PX = 64
-const DEFAULT_COMPACT_PX = 54
 const DEFAULT_COMPACT_AFTER_PX = 48
 const DEFAULT_RESTORE_AFTER_PX = 24
 const DEFAULT_TOP_THRESHOLD_PX = 24
@@ -51,9 +46,6 @@ export interface LiquidScrollMinimize {
   /** Restore to expanded (e.g. after a tap on the tabbar). */
   restore: () => void
   isCompact: () => boolean
-  /** For tests: the resolved compact height. */
-  compactHeightPx: () => number
-  expandedHeightPx: () => number
 }
 
 function getScrollTop(owner: LiquidTabbarScrollOwner): number {
@@ -72,8 +64,6 @@ function listen(owner: LiquidTabbarScrollOwner, handler: () => void): () => void
 export function createLiquidScrollMinimize(
   options: LiquidScrollMinimizeOptions,
 ): LiquidScrollMinimize {
-  const expandedHeightPx = options.expandedHeightPx ?? DEFAULT_EXPANDED_PX
-  const compactHeightPx = options.compactHeightPx ?? DEFAULT_COMPACT_PX
   const compactAfterPx = options.compactAfterPx ?? DEFAULT_COMPACT_AFTER_PX
   const restoreAfterPx = options.restoreAfterPx ?? DEFAULT_RESTORE_AFTER_PX
   const topThresholdPx = options.topThresholdPx ?? DEFAULT_TOP_THRESHOLD_PX
@@ -163,6 +153,7 @@ export function createLiquidScrollMinimize(
     // Keyboard focus on the tabbar restores immediately. Pointer taps are
     // restored by the controller on release (not on press), so a drag begun
     // while compact keeps stable geometry until pointer-up.
+    // (controller: useLiquidTabbar onFocusIn + phase-change restore)
     const onFocus = (event: Event) => {
       if (target && target.isTabbarTarget(event.target)) restore()
     }
@@ -197,7 +188,5 @@ export function createLiquidScrollMinimize(
     reset,
     restore,
     isCompact: () => compact,
-    compactHeightPx: () => compactHeightPx,
-    expandedHeightPx: () => expandedHeightPx,
   }
 }

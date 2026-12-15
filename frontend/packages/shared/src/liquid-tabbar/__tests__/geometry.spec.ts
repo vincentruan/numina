@@ -15,4 +15,5 @@ describe('liquid tabbar geometry constants', () => {
     expect(LIQUID_NAVBAR_PADDING_PX).toBe(5)
     expect(LIQUID_NAVBAR_DESKTOP_MAX_WIDTH_PX).toBe(520)
   })
+
 })

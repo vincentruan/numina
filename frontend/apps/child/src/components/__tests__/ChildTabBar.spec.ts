@@ -1,15 +1,20 @@
 import { mount } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }))
 
-const pushMock = vi.fn()
-const replaceMock = vi.fn()
+const pushMock = vi.fn(() => Promise.resolve())
+const replaceMock = vi.fn(() => Promise.resolve())
 // A reactive route, as vue-router provides; the real component reads route.path.
-const routeState = reactive({ path: '/' })
+const routeState = reactive({
+  path: '/',
+  fullPath: '/',
+})
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock }),
   useRoute: () => routeState,
@@ -91,8 +96,13 @@ describe('ChildTabBar', () => {
   })
 
   it('applies no scale animation to the selected item', () => {
-    const source = ChildTabBar.toString()
-    expect(source).not.toContain('scale(1.1)')
+    // Assert against the real SFC source and the shared stylesheet, not the
+    // compiled component JS (which never carries the CSS rule).
+    const vueSource = readFileSync(resolve(__dirname, '../ChildTabBar.vue'), 'utf8')
+    const sharedCss = readFileSync(resolve(__dirname, '../../../../../packages/shared/src/liquid-tabbar/liquid-tabbar.css'), 'utf8')
+    expect(vueSource).not.toContain('scale(1.1)')
+    expect(vueSource).not.toContain('tab-bounce')
+    expect(sharedCss).not.toContain('scale(1.1)')
   })
   describe('route-derived lens', () => {
     beforeEach(() => {

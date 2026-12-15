@@ -47,9 +47,43 @@ describe('Main tabbar clearance contract', () => {
       'pages/SkillFormPage.vue',
       'pages/SkillsManagePage.vue',
       'pages/AgentsManagePage.vue',
+      'components/asset/AssetListPanel.vue',
+      'components/liability/LiabilityListPanel.vue',
+      'components/wishes/WishListPanel.vue',
+      'components/rental/RentalListPanel.vue',
+      'components/travel/TravelTripPanel.vue',
+      'pages/TravelDetailPage.vue',
     ]
     for (const rel of fixed) {
       expect(readFileSync(join(srcRoot, rel), 'utf8')).toContain('var(--liquid-nav-occupied)')
     }
+  })
+
+  it('no FAB keeps a hardcoded 72/80px tabbar band', () => {
+    const offenders = files.filter((file) => {
+      const src = readFileSync(file, 'utf8')
+      return /bottom:\s*calc\((72|80)px \+ env\(safe-area-inset-bottom\)\)/.test(src)
+    })
+    expect(offenders).toEqual([])
+  })
+
+  it('shared geometry constants stay in sync with the CSS tokens', () => {
+    const shared = resolve(__dirname, '../../../../../../packages/shared/src/liquid-tabbar')
+    const css = readFileSync(join(shared, 'liquid-tabbar.css'), 'utf8')
+    const geometry = readFileSync(join(shared, 'geometry.ts'), 'utf8')
+    const token = (name: string) => {
+      const m = css.match(new RegExp(`--liquid-nav-${name}:\\s*(\\d+)px`))
+      return m ? Number(m[1]) : null
+    }
+    const constant = (name: string) => {
+      const m = geometry.match(new RegExp(`${name} = (\\d+)`))
+      return m ? Number(m[1]) : null
+    }
+    expect(token('height')).toBe(constant('LIQUID_NAVBAR_HEIGHT_PX'))
+    expect(token('gap')).toBe(constant('LIQUID_NAVBAR_GAP_PX'))
+    expect(token('inset')).toBe(constant('LIQUID_NAVBAR_INSET_PX'))
+    expect(token('padding')).toBe(constant('LIQUID_NAVBAR_PADDING_PX'))
+    expect(css).toMatch(/--liquid-nav-compact-height:\s*54px/)
+    expect(css).not.toMatch(/(?<![-\w])height:\s*54px/)
   })
 })

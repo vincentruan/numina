@@ -55,7 +55,11 @@ export function createLiquidPointerInteraction(
   let start: PointerStart | null = null
   let previewName: string | null = null
   let detached = false
-  let suppressClickUntil = 0
+  // One-shot suppression: armed only by a completed drag and consumed by the
+  // synthetic click that immediately follows that drag's pointerup. It is not
+  // a wall-clock window: a legitimate tap elsewhere never gets swallowed.
+  let suppressNextClick = false
+  let suppressResetTimer: ReturnType<typeof setTimeout> | null = null
   let settleTimer: ReturnType<typeof setTimeout> | null = null
 
   const threshold = options.thresholdPx ?? DEFAULT_THRESHOLD_PX
@@ -71,6 +75,24 @@ export function createLiquidPointerInteraction(
       clearTimeout(settleTimer)
       settleTimer = null
     }
+  }
+
+  function clearSuppressTimer() {
+    if (suppressResetTimer !== null) {
+      clearTimeout(suppressResetTimer)
+      suppressResetTimer = null
+    }
+  }
+
+  function armSuppressNextClick() {
+    suppressNextClick = true
+    clearSuppressTimer()
+    // The synthetic click follows pointerup in the same task; if none arrives
+    // by the next macrotask the gate must not outlive the gesture.
+    suppressResetTimer = setTimeout(() => {
+      suppressResetTimer = null
+      suppressNextClick = false
+    }, 0)
   }
 
   function resetVisual() {
@@ -124,6 +146,28 @@ export function createLiquidPointerInteraction(
     setPhase('pressed')
   }
 
+  function onPointerUpDocument(event: PointerEvent) {
+    // A release anywhere ends the press: pointer capture is only requested
+    // after the drag threshold, so a tap or a near-miss released outside the
+    // shell never reaches the shell's own pointerup listener.
+    if (!start || event.pointerId !== start.pointerId) return
+    finish(event, true)
+  }
+
+  function onPointerCancelDocument(event: PointerEvent) {
+    if (!start || event.pointerId !== start.pointerId) return
+    finish(event, false)
+  }
+
+  function onPointerDownDocument(event: PointerEvent) {
+    // A second primary pointerdown while a press is live (pointer id changed
+    // without an up/cancel, e.g. a lost touchend) abandons the stale press so
+    // the state machine cannot stay stuck in pressed.
+    if (start && event.isPrimary && event.pointerId !== start.pointerId) {
+      reset()
+    }
+  }
+
   function onPointerMove(event: PointerEvent) {
     if (!start || event.pointerId !== start.pointerId) return
     if (phase === 'pressed') {
@@ -167,19 +211,22 @@ export function createLiquidPointerInteraction(
     resetVisual()
     if (wasDragging && chosen) {
       // Only a completed drag produces a synthetic click to suppress.
-      suppressClickUntil = Date.now() + 400
+      armSuppressNextClick()
       setPhase('settle')
       clearSettleTimer()
       const reduced = options.isReducedMotion?.() ?? false
-      if (reduced || settleMs <= 0) {
+      try {
         options.onSelect(chosen.name)
-        setPhase('idle')
-      } else {
-        options.onSelect(chosen.name)
-        settleTimer = setTimeout(() => {
-          settleTimer = null
-          if (phase === 'settle') setPhase('idle')
-        }, settleMs)
+      } finally {
+        // A throwing select callback must not leave the phase stuck in settle.
+        if (reduced || settleMs <= 0) {
+          setPhase('idle')
+        } else {
+          settleTimer = setTimeout(() => {
+            settleTimer = null
+            if (phase === 'settle') setPhase('idle')
+          }, settleMs)
+        }
       }
     } else {
       setPhase('idle')
@@ -205,25 +252,29 @@ export function createLiquidPointerInteraction(
   function onClickCapture(event: MouseEvent) {
     // Suppress the synthetic click after a completed drag so it cannot
     // trigger a second navigation through Vant's item click handler.
-    if (suppressClickUntil === 0 || Date.now() > suppressClickUntil) return
-    const hit = findItemIndex(event.target)
-    if (!hit) return
+    // The gate is consumed by the first click after the drag, whatever item
+    // it lands on, and is also cleared on the next macrotask so a drag that
+    // produces no click cannot swallow a later legitimate tap.
+    if (!suppressNextClick) return
+    suppressNextClick = false
+    clearSuppressTimer()
+    if (!findItemIndex(event.target)) return
     event.preventDefault()
     event.stopPropagation()
-    suppressClickUntil = 0
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' && event.key !== ' ') return
-    if (event.defaultPrevented) return
+    if (event.defaultPrevented || event.repeat) return
     const hit = findItemIndex(event.target)
     if (!hit) return
     // Vant 4.10.2 tab items are click-only; activate the same single-navigation
     // path the drag uses, and stop the browser's default Space scroll.
+    // preventDefault on keydown suppresses the browser's synthetic click, so
+    // no click-suppression window is armed here.
     event.preventDefault()
     event.stopPropagation()
     options.onSelect(hit.name)
-    suppressClickUntil = Date.now() + 400
   }
 
   function attach(host: HTMLElement) {
@@ -237,11 +288,15 @@ export function createLiquidPointerInteraction(
     shell.addEventListener('lostpointercapture', onLostPointerCapture)
     shell.addEventListener('click', onClickCapture, true)
     shell.addEventListener('keydown', onKeyDown)
+    window.addEventListener('pointerup', onPointerUpDocument)
+    window.addEventListener('pointercancel', onPointerCancelDocument)
+    window.addEventListener('pointerdown', onPointerDownDocument, true)
   }
 
   function detach() {
     detached = true
     clearSettleTimer()
+    clearSuppressTimer()
     if (shell) {
       shell.removeEventListener('pointerdown', onPointerDown)
       shell.removeEventListener('pointermove', onPointerMove)
@@ -252,9 +307,12 @@ export function createLiquidPointerInteraction(
       shell.removeEventListener('keydown', onKeyDown)
       shell = null
     }
+    window.removeEventListener('pointerup', onPointerUpDocument)
+    window.removeEventListener('pointercancel', onPointerCancelDocument)
+    window.removeEventListener('pointerdown', onPointerDownDocument, true)
     start = null
     previewName = null
-    suppressClickUntil = 0
+    suppressNextClick = false
     phase = 'idle'
   }
 

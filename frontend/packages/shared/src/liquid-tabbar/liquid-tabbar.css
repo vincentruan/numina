@@ -1,6 +1,7 @@
 /* Shared floating glass tabbar primitives. Consumers provide theme tokens. */
 :root {
   --liquid-nav-height: 64px;
+  --liquid-nav-compact-height: 54px;
   --liquid-nav-gap: 8px;
   --liquid-nav-inset: 12px;
   --liquid-nav-padding: 5px;
@@ -156,7 +157,7 @@
    expanded reserve so nothing jumps. 54px keeps labels readable and targets
    at least 44px tall. */
 .liquid-tabbar-shell.is-compact {
-  height: 54px;
+  height: var(--liquid-nav-compact-height);
   transition: height 240ms ease;
 }
 
