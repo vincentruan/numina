@@ -238,4 +238,46 @@ describe('ChildTabBar', () => {
     })
   })
 
+  describe('scroll minimize allowlist', () => {
+    beforeEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    async function settle() {
+      await nextTick()
+      await Promise.resolve()
+      await nextTick()
+      await Promise.resolve()
+    }
+
+    it('compacts on scroll on the home route and stays expanded on /learning', async () => {
+      routeState.path = '/'
+      const wrapper = mount(ChildTabBar, { global: { stubs } })
+      await settle()
+      Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+      wrapper.unmount()
+
+      routeState.path = '/learning'
+      const learning = mount(ChildTabBar, { global: { stubs } })
+      await settle()
+      Object.defineProperty(window, 'scrollY', { value: 200, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(learning.find('.liquid-tabbar-shell').classes()).not.toContain('is-compact')
+      learning.unmount()
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    })
+  })
+
 })

@@ -310,4 +310,40 @@ describe('AppTabBar (U6)', () => {
     })
   })
 
+  describe('scroll minimize allowlist', () => {
+    beforeEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    async function settle() {
+      await nextTick()
+      await Promise.resolve()
+      await nextTick()
+      await Promise.resolve()
+    }
+
+    it('compacts on scroll on an allowlisted route (documentary)', async () => {
+      // '/finance' is allowlisted.
+      userRef.user = { role: 'owner' }
+      routeState.path = '/finance'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await settle()
+      // Simulate downward window scroll on the document.
+      Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+      wrapper.unmount()
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    })
+  })
+
 })

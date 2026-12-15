@@ -15,3 +15,6 @@ export { useLiquidTabbar } from './useLiquidTabbar'
 
 export type { LiquidTabbarPhase } from './interaction'
 export { createLiquidPointerInteraction } from './interaction'
+
+export type { LiquidScrollMinimize, LiquidScrollMinimizeOptions, LiquidTabbarScrollOwner } from './scroll'
+export { createLiquidScrollMinimize } from './scroll'

@@ -1,5 +1,6 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type Ref } from 'vue'
 import { createLiquidPointerInteraction, type LiquidPointerInteraction, type LiquidTabbarPhase } from './interaction'
+import { createLiquidScrollMinimize, type LiquidScrollMinimize } from './scroll'
 
 export interface LiquidTabListOptions {
   /** The selected tab, derived from the route by the calling component. */
@@ -10,6 +11,13 @@ export interface LiquidTabListOptions {
   onSelect?: (name: string) => void
   /** Optional test seam; defaults to window.matchMedia('(prefers-reduced-motion: reduce)'). */
   isReducedMotion?: () => boolean
+  /**
+   * Scroll-minimize allowlist predicate. Called when the bar attaches; return
+   * true only for pages whose real scroll owner has been verified.
+   */
+  allowScrollMinimize?: () => boolean
+  /** Optional test seam: the scroll owner to observe (defaults to window). */
+  getScrollOwner?: () => HTMLElement | Window
 }
 
 export interface LiquidTabListState {
@@ -19,6 +27,8 @@ export interface LiquidTabListState {
   isLensSettled: Ref<boolean>
   phase: Ref<LiquidTabbarPhase>
   isPressed: Ref<boolean>
+  isCompact: Ref<boolean>
+  setOverlayOpen: (open: boolean) => void
   setItemRef: (name: string, element: unknown) => void
 }
 
@@ -43,8 +53,11 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   const isLensSettled = ref(false)
   const phase = ref<LiquidTabbarPhase>('idle')
   const isPressed = ref(false)
+  const isCompact = ref(false)
   let previewName: string | null = null
   let interaction: LiquidPointerInteraction | null = null
+  let scrollMinimize: LiquidScrollMinimize | null = null
+  let overlayOpen = 0
   let resizeObserver: ResizeObserver | null = null
   let rafId: number | null = null
   let lastObserverRoot: HTMLElement | null = null
@@ -191,12 +204,52 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
         scheduleLens()
       },
       onPhaseChange: (next) => {
+        const previous = phase.value
         phase.value = next
         isPressed.value = next === 'pressed' || next === 'dragging'
+        // A tap release (no drag) restores the bar; a drag keeps geometry
+        // stable until pointer-up.
+        if (previous === 'pressed' && next === 'idle') {
+          scrollMinimize?.restore()
+        }
       },
       isReducedMotion: prefersReducedMotion,
     })
     return interaction
+  }
+
+  function isTabbarTarget(target: EventTarget | null): boolean {
+    return target instanceof Element
+      && target.closest('.liquid-tabbar-shell') !== null
+  }
+
+  function attachScrollMinimize() {
+    if (!options.allowScrollMinimize?.()) {
+      detachScrollMinimize()
+      return
+    }
+    const owner = options.getScrollOwner?.() ?? window
+    if (!scrollMinimize) {
+      scrollMinimize = createLiquidScrollMinimize({
+        onCompactChange: (compact) => {
+          isCompact.value = compact
+        },
+      })
+    }
+    scrollMinimize.setPaused(overlayOpen > 0)
+    scrollMinimize.attach({ owner, isTabbarTarget })
+  }
+
+  function detachScrollMinimize() {
+    scrollMinimize?.detach()
+    scrollMinimize = null
+    isCompact.value = false
+  }
+
+  /** Called by the tabbar when a modal/popup/overlay opens or closes. */
+  function setOverlayOpen(open: boolean) {
+    overlayOpen = Math.max(0, overlayOpen + (open ? 1 : -1))
+    scrollMinimize?.setPaused(overlayOpen > 0)
   }
 
   function cleanup() {
@@ -210,6 +263,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     previewName = null
     phase.value = 'idle'
     isPressed.value = false
+    detachScrollMinimize()
   }
 
   function attachInteraction() {
@@ -223,6 +277,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     attachObserver()
     attachWindowListeners()
     attachInteraction()
+    attachScrollMinimize()
     // Re-activation can change layout without resizing the observed nodes
     // (e.g. a cached page re-inserted), so always measure once more.
     scheduleLens()
@@ -237,6 +292,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   watch(options.activeName, () => {
     // An external route change during a drag cancels the drag.
     interaction?.reset()
+    attachScrollMinimize()
     scheduleLens()
   })
   watch(options.visibleNames, scheduleLens, { deep: true })
@@ -257,6 +313,8 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     isLensSettled,
     phase,
     isPressed,
+    isCompact,
+    setOverlayOpen,
     setItemRef,
   }
 }

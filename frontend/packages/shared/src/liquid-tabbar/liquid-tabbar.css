@@ -152,6 +152,18 @@
   pointer-events: none;
 }
 
+/* Scroll minimize only shrinks the capsule visually; the layout keeps the
+   expanded reserve so nothing jumps. 54px keeps labels readable and targets
+   at least 44px tall. */
+.liquid-tabbar-shell.is-compact {
+  height: 54px;
+  transition: height 240ms ease;
+}
+
+.liquid-tabbar-shell.is-compact .van-tabbar-item__text {
+  opacity: 0.8;
+}
+
 /* A measured lens is visible; only a lens that has already been placed
    animates, so the first render never slides in from width 0. */
 .liquid-tabbar-lens.is-visible {

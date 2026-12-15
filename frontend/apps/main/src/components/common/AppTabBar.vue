@@ -1,5 +1,9 @@
 <template>
-  <div ref="shellRef" class="liquid-tabbar-shell app-tabbar" :class="{ 'is-pressed': isPressed }">
+  <div
+    ref="shellRef"
+    class="liquid-tabbar-shell app-tabbar"
+    :class="{ 'is-pressed': isPressed, 'is-compact': isCompact }"
+  >
     <div
       class="liquid-tabbar-lens"
       :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
@@ -114,11 +118,17 @@ function navigateToTab(name: string) {
   }
 }
 
-const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, setItemRef } = useLiquidTabbar({
-  activeName: activeTab,
-  visibleNames: visibleTabs,
-  onSelect: navigateToTab,
-})
+// Scroll minimize is enabled only on first-level long-list pages whose real
+// scroll owner (document) was verified; complex pages stay excluded.
+const SCROLL_MINIMIZE_ROUTES = new Set(['/', '/finance'])
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
+  useLiquidTabbar({
+    activeName: activeTab,
+    visibleNames: visibleTabs,
+    onSelect: navigateToTab,
+    allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
+  })
 
 function onTabChange(name: string | number) {
   if (typeof name !== 'string') return
