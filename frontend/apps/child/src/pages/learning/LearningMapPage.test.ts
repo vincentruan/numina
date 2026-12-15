@@ -63,6 +63,7 @@ import {
   getTopicIndex,
   getSubjectDependencies,
 } from '@/api/learning'
+import { resetKnowledgeAtlasCache } from '@/features/knowledge-atlas/useKnowledgeAtlas'
 import LearningMapPage from './LearningMapPage.vue'
 
 const mockIndex = vi.mocked(getMyLearningMapIndex)
@@ -570,6 +571,7 @@ describe('LearningMap unified shell', () => {
     mockRouterReplace.mockClear()
     mockRoute.query = { view: 'ocean' }
     vi.clearAllMocks()
+    resetKnowledgeAtlasCache()
   })
 
   it('registers atlas listeners after initial direct atlas mount', async () => {
@@ -628,6 +630,36 @@ describe('LearningMap unified shell', () => {
     await flushPromises()
     await nextTick()
     expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('loads atlas data on first entry without subject/topic query', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 500 : 0
+      })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 700 : 0
+      })
+    mockRoute.query = { view: 'atlas' }
+    mockGetTopicIndex.mockImplementation(async () => [
+      { id: 'topic-1', subject: 'mathematics', domain: 'Addition', name: 'Addition', name_zh: '加法', age_group: 'mid' },
+    ])
+    rows.push({ topic_id: 'topic-1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' })
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+
+    expect(mockIndex).toHaveBeenCalled()
+    expect(mockGetTopicIndex).toHaveBeenCalled()
+    expect(wrapper.find('button[data-id="subject:mathematics"]').exists()).toBe(true)
+    expect(wrapper.find('.nka-message').exists()).toBe(false)
     wrapper.unmount()
   })
 })

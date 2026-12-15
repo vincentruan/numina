@@ -330,10 +330,15 @@ function stopAtlasListeners(): void {
   document.removeEventListener('keydown', onAtlasKeydown)
 }
 
-/** Only the caller that detects an actual atlas query change requests a reload. */
+let atlasEntered = false
+
+/** First entry always loads; later entries reload only on an actual query change. */
 async function enterAtlas(): Promise<void> {
   const changed = syncAtlasQuery()
-  if (changed) await atlasState.reload()
+  if (!atlasEntered || changed) {
+    atlasEntered = true
+    await atlasState.reload()
+  }
   startAtlasListeners()
   await nextTick()
   fitAtlas()

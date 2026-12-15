@@ -1,7 +1,7 @@
 # Knowledge Atlas V5 集成报告
 
 日期：2026-12-14
-分支：`fix/child-ui-audit-followups`（2 commits ahead of `origin/fix/child-ui-audit-followups`）
+分支：`fix/child-ui-audit-followups`（4 commits ahead of `origin/fix/child-ui-audit-followups`，加上本次本地清理与回归修复）
 
 ## 结论
 
@@ -17,7 +17,7 @@
 | AppShell 共享组件 | `frontend/apps/child/src/components/common/PageHeader.vue`：新增可选 `@back` 事件（`useAttrs().onBack`），默认仍 `router.back()`；26 个既有页面不受影响，atlas 用它做 C→B→A 降级返回 |
 | i18n | `frontend/apps/child/src/i18n/locales/zh-CN.ts` / `en-US.ts`：新增根级 `knowledgeAtlas`（20 键，两种语言一致）；移除失效的 `knowledgeUniverse` 与 `learning.universe` |
 | ESLint | `frontend/apps/child/eslint.config.js`：为 `src/**/*.mjs` 增加浏览器 globals 块（V5 runtime 是原生 ESM） |
-| 测试 | `frontend/apps/child/src/pages/learning/__tests__/LearningOcean3DPage.test.ts`：路由名断言 `KnowledgeCastle3D` → `KnowledgeAtlas` |
+| 测试 | `frontend/apps/child/src/pages/learning/LearningMapPage.test.ts`、`src/router/index.test.ts`、`src/features/knowledge-atlas/knowledgeAtlas.test.ts`：覆盖统一入口、旧路由重定向、A→B→C 业务与竞态 |
 | 真实浏览器验收脚本 | `tests/e2e/scripts/knowledge-atlas-accept.js` |
 | 规格文档 | `docs/knowledge-atlas/`（原 V5 包 + 本报告 + `screenshots/real-numina/`） |
 
@@ -27,7 +27,7 @@
 
 | 层 | 真实数据 | 映射 |
 |----|----------|------|
-| A 我的知识宇宙 | `getTopicIndex()` + `getMyLearningMapIndex()` 汇总顶层 subject（真实分类索引 3598 行、21 个 subject） | 每 subject 一个节点 `subject:<key>`；`subjectName()` 用 `learning.castle3d.landmark.<subject>` 翻译；`subjectKey()` 先按稳定 taxonomy key（`mathematics`→`math`、`ethics_law`→`ethics`、`pe_health`→`sports`…）选美术，未知 key 再用名称匹配；仍未知则**省略 artwork**（保留真实标签），不冒用其它学科插画；真实掌握比 `mastered/total` 进入 `node.progress`（chip 迷你进度条），不伪造聚合进度 |
+| A 我的知识宇宙 | `getTopicIndex()` + `getMyLearningMapIndex()` 汇总顶层 subject（真实分类索引 3598 行、21 个 subject） | 每 subject 一个节点 `subject:<key>`；`subjectName()` 用 `knowledgeAtlas.subject.<subject>` 翻译；`subjectKey()` 先按稳定 taxonomy key（`mathematics`→`math`、`ethics_law`→`ethics`、`pe_health`→`sports`…）选美术，未知 key 再用名称匹配；仍未知则**省略 artwork**（保留真实标签），不冒用其它学科插画；真实掌握比 `mastered/total` 进入 `node.progress`（chip 迷你进度条），不伪造聚合进度 |
 | B 当前学科知识结构 | `getTopicsBatch`（按 100 分片）+ `getSubjectDependencies` | 保持 taxonomy 顺序；节点 `topic:<真实topicId>`；`locked/mastered/learning` → `locked/complete/available`；`progress = mastered / 总 topic 数`（“已掌握 x/N”，label 为「知识点掌握进度」）；边仅取当前可见节点的真实依赖，去重 + 上限 8 条 |
 | C 学习浮岛 | `getTopicDetail(id, sourceTaxonomyForLocale(locale))` + `listPracticeQuestions(topicId)` | 每个真实题库 difficulty（1–5 整数）一座建筑 `stage:<topicId>:<difficulty>`；不造三阶段；未传 `stage` 时默认选中**最低可用** difficulty（真实关卡）；`canChallenge` = 非锁定 且有真实关卡；点击挑战走真实 `PracticeSession`（`mode`: review / difficulty≥4 challenge / 其它 practice） |
 
@@ -64,9 +64,9 @@
 
 ### 保留项与理由
 
-- `three` / `@types/three`：仍被 `ocean3d`、`scene3d`、`challenges`、`motion` 使用（`src/components/learning/**`），**不可**移除。
-- `@dimforge/rapier3d-compat`（`src/physics/`、`challenges/*3D.vue`、`motion/useSpikeScene.ts`）、`animejs`（`src/motion/`、`ocean3d`、`scene3d`）、`cytoscape`（`GraphMap.vue`）：均被非知识宇宙功能使用，保留。
-- `src/components/learning/ocean3d/`、`scene3d/`、`LearningCastlePage.vue`（2D 城堡，`/learning/castle`）：独立功能，不在本次范围。
+- `three` / `@types/three`：仍被 `challenges`、`motion` 使用（`src/components/learning/**`），**不可**移除。
+- `@dimforge/rapier3d-compat`（`src/physics/`、`challenges/*3D.vue`、`motion/useSpikeScene.ts`）、`animejs`（`src/motion/`）、`cytoscape`（`GraphMap.vue`）：均被非知识宇宙功能使用，保留。
+- `src/components/learning/ocean3d/`、`scene3d/` 已随本次统一入口清理删除；`LearningCastlePage.vue`（2D 城堡，`/learning/castle`）仍保留。
 - `tests/e2e/scripts/knowledge-atlas-accept.js`：真实浏览器验收脚本（新增）。
 - 未动用户未提交的 `frontend/apps/child/src/api/learning.ts` 改动（`getTopicDetail` 签名）。
 
@@ -114,7 +114,7 @@
 ### 关于真实数据事实（非 bug）
 
 - 部分真实 topic 无 approved 题库（例如道法「青春期的身体发育」），C 显示「这里还没有可探索的学习节点。」且无挑战按钮——正确业务状态（V4 报告同样记录过）。
-- 真实 taxonomy 中 `ethics_law` 与 `politics` 都被既有 `learning.castle3d.landmark` 映射为「道法」，因此 A 第 1 页出现两个「道法」；这是既有业务命名，本次不改业务数据。
+- 真实 taxonomy 中 `ethics_law` 与 `politics` 都被 `knowledgeAtlas.subject` 映射为「道法」，因此 A 第 1 页出现两个「道法」；这是既有业务命名，本次不改业务数据。
 - B 375 窄屏下超长主题名（如「加法和减法（7岁以上）」）在 chip 内按设计省略号截断，aria 保留完整名称。
 - 布局测量：`.child-layout` 为 `min-height:100vh` + `padding-bottom`（既有 shell 行为），文档高比视口多 50px（所有子页共有）；本页正文 `fit()` 正好止于 tabbar 顶部，未在 feature 内造成溢出，未改动共享 layout。
 
@@ -131,7 +131,7 @@
 - 未知/未匹配主题回退为学科插画或 `topic-generic`；真实 B 页大量主题显示 123/0.1 等数学道具，符合映射规则但多样性受真实 topic 名限制。
 - 真实 B 页在 500px 只显示 5 个节点/页（分页 1/139），与 V5 设计一致。
 - 未验证：真机触控、Safari/WebKit、Firefox、离线 PWA、同步多实例（仅单元测试覆盖多实例 SVG ID）。
-- 本分支尚未合并到 main；2 commits ahead of `origin/fix/child-ui-audit-followups`。
+- 本分支尚未合并到 main；4 commits ahead of `origin/fix/child-ui-audit-followups`，另有本次本地未提交修改。
 
 
 ## 2026-12-15 清理收尾（第二轮）
@@ -146,6 +146,6 @@
   - `src/components/learning/knowledgeUniverse/` 空目录（仅剩被 ignore 的 `.omc` 状态）
   - `.gitignore` 中 `frontend/apps/child/assets/knowledge-universe/renders/iter_*/` 规则
 - **i18n**：`learning.castle3d` 块只保留 `landmark`（22 个学科名，atlas 在用），其余 46 键删除；同步删掉断言 `castle3d.legend` 的测试。
-- **保留**：`three` / `@dimforge/rapier3d-compat` / `animejs` / `cytoscape`（仍被 ocean3d、challenges、physics、motion、GraphMap 使用）；`ocean3d/`、`scene3d/`、2D `LearningCastlePage.vue`；`docs/knowledge-castle-review/`（本地 ignore 的评审截图，2 个 Blender 脚本硬编码其路径）；`components.d.ts`（构建自动重新生成，castle3d 条目已消失）；`frontend/apps/android/.../mipmap-anydpi-v26`（Android 资源限定符，非版本号）。
+- **保留**：`three` / `@dimforge/rapier3d-compat` / `animejs` / `cytoscape`（仍被 challenges、physics、motion、GraphMap 使用）；2D `LearningCastlePage.vue`；`docs/knowledge-castle-review/`（本地 ignore 的评审截图，2 个 Blender 脚本硬编码其路径）；`components.d.ts`（构建自动重新生成，castle3d 条目已消失）；`frontend/apps/android/.../mipmap-anydpi-v26`（Android 资源限定符，非版本号）。
 - **复测**（`frontend/apps/child`）：`pnpm typecheck` 0；`pnpm lint` 0 errors（36 warnings，历史遗留）；`pnpm test:run` **107 files / 953 tests passed**；`pnpm build` 0，`dist` 无 `castle3d`/`models/castle`/`UniverseAtlas`，`LearningMapPage-*.js` 存在；`node docs/knowledge-atlas/layout-smoke.mjs` PASS 4528。
 - 未复跑真实浏览器验收（代码路径未变，但目录改名后验收脚本的 `OUT` 路径已更新为 `docs/knowledge-atlas/screenshots/real-numina`；下次运行会覆盖同名截图）。
