@@ -3,6 +3,7 @@
    or overflow:hidden. Labels are siblings of the perspective layer, not transformed. */
 .nka-root {
   --nka-ink:#494267;--nka-paper:#fff8e8;--nka-accent:#59bdb5;
+  --nka-sky-top:#2f3765;--nka-sky-bottom:#7c6fa7;
   position:relative;isolation:isolate;flex:1 1 auto;min-width:0;min-height:0;
   width:100%;height:100%;overflow:hidden;
   background:#343762;
@@ -10,7 +11,7 @@
     radial-gradient(ellipse at 16% 27%,#7479b766 0%,transparent 51%),
     radial-gradient(ellipse at 90% 45%,#b782bd55 0%,transparent 51%),
     radial-gradient(ellipse at 47% 105%,#d7a7c9a8 0%,transparent 54%),
-    linear-gradient(165deg,#2f3765 2%,#52518b 48%,#7c6fa7 100%);
+    linear-gradient(165deg,var(--nka-sky-top) 2%,#52518b 48%,var(--nka-sky-bottom) 100%);
   color:#fff7e6;font-family:inherit;box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
@@ -148,3 +149,35 @@
 }
 @keyframes nka-guide-hop{0%,44%,60%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @media(prefers-reduced-motion:reduce){.nka-root .ka-mascot-body{animation:none!important}}
+
+/* Child app dark theme: keep the atlas readable on the warm dark canvas. */
+[data-theme="dark"] .nka-root {
+  --nka-sky-top: #0a1a1a;
+  --nka-sky-bottom: #132c2c;
+  --nka-chip-bg: linear-gradient(180deg, #24403d 0%, #183230 100%);
+  --nka-chip-border: #4a6a63;
+  --nka-chip-ink: #f0ece0;
+  --nka-locked-bg: #1a2b2b;
+  --nka-locked-ink: #b8b4a8;
+  background: var(--color-canvas, #0a1a1a);
+}
+[data-theme="dark"] .nka-chip {
+  background: var(--nka-chip-bg);
+  border-color: var(--nka-chip-border);
+  color: var(--nka-chip-ink);
+  box-shadow: 0 3px 10px #00000066, 0 1px 0 #ffffff0d inset;
+}
+[data-theme="dark"] .nka-node.is-locked .nka-chip {
+  background: var(--nka-locked-bg);
+  color: var(--nka-locked-ink);
+}
+[data-theme="dark"] .nka-root .is-selected .nka-chip {
+  background: linear-gradient(180deg, #2d5750, #1f4740);
+  border-color: #8de4d6;
+  color: #eafff8;
+}
+[data-theme="dark"] .nka-node-icon { color: #f7f2df; }
+[data-theme="dark"] .nka-message, [data-theme="dark"] .nka-retry {
+  background: #152828;
+  color: var(--color-ink, #f0ece0);
+}

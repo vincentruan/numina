@@ -12,6 +12,22 @@ NProgress.configure({ showSpinner: true, parent: '#app' })
 // Child routes — all require authentication, redirect to unified login if not authenticated
 const GUEST_ROUTES: string[] = []
 
+/**
+ * Normalise legacy castle-3d deep links into the unified atlas query.
+ * `new=<topicId>` was the old C-level entry; the atlas reads `topic`.
+ */
+function atlasRedirectQuery(query: Record<string, unknown>): Record<string, string> {
+  const next: Record<string, string> = { view: 'atlas' }
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) next[key] = String(value)
+  }
+  if (!next.topic && next.new) {
+    next.topic = next.new
+    delete next.new
+  }
+  return next
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   scrollBehavior: () => ({ top: 0 }),
@@ -151,8 +167,16 @@ const router = createRouter({
         {
           // Legacy Atlas / castle-3d and universe URLs. The unified shell owns
           // the atlas view now; keep the query so A/B/C deep links still work.
+          // `new=<topicId>` was the castle-3d deep-link parameter; map it to the
+          // atlas's `topic` so old notifications and bookmarks still land on C.
           path: 'learning/castle-3d',
-          alias: 'learning/universe',
+          redirect: (to) => ({
+            path: '/learning',
+            query: atlasRedirectQuery(to.query),
+          }),
+        },
+        {
+          path: 'learning/universe',
           redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
         },
         {

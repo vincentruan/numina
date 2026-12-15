@@ -33,6 +33,25 @@ const TOPIC_BATCH_SIZE = 100
 
 type SourceTaxonomy = 'beijing' | 'os-taxonomy'
 
+/** Taxonomy lists are stable enough to survive view switches within a session. */
+type SharedIndex = {
+  taxonomy: SourceTaxonomy
+  rows: TopicIndexRow[]
+  progressKey: string
+}
+let sharedTopicIndex: SharedIndex | undefined
+const sharedDetails = new Map<string, TopicResponse>()
+const sharedDependencies = new Map<string, DependencyEdge[]>()
+const sharedQuestions = new Map<string, QuestionResponse[]>()
+
+/** Test-only reset: each unit test starts from a clean session cache. */
+export function resetKnowledgeAtlasCache(): void {
+  sharedTopicIndex = undefined
+  sharedDetails.clear()
+  sharedDependencies.clear()
+  sharedQuestions.clear()
+}
+
 async function loadTopicsByIds(
   ids: readonly string[],
   taxonomy?: SourceTaxonomy,
@@ -60,9 +79,9 @@ export function useKnowledgeAtlas() {
   const { t, te, locale } = useI18n()
   const router = useRouter()
 
-  const topicIndex = ref<TopicIndexRow[]>([])
+  const topicIndex = ref<TopicIndexRow[]>(sharedTopicIndex?.rows ?? [])
   const progressRows = ref<ProgressRow[]>([])
-  const detailCache = ref<Map<string, TopicResponse>>(new Map())
+  const detailCache = ref<Map<string, TopicResponse>>(new Map(sharedDetails))
   const dependencies = ref<DependencyEdge[]>([])
   const questions = ref<QuestionResponse[]>([])
   const currentSubject = ref('')
@@ -74,14 +93,14 @@ export function useKnowledgeAtlas() {
   let requestGeneration = 0
   /** Taxonomy the index actually came from — may differ from the locale default
    *  when the child's progress belongs to the other taxonomy (see ensureIndex). */
-  const taxonomy = ref<SourceTaxonomy>(sourceTaxonomyForLocale(locale.value))
+  const taxonomy = ref<SourceTaxonomy>(sharedTopicIndex?.taxonomy ?? sourceTaxonomyForLocale(locale.value))
 
   const progressByTopic = computed(
     () => new Map(progressRows.value.map((row) => [row.topic_id, row.mastery_level])),
   )
 
   function subjectName(subject: string): string {
-    const key = `learning.castle3d.landmark.${subject}`
+    const key = `knowledgeAtlas.subject.${subject}`
     if (te(key)) return t(key)
     return subject
   }
@@ -156,9 +175,12 @@ export function useKnowledgeAtlas() {
    * otherwise the lowest available stage so C opens ready to start.
    */
   const effectiveDifficulty = computed<number | null>(() => {
-    if (selectedDifficulty.value !== null) return selectedDifficulty.value
+    const available = stageDifficulties(questions.value)
     if (currentMastery.value === 'locked') return null
-    return stageDifficulties(questions.value)[0] ?? null
+    if (selectedDifficulty.value !== null) {
+      return available.includes(selectedDifficulty.value) ? selectedDifficulty.value : available[0] ?? null
+    }
+    return available[0] ?? null
   })
 
   const snapshot = computed<AtlasSnapshot>(() => {
@@ -203,8 +225,20 @@ export function useKnowledgeAtlas() {
    * default.
    */
   async function ensureIndex(): Promise<void> {
-    const preferred = sourceTaxonomyForLocale(locale.value)
     const progress = await getMyLearningMapIndex()
+    progressRows.value = progress
+    const preferred = sourceTaxonomyForLocale(locale.value)
+    const progressKey = JSON.stringify(progress)
+    if (
+      sharedTopicIndex
+      && sharedTopicIndex.taxonomy === preferred
+      && sharedTopicIndex.progressKey === progressKey
+      && countOverlap(sharedTopicIndex.rows, progress)
+    ) {
+      taxonomy.value = preferred
+      topicIndex.value = sharedTopicIndex.rows
+      return
+    }
     let chosen = preferred
     let index = await getTopicIndex(preferred)
     if (!countOverlap(index, progress)) {
@@ -219,6 +253,7 @@ export function useKnowledgeAtlas() {
     taxonomy.value = chosen
     topicIndex.value = index
     progressRows.value = progress
+    sharedTopicIndex = { taxonomy: chosen, rows: index, progressKey }
   }
 
   async function loadSubject(subject: string, generation: number): Promise<void> {
@@ -226,30 +261,38 @@ export function useKnowledgeAtlas() {
     const missing = ids.filter((id) => !detailCache.value.has(id))
     const [details, edges] = await Promise.all([
       missing.length ? loadTopicsByIds(missing, taxonomy.value) : Promise.resolve([] as TopicResponse[]),
-      getSubjectDependencies(subject, taxonomy.value).catch(() => [] as DependencyEdge[]),
+      sharedDependencies.has(subject)
+        ? Promise.resolve(sharedDependencies.get(subject)!)
+        : getSubjectDependencies(subject, taxonomy.value).catch(() => [] as DependencyEdge[]),
     ])
     // A superseded response must not overwrite the current location's data.
     if (generation !== requestGeneration) return
     if (details.length) {
       const cache = new Map(detailCache.value)
-      for (const detail of details) cache.set(detail.id, detail)
+      for (const detail of details) {
+        cache.set(detail.id, detail)
+        sharedDetails.set(detail.id, detail)
+      }
       detailCache.value = cache
     }
+    sharedDependencies.set(subject, edges)
     dependencies.value = edges
   }
 
   async function loadTopic(topicId: string, generation: number): Promise<void> {
-    let detail = detailCache.value.get(topicId)
+    let detail = detailCache.value.get(topicId) ?? sharedDetails.get(topicId)
     if (!detail) {
       detail = await getTopicDetail(topicId, taxonomy.value)
       if (generation !== requestGeneration) return
       const cache = new Map(detailCache.value)
       cache.set(topicId, detail)
       detailCache.value = cache
+      sharedDetails.set(topicId, detail)
     }
-    const rows = await listPracticeQuestions(topicId)
+    const rows = sharedQuestions.get(topicId) ?? await listPracticeQuestions(topicId)
     // Late stage lists for a previous topic must never be shown.
     if (generation !== requestGeneration) return
+    sharedQuestions.set(topicId, rows)
     questions.value = rows
   }
 

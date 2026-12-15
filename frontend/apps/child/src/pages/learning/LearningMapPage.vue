@@ -1,9 +1,11 @@
 <template>
   <div
+    ref="pageRoot"
     class="learning-map-page"
     :class="{ 'learning-map-page--atlas': isAtlasView }"
   >
     <PageHeader
+      ref="atlasHeader"
       :title="shellTitle"
       :show-back="isAtlasView"
       @back="onAtlasBack"
@@ -252,6 +254,8 @@ const isAtlasView = computed(() => {
 const viewMode = ref<'ocean' | 'list' | 'graph'>(mapViewFromQuery(route.query.view))
 const shellView = computed(() => (isAtlasView.value ? 'atlas' : viewMode.value))
 const atlasState = useKnowledgeAtlas()
+const pageRoot = ref<HTMLElement | null>(null)
+const atlasHeader = ref<{ $el?: HTMLElement } | null>(null)
 const atlasBody = ref<HTMLElement | null>(null)
 const shellTitle = computed(() => {
   if (!isAtlasView.value) return t('learning.title')
@@ -259,14 +263,13 @@ const shellTitle = computed(() => {
   return atlasState.snapshot.value.title || t('knowledgeAtlas.title')
 })
 
-function syncAtlasQuery(): void {
+function syncAtlasQuery(): boolean {
   const query = route.query
-  const changed = atlasState.syncFromQuery({
+  return atlasState.syncFromQuery({
     subject: query.subject,
     topic: query.topic,
     stage: query.stage,
   })
-  if (changed) void atlasState.reload()
 }
 
 function onAtlasBack(): void {
@@ -282,18 +285,22 @@ function onAtlasBack(): void {
   router.back()
 }
 
+/**
+ * Atlas height is owned by CSS flex/dvh. JS only supplies a pixel fallback for
+ * browsers that ignore `100dvh`, based on this page's own header and layout
+ * padding instead of a global `.van-nav-bar--fixed` query.
+ */
 function fitAtlas(): void {
-  const header = document.querySelector('.van-nav-bar--fixed')
-  const headerHeight = header instanceof HTMLElement ? header.offsetHeight : 0
-  const tabbar = document.querySelector('.child-layout')
-  const tabbarSpace = tabbar instanceof HTMLElement ? Number.parseInt(getComputedStyle(tabbar).paddingBottom, 10) || 0 : 0
-  const reserved = headerHeight + tabbarSpace
-  if (atlasBody.value) {
-    atlasBody.value.style.height = `${Math.max(160, window.innerHeight - reserved)}px`
-  }
+  if (!atlasBody.value) return
+  const header = atlasHeader.value?.$el
+  if (!(header instanceof HTMLElement)) return
+  const headerHeight = header.offsetHeight
+  const root = pageRoot.value?.closest('.child-layout')
+  const layoutPadding = root instanceof HTMLElement ? Number.parseInt(getComputedStyle(root).paddingBottom, 10) || 0 : 0
+  const height = Math.max(160, window.innerHeight - headerHeight - layoutPadding)
+  atlasBody.value.style.height = `${height}px`
 }
 
-let atlasLoaded = false
 let atlasListenersActive = false
 let atlasObserver: ResizeObserver | undefined
 
@@ -312,6 +319,7 @@ function startAtlasListeners(): void {
     atlasObserver = new ResizeObserver(fitAtlas)
     if (atlasBody.value?.parentElement) atlasObserver.observe(atlasBody.value.parentElement)
   })
+  void nextTick(fitAtlas)
 }
 
 function stopAtlasListeners(): void {
@@ -322,10 +330,19 @@ function stopAtlasListeners(): void {
   document.removeEventListener('keydown', onAtlasKeydown)
 }
 
+/** Only the caller that detects an actual atlas query change requests a reload. */
+async function enterAtlas(): Promise<void> {
+  const changed = syncAtlasQuery()
+  if (changed) await atlasState.reload()
+  startAtlasListeners()
+  await nextTick()
+  fitAtlas()
+}
+
 watch(() => route.query, (query) => {
   const nowAtlas = query.view === 'atlas' || query.view === undefined || query.view === ''
   if (nowAtlas) {
-    syncAtlasQuery()
+    void enterAtlas()
     return
   }
   viewMode.value = mapViewFromQuery(query.view)
@@ -341,24 +358,29 @@ function onShellViewChange(view: string | number): void {
   const next = String(view)
   if (!['atlas', 'ocean', 'list', 'graph'].includes(next)) return
   if (next !== 'atlas') viewMode.value = next as 'ocean' | 'list' | 'graph'
-  const query: Record<string, unknown> = { ...route.query }
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (value !== undefined) query[key] = String(value)
+  }
+  // Drilling into atlas A/B/C uses `view=atlas` plus subject/topic/stage. Clear
+  // the stale deep-link keys when switching to a map view so the shell does not
+  // keep an invisible location that reappears on the next atlas visit.
   if (next === 'atlas') query.view = 'atlas'
-  else query.view = next
-  void router.replace({ path: '/learning', query: query as Record<string, string> })
+  else {
+    query.view = next
+    delete query.subject
+    delete query.topic
+    delete query.stage
+    delete query.new
+  }
+  void router.replace({ path: '/learning', query })
 }
 
 watch(isAtlasView, (enabled, wasAtlas) => {
   if (enabled) {
-    if (atlasLoaded) {
-      atlasLoaded = false
-      return
-    }
-    atlasLoaded = true
-    void atlasState.reload()
-    startAtlasListeners()
+    // Query watcher already entered this view; it owns the reload.
     return
   }
-  atlasLoaded = false
   stopAtlasListeners()
   if (wasAtlas) void Promise.all([load(), refreshRecommendations()])
 })
@@ -776,11 +798,7 @@ onMounted(async () => {
   increment()
   try {
     if (isAtlasView.value) {
-      syncAtlasQuery()
-      void atlasState.reload()
-      startAtlasListeners()
-      await nextTick()
-      fitAtlas()
+      await enterAtlas()
     } else {
       await Promise.all([load(), refreshRecommendations()])
     }
@@ -810,11 +828,7 @@ onUnmounted(() => {
 // (new topic became the recommendation after practice updated mastery).
 onActivated(async () => {
   if (isAtlasView.value) {
-    syncAtlasQuery()
-    void atlasState.reload()
-    startAtlasListeners()
-    await nextTick()
-    fitAtlas()
+    await enterAtlas()
     return
   }
   if (loading.value) return
@@ -860,6 +874,7 @@ onActivated(async () => {
   position: relative;
   display: flex;
   flex: 1 1 auto;
+  height: 100%;
   min-height: 0;
   min-width: 0;
   width: 100%;

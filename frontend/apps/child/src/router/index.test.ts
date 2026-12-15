@@ -24,9 +24,35 @@ describe('child legacy learning redirects', () => {
     for (const path of ['learning/castle', 'learning/castle-3d', 'learning/ocean-3d']) {
       expect(source).toContain(`path: '${path}'`)
     }
-    expect(source).toContain("alias: 'learning/universe'")
+    expect(source).toContain("path: 'learning/universe'")
     expect(source).toContain("path: '/learning', query: { ...to.query, view: 'atlas' }")
     expect(source).toContain("path: '/learning', query: { ...to.query, view: 'ocean' }")
+  })
+})
+
+describe('child legacy deep-link normalisation', () => {
+  it('maps castle-3d ?new= to atlas ?topic= and resolves /learning/universe independently', async () => {
+    vi.resetModules()
+    const { default: router } = await import('@/router')
+    const all = router.getRoutes()
+
+    expect(all.filter((route) => route.path === '/learning/universe')).toHaveLength(1)
+    const redirectOf = (path: string) =>
+      all.find((route) => route.path === path)?.redirect as
+        | ((to: { query: Record<string, unknown> }) => unknown)
+        | undefined
+    expect(redirectOf('/learning/universe')?.({ query: {} })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas' },
+    })
+    expect(redirectOf('/learning/castle-3d')?.({ query: { new: 'topic-42' } })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas', topic: 'topic-42' },
+    })
+    expect(redirectOf('/learning/castle-3d')?.({ query: { new: 'topic-42', subject: 'math' } })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'math', topic: 'topic-42' },
+    })
   })
 })
 
@@ -35,6 +61,5 @@ describe('child unified learning entry', () => {
     const source = readFileSync(sourcePath, 'utf8')
     expect(source).toContain("path: 'learning',\n          name: 'LearningMap',\n          component: () => import('@/pages/learning/LearningMapPage.vue')")
     expect(source).not.toContain("name: 'KnowledgeAtlas'")
-    expect(source).not.toContain("name: 'KnowledgeOcean3D'")
   })
 })

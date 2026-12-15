@@ -598,6 +598,25 @@ describe('LearningMap unified shell', () => {
     expect(source).toContain('stopAtlasListeners()')
   })
 
+  it('clears atlas deep-link keys when switching to a map view', async () => {
+    mockRoute.query = { view: 'atlas', subject: 'mathematics', topic: 'topic-2' }
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    mockRouterReplace.mockClear()
+    ;(wrapper.vm as unknown as { onShellViewChange: (view: string) => void }).onShellViewChange('ocean')
+    expect(mockRouterReplace).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'ocean' },
+    })
+    wrapper.unmount()
+  })
+
   it('renders the atlas in the unified shell when view=atlas', async () => {
     mockRoute.query = { view: 'atlas' }
     const wrapper = mount(LearningMapPage, {

@@ -36,7 +36,7 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-import { useKnowledgeAtlas } from './useKnowledgeAtlas'
+import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas'
 import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
 import {
@@ -187,6 +187,7 @@ describe('Knowledge Atlas adapter (pure business mapping)', () => {
 describe('Knowledge Atlas data loading and route races', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetKnowledgeAtlasCache()
     mocks.index.mockResolvedValue([topicRow(0), topicRow(1), topicRow(2)])
     mocks.progress.mockResolvedValue([
       { topic_id: 'topic-0', mastery_level: 'locked', next_review_at: null },
@@ -268,6 +269,14 @@ describe('Knowledge Atlas data loading and route races', () => {
       params: { topicId: 'topic-2' },
       query: { mode: 'practice' },
     })
+  })
+
+  it('ignores an invalid stage deep-link instead of rendering a phantom stage', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '999' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
+    expect(atlas.snapshot.value.selectedId).toBe('stage:topic-2:1')
   })
 
   it('refuses a challenge on a locked topic even if given a valid-looking id', async () => {
@@ -368,6 +377,32 @@ describe('Knowledge Atlas data loading and route races', () => {
     expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['subject:mathematics'])
   })
 
+  it('reuses cached taxonomy detail and question lists across atlas instances', async () => {
+    const first = useKnowledgeAtlas()
+    first.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    await first.reload()
+    const callsAfterFirst = {
+      batch: mocks.batch.mock.calls.length,
+      detail: mocks.detail.mock.calls.length,
+      questions: mocks.questions.mock.calls.length,
+    }
+    expect(callsAfterFirst.batch).toBeGreaterThan(0)
+    // batch-loaded details cover the topic, so no separate detail fetch is needed.
+    expect(callsAfterFirst.detail).toBe(0)
+    expect(callsAfterFirst.questions).toBe(1)
+
+    const second = useKnowledgeAtlas()
+    second.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    await second.reload()
+    expect(mocks.batch.mock.calls.length).toBe(callsAfterFirst.batch)
+    expect(mocks.detail.mock.calls.length).toBe(callsAfterFirst.detail)
+    expect(mocks.questions.mock.calls.length).toBe(callsAfterFirst.questions)
+    expect(second.snapshot.value.nodes.map((node) => node.id)).toEqual([
+      'stage:topic-2:1',
+      'stage:topic-2:3',
+    ])
+  })
+
   it('chunks large topic batches to stay below proxy URL limits', async () => {
     mocks.index.mockResolvedValue(Array.from({ length: 250 }, (_, i) => topicRow(i)))
     mocks.progress.mockResolvedValue([])
@@ -380,6 +415,28 @@ describe('Knowledge Atlas data loading and route races', () => {
 })
 
 describe('Knowledge Atlas DOM runtime', () => {
+  it('ignores non-primary clicks so context menus cannot activate nodes', () => {
+    const host = sizedHost()
+    const activate = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'A:1',
+        level: 'A',
+        title: '学科',
+        nodes: [{ id: 'subject:mathematics', label: '数学', status: 'available' }],
+      },
+      { activate, challenge: vi.fn() },
+    )
+    host.querySelector<HTMLElement>('[data-action="node"]')?.dispatchEvent(
+      new MouseEvent('click', { button: 2, bubbles: true }),
+    )
+    expect(activate).not.toHaveBeenCalled()
+    host.querySelector<HTMLElement>('[data-action="node"]')?.click()
+    expect(activate).toHaveBeenCalledWith('subject:mathematics')
+    controller.destroy()
+  })
+
   it('renders labels as text, never as HTML, and reuses the illustrated DOM on status-only updates', () => {
     const host = sizedHost()
     const base: AtlasSnapshot = {

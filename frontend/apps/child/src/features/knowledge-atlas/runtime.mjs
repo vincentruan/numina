@@ -57,7 +57,7 @@ function background(uid){
 function status(n){return n.status==='locked'?'lock':n.status==='complete'?'check':'star'}
 function aria(n,selected,L){
   return esc([n.label,n.detail,n.status==='locked'?L.locked:n.status==='complete'?L.complete:null,selected?L.selected:null,
-    Number.isFinite(n.progress)?`${L.progress} ${Math.round(clamp(n.progress,0,1)*100)}%`:null].filter(Boolean).join('，'));
+    Number.isFinite(n.progress)?`${L.progress} ${Math.round(clamp(n.progress,0,1)*100)}%`:null].filter(Boolean).join(' · '));
 }
 function chip(n) {
   const hasProgress=Number.isFinite(n.progress);
@@ -176,7 +176,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
         b.classList.toggle('is-locked',n.status==='locked');
         b.disabled=n.status==='locked';
         // Assign raw text directly; no HTML entity should appear in accessible names.
-        b.setAttribute('aria-label',[n.label,n.detail,n.status==='locked'?L.locked:n.status==='complete'?L.complete:null,s.selectedId===n.id?L.selected:null,Number.isFinite(n.progress)?`${L.progress} ${Math.round(clamp(n.progress,0,1)*100)}%`:null].filter(Boolean).join('，'));
+        b.setAttribute('aria-label',[n.label,n.detail,n.status==='locked'?L.locked:n.status==='complete'?L.complete:null,s.selectedId===n.id?L.selected:null,Number.isFinite(n.progress)?`${L.progress} ${Math.round(clamp(n.progress,0,1)*100)}%`:null].filter(Boolean).join(' · '));
         if(b.classList.contains('nka-stage'))b.setAttribute('aria-pressed',String(s.selectedId===n.id));
         else if(s.selectedId===n.id)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
         const old=b.querySelector('.nka-chip');if(old)old.outerHTML=chip(n);
@@ -202,6 +202,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     restoreFocus(focus);
   }
   function onClick(e){
+    if(e.button!==0)return;
     const button=e.target instanceof Element?e.target.closest('button[data-action]'):null;
     if(!button||!host.contains(button)||button.disabled)return;
     const action=button.dataset.action,id=button.dataset.id;
@@ -215,7 +216,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     }
   }
   function onPointer(e){
-    if(reduced?.matches||!fine?.matches||e.pointerType!=='mouse')return;
+    if(!e.isPrimary||reduced?.matches||!fine?.matches||e.pointerType!=='mouse')return;
     const b=e.target instanceof Element?e.target.closest('.nka-node'):null;
     if(!b||b.disabled){clearTilt();return}
     if(tilted!==b){clearTilt();tilted=b}
