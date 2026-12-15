@@ -17,3 +17,24 @@ describe('child router session hydration', () => {
     expect(source).toContain('childAuthStore.childUser = toChildUser(user, useLocale().currentLocale.value)')
   })
 })
+
+describe('child legacy learning redirects', () => {
+  it('keeps all retired 3D/2D learning URLs as redirects into the unified shell', () => {
+    const source = readFileSync(sourcePath, 'utf8')
+    for (const path of ['learning/castle', 'learning/castle-3d', 'learning/ocean-3d']) {
+      expect(source).toContain(`path: '${path}'`)
+    }
+    expect(source).toContain("alias: 'learning/universe'")
+    expect(source).toContain("path: '/learning', query: { ...to.query, view: 'atlas' }")
+    expect(source).toContain("path: '/learning', query: { ...to.query, view: 'ocean' }")
+  })
+})
+
+describe('child unified learning entry', () => {
+  it('routes /learning through LearningMapPage so atlas and map views share one shell', () => {
+    const source = readFileSync(sourcePath, 'utf8')
+    expect(source).toContain("path: 'learning',\n          name: 'LearningMap',\n          component: () => import('@/pages/learning/LearningMapPage.vue')")
+    expect(source).not.toContain("name: 'KnowledgeAtlas'")
+    expect(source).not.toContain("name: 'KnowledgeOcean3D'")
+  })
+})

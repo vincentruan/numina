@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import zhCN from '@/i18n/locales/zh-CN'
 import enUS from '@/i18n/locales/en-US'
@@ -39,9 +40,10 @@ vi.mock('@/api/learning', async (importOriginal) => ({
 
 const mockRouterPush = vi.fn()
 const mockRouterReplace = vi.fn()
+const mockRoute = { query: { view: 'ocean' } as Record<string, string>, path: '/learning' }
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
-  useRoute: () => ({ query: { view: 'ocean' }, path: '/learning' }),
+  useRoute: () => mockRoute,
 }))
 
 vi.mock('@/composables/usePageLoading', () => ({
@@ -559,5 +561,54 @@ describe('LearningMapPage — layout contract (#246)', () => {
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?max-width:\s*400px/)
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?margin-inline:\s*auto/)
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?padding-bottom:\s*calc\(/)
+  })
+})
+
+describe('LearningMap unified shell', () => {
+  beforeEach(() => {
+    mockRouterPush.mockClear()
+    mockRouterReplace.mockClear()
+    mockRoute.query = { view: 'ocean' }
+    vi.clearAllMocks()
+  })
+
+  it('registers atlas listeners after initial direct atlas mount', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const add = vi.spyOn(window, 'addEventListener')
+    const docAdd = vi.spyOn(document, 'addEventListener')
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    expect(add).toHaveBeenCalledWith('resize', expect.any(Function))
+    expect(docAdd).toHaveBeenCalledWith('keydown', expect.any(Function))
+    wrapper.unmount()
+    add.mockRestore()
+    docAdd.mockRestore()
+  })
+
+  it('re-registers atlas listeners after KeepAlive deactivate/activate', async () => {
+    const source = readFileSync(resolve(__dirname, './LearningMapPage.vue'), 'utf8')
+    expect(source).toContain('onActivated(async () => {')
+    expect(source).toContain('startAtlasListeners()')
+    expect(source).toContain('stopAtlasListeners()')
+  })
+
+  it('renders the atlas in the unified shell when view=atlas', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

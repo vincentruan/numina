@@ -36,8 +36,8 @@
   },
   {
     "path": "docs/knowledge-atlas/build-demo.mjs",
-    "bytes": 2104,
-    "sha256": "1fa9e950e455e6961d63b490de4f3c1b2355a59de4032e2e20bf8e0ecb81f6e1"
+    "bytes": 2270,
+    "sha256": "ebd69c4a10c0467563a3649051a22edf96496d53b9bf923af342d5029ea19836"
   },
   {
     "path": "docs/knowledge-atlas/demo-fixtures.mjs",
@@ -56,8 +56,8 @@
   },
   {
     "path": "docs/knowledge-atlas/knowledge-atlas-demo.html",
-    "bytes": 685361,
-    "sha256": "8cb463dede690b4a3ec9b684a86555c754a3e8d296a8dc77ebe31d086502f58d"
+    "bytes": 685836,
+    "sha256": "c6a59e3dfa97ec8a3ee3125c788a516935265464dd233f6f13a32e1aaa999dc9"
   },
   {
     "path": "docs/knowledge-atlas/layout-smoke.mjs",
@@ -415,14 +415,24 @@
     "sha256": "865a18132cc176d6c31e57ab0958e36900d54dbec785d0310c08d350968631ad"
   },
   {
+    "path": "frontend/apps/child/src/features/knowledge-atlas/artworkPatterns.d.mts",
+    "bytes": 370,
+    "sha256": "f38bfa6ba235034994f21e3469e28a5dfe489b12663268e6744fe52ac01e226f"
+  },
+  {
+    "path": "frontend/apps/child/src/features/knowledge-atlas/artworkPatterns.mjs",
+    "bytes": 1502,
+    "sha256": "92f36af29d2bb1cec7c6ef9205517c48a561e7cdf2bf973679d401fdc41cad0c"
+  },
+  {
     "path": "frontend/apps/child/src/features/knowledge-atlas/runtime.d.mts",
     "bytes": 195,
     "sha256": "0bb20e526c54b705aeacd5189c64a20f8a28e61a22edc7226321fdced66bd7dd"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/runtime.mjs",
-    "bytes": 19792,
-    "sha256": "7259930a6b936c699846cab42685b953cf28fa9fda15f12e66bcb3896206d07d"
+    "bytes": 18733,
+    "sha256": "da5828e2128f8ca829b99b27fea87644d5dad6c453f6cab6b85ee7570c19203e"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/types.ts",

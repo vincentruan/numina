@@ -294,11 +294,32 @@ function fitAtlas(): void {
 }
 
 let atlasLoaded = false
+let atlasListenersActive = false
 let atlasObserver: ResizeObserver | undefined
 
 function onAtlasKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
   onAtlasBack()
+}
+
+function startAtlasListeners(): void {
+  if (atlasListenersActive) return
+  atlasListenersActive = true
+  window.addEventListener('resize', fitAtlas)
+  document.addEventListener('keydown', onAtlasKeydown)
+  void nextTick(() => {
+    if (!atlasListenersActive) return
+    atlasObserver = new ResizeObserver(fitAtlas)
+    if (atlasBody.value?.parentElement) atlasObserver.observe(atlasBody.value.parentElement)
+  })
+}
+
+function stopAtlasListeners(): void {
+  atlasListenersActive = false
+  atlasObserver?.disconnect()
+  atlasObserver = undefined
+  window.removeEventListener('resize', fitAtlas)
+  document.removeEventListener('keydown', onAtlasKeydown)
 }
 
 watch(() => route.query, (query) => {
@@ -334,18 +355,11 @@ watch(isAtlasView, (enabled, wasAtlas) => {
     }
     atlasLoaded = true
     void atlasState.reload()
-    void nextTick(fitAtlas)
-    atlasObserver = new ResizeObserver(fitAtlas)
-    if (atlasBody.value?.parentElement) atlasObserver.observe(atlasBody.value.parentElement)
-    window.addEventListener('resize', fitAtlas)
-    document.addEventListener('keydown', onAtlasKeydown)
+    startAtlasListeners()
     return
   }
   atlasLoaded = false
-  atlasObserver?.disconnect()
-  atlasObserver = undefined
-  window.removeEventListener('resize', fitAtlas)
-  document.removeEventListener('keydown', onAtlasKeydown)
+  stopAtlasListeners()
   if (wasAtlas) void Promise.all([load(), refreshRecommendations()])
 })
 
@@ -764,6 +778,7 @@ onMounted(async () => {
     if (isAtlasView.value) {
       syncAtlasQuery()
       void atlasState.reload()
+      startAtlasListeners()
       await nextTick()
       fitAtlas()
     } else {
@@ -780,16 +795,10 @@ onMounted(async () => {
 // component destruction. Both paths flush.
 onDeactivated(() => {
   exploration.flush()
-  atlasObserver?.disconnect()
-  atlasObserver = undefined
-  window.removeEventListener('resize', fitAtlas)
-  document.removeEventListener('keydown', onAtlasKeydown)
+  stopAtlasListeners()
 })
 onBeforeUnmount(() => {
-  atlasObserver?.disconnect()
-  atlasObserver = undefined
-  window.removeEventListener('resize', fitAtlas)
-  document.removeEventListener('keydown', onAtlasKeydown)
+  stopAtlasListeners()
 })
 onUnmounted(() => {
   exploration.flush()
@@ -803,6 +812,7 @@ onActivated(async () => {
   if (isAtlasView.value) {
     syncAtlasQuery()
     void atlasState.reload()
+    startAtlasListeners()
     await nextTick()
     fitAtlas()
     return

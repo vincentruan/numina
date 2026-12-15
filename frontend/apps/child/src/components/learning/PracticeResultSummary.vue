@@ -111,7 +111,7 @@ function goToCastle(): void {
     path: '/learning',
     query: {
       view: 'atlas',
-      subject: props.topicSubject || 'mathematics',
+      ...(props.topicSubject ? { subject: props.topicSubject } : {}),
       topic: props.topicId,
     },
   })

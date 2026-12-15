@@ -1,19 +1,19 @@
 # Knowledge Atlas V5 集成报告
 
 日期：2026-12-14
-分支：`fix/child-ui-audit-followups`（未 commit / 未 push）
+分支：`fix/child-ui-audit-followups`（2 commits ahead of `origin/fix/child-ui-audit-followups`）
 
 ## 结论
 
-儿童端知识宇宙已全量切换为 V5 CSS 3D + HTML + SVG 童话知识星图（`knowledge-atlas` feature）。真实路由 `/learning/castle-3d`（别名 `/learning/universe`）加载正式 `KnowledgeAtlas.vue`，真实业务数据 A → B → C 全链路可走通；V1–V4 旧视觉代码、GLB 美术、构建脚本与失效 i18n 已按引用证据清理；typecheck / lint / 1027 个单元测试 / build 均通过；真实 Numina 页面截图已产出。
+儿童端知识宇宙已全量切换为 V5 CSS 3D + HTML + SVG 童话知识星图（`knowledge-atlas` feature）。统一学习入口 `/learning` 通过 `view=atlas|ocean|list|graph` 承载星图与原有地图视图；旧 `/learning/castle`、`/learning/castle-3d`、`/learning/universe`、`/learning/ocean-3d` 均重定向到该 shell。仅 `view=atlas` 加载 `KnowledgeAtlas.vue`，真实业务数据 A → B → C 全链路可走通；V1–V4 旧视觉代码、GLB 美术、构建脚本与失效 i18n 已按引用证据清理；typecheck / lint / 953 个单元测试 / build 均通过；真实 Numina 页面截图已产出。
 
 ## 当前分支与变更文件
 
 | 类别 | 文件 |
 |------|------|
 | 新增 V5 视觉 feature | `frontend/apps/child/src/features/knowledge-atlas/`（`KnowledgeAtlas.vue`、`types.ts`、`runtime.mjs`、`runtime.d.mts`、`layout.mjs`、`art.mjs`、`art.d.mts`、`atlas.css`、`index.ts`，以及新业务层 `adapter.ts`、`useKnowledgeAtlas.ts`、`knowledgeAtlas.test.ts`） |
-| 新增规格页 | `frontend/apps/child/src/pages/learning/KnowledgeAtlasPage.vue` |
-| 路由 | `frontend/apps/child/src/router/index.ts`：`learning/castle-3d`（alias `learning/universe`）→ `name: 'KnowledgeAtlas'` → `KnowledgeAtlasPage.vue` |
+| 统一入口 | `frontend/apps/child/src/pages/learning/LearningMapPage.vue`：在 `view=atlas` 时挂载 `KnowledgeAtlas.vue`，其它 view 使用原 ocean/list/graph |
+| 路由 | `frontend/apps/child/src/router/index.ts`：`learning` → `name: 'LearningMap'` → `LearningMapPage.vue`；旧 castle / castle-3d / universe / ocean-3d URL 重定向到 `/learning?view=...` |
 | AppShell 共享组件 | `frontend/apps/child/src/components/common/PageHeader.vue`：新增可选 `@back` 事件（`useAttrs().onBack`），默认仍 `router.back()`；26 个既有页面不受影响，atlas 用它做 C→B→A 降级返回 |
 | i18n | `frontend/apps/child/src/i18n/locales/zh-CN.ts` / `en-US.ts`：新增根级 `knowledgeAtlas`（20 键，两种语言一致）；移除失效的 `knowledgeUniverse` 与 `learning.universe` |
 | ESLint | `frontend/apps/child/eslint.config.js`：为 `src/**/*.mjs` 增加浏览器 globals 块（V5 runtime 是原生 ESM） |
@@ -37,14 +37,14 @@
 
 ## AppShell 标题方式
 
-`KnowledgeAtlasPage.vue` 使用现有 `PageHeader`（`van-nav-bar`，固定 + placeholder）：A 显示 `knowledgeAtlas.title`（我的知识宇宙），B/C 显示真实学科/知识点名。底部是原生 `ChildTabBar`（5 项）。页面内部无第二套 header / 返回 / toolbar。正文高度用 `fit()` 按 shell 实测高度（`van-nav-bar` 高度 + `.child-layout` 的 tabbar padding）设置，不用 `100vh`。
+统一入口使用 `LearningMapPage.vue` 顶部的现有 `PageHeader`（`van-nav-bar`，固定 + placeholder）：A 显示 `knowledgeAtlas.title`（我的知识宇宙），B/C 显示真实学科/知识点名。底部是原生 `ChildTabBar`（5 项）。页面内部无第二套 header / 返回 / toolbar。正文高度用 `fitAtlas()` 按 shell 实测高度（`van-nav-bar` 高度 + `.child-layout` 的 tabbar padding）设置，不用 `100vh`。
 
 ## 路由切换与返回
 
-- A：点击学科 → `/learning/castle-3d?subject=<key>`；B：点击知识点 → `?subject=…&topic=<id>`；C：点击关卡 → `?stage=<difficulty>`（`router.replace`）。
+- A：点击学科 → `/learning?view=atlas&subject=<key>`；B：点击知识点 → `?view=atlas&subject=…&topic=<id>`；C：点击关卡 → `?stage=<difficulty>`（`router.replace`）。
 - 返回（`PageHeader @back` / Escape）：C → 当前 subject 的 B → A → 历史返回（A 时 `router.back()`）。
 - 刷新 / 深链接恢复：已验证 `?subject=…&topic=…` 刷新后恢复 C 并显示 2 座建筑。
-- 旧入口 `/learning/castle-3d`、`/learning/universe`、首页 castle 卡片、`PracticeResultSummary` 的 `/learning/castle-3d?new=…` 均仍指向新 page；`?renderer=webgl` 已无读取方。
+- 旧入口 `/learning/castle-3d`、`/learning/universe`、`/learning/castle`、`/learning/ocean-3d` 均重定向到统一 `/learning` shell；首页 castle 卡片与 `PracticeResultSummary` 的 CTA 也指向该 shell；`?renderer=webgl` 已无读取方。
 
 ## 清理项（依据引用证据）
 
@@ -78,8 +78,8 @@
 |------|--------|------|
 | `pnpm typecheck` | 0 | `vue-tsc --noEmit -p tsconfig.app.json` 通过 |
 | `pnpm lint` | 0 | 0 errors，36 warnings（历史遗留，未新增） |
-| `pnpm test:run` | 0 | **107 files / 943 tests passed**（含 `knowledgeAtlas.test.ts` 19 tests；移除 `castle3d/` 的 14 个测试文件与 1 个 `castle3d.legend` i18n 断言后：−14 files / −84 tests） |
-| `pnpm build` | 0 | 构建成功，`dist/assets/KnowledgeAtlasPage-*.js` 含 V5 runtime `nka-root`；`dist` 中无 `UniverseAtlas`/`WebGPU` 旧 atlas/fragment；无 `castle3d` chunk、无 `dist/models/castle` |
+| `pnpm test:run` | 0 | **107 files / 953 tests passed**（含 `knowledgeAtlas.test.ts` 19 tests；移除 `castle3d/` 的 14 个测试文件与 1 个 `castle3d.legend` i18n 断言后：−14 files / −84 tests） |
+| `pnpm build` | 0 | 构建成功，`dist/assets/LearningMapPage-*.js` 含 V5 runtime `nka-root`；`dist` 中无 `UniverseAtlas`/`WebGPU` 旧 atlas/fragment；无 `castle3d` chunk、无 `dist/models/castle` |
 
 在仓库根：
 
@@ -131,7 +131,7 @@
 - 未知/未匹配主题回退为学科插画或 `topic-generic`；真实 B 页大量主题显示 123/0.1 等数学道具，符合映射规则但多样性受真实 topic 名限制。
 - 真实 B 页在 500px 只显示 5 个节点/页（分页 1/139），与 V5 设计一致。
 - 未验证：真机触控、Safari/WebKit、Firefox、离线 PWA、同步多实例（仅单元测试覆盖多实例 SVG ID）。
-- 未 commit / push（按用户要求）。
+- 本分支尚未合并到 main；2 commits ahead of `origin/fix/child-ui-audit-followups`。
 
 
 ## 2026-12-15 清理收尾（第二轮）
@@ -147,5 +147,5 @@
   - `.gitignore` 中 `frontend/apps/child/assets/knowledge-universe/renders/iter_*/` 规则
 - **i18n**：`learning.castle3d` 块只保留 `landmark`（22 个学科名，atlas 在用），其余 46 键删除；同步删掉断言 `castle3d.legend` 的测试。
 - **保留**：`three` / `@dimforge/rapier3d-compat` / `animejs` / `cytoscape`（仍被 ocean3d、challenges、physics、motion、GraphMap 使用）；`ocean3d/`、`scene3d/`、2D `LearningCastlePage.vue`；`docs/knowledge-castle-review/`（本地 ignore 的评审截图，2 个 Blender 脚本硬编码其路径）；`components.d.ts`（构建自动重新生成，castle3d 条目已消失）；`frontend/apps/android/.../mipmap-anydpi-v26`（Android 资源限定符，非版本号）。
-- **复测**（`frontend/apps/child`）：`pnpm typecheck` 0；`pnpm lint` 0 errors（36 warnings，历史遗留）；`pnpm test:run` **107 files / 943 tests passed**；`pnpm build` 0，`dist` 无 `castle3d`/`models/castle`/`UniverseAtlas`，`KnowledgeAtlasPage-*.js` 存在；`node docs/knowledge-atlas/layout-smoke.mjs` PASS 4528。
+- **复测**（`frontend/apps/child`）：`pnpm typecheck` 0；`pnpm lint` 0 errors（36 warnings，历史遗留）；`pnpm test:run` **107 files / 953 tests passed**；`pnpm build` 0，`dist` 无 `castle3d`/`models/castle`/`UniverseAtlas`，`LearningMapPage-*.js` 存在；`node docs/knowledge-atlas/layout-smoke.mjs` PASS 4528。
 - 未复跑真实浏览器验收（代码路径未变，但目录改名后验收脚本的 `OUT` 路径已更新为 `docs/knowledge-atlas/screenshots/real-numina`；下次运行会覆盖同名截图）。

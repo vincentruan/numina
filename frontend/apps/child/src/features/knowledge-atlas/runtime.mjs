@@ -1,6 +1,6 @@
 import { artwork, ART_KEYS } from './art.mjs';
 import { atlasLayout, stageAnchors, visibleEdges, canActivate, canLaunch } from './layout.mjs';
-
+import { artworkKeyFromLabel } from './artworkPatterns.mjs';
 const artKeys = new Set(ART_KEYS);
 // UI strings come from the host. The defaults keep the offline demo self-contained.
 const DEFAULT_LABELS = {
@@ -12,30 +12,15 @@ const DEFAULT_LABELS = {
 const esc = v => String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const num = v => Number.isFinite(v) ? v : 0;
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
-const subjectPatterns = [
-  [/语文|chinese/i,'chinese'], [/英语|english/i,'english'], [/数学|math/i,'math'],
-  [/道法|道德|法治|ethics/i,'ethics'], [/体育|sport/i,'sports'], [/美术|艺术|art/i,'art'],
-  [/社会|历史|地理|social/i,'social'], [/科技|科学|信息|science/i,'science']
-];
-const topicPatterns = [
-  // 百分 before 分数: "百分数" contains the substring "分数".
-  [/百分|percent/i,'percent'], [/分数|fraction/i,'fraction'], [/小数|decimal/i,'decimal'],
-  [/比例|比与比|ratio|proportion/i,'ratio'], [/概率|统计|probability/i,'probability'],
-  [/测量|单位|measurement/i,'measurement'], [/几何|形状|空间|变换|geometry/i,'geometry'],
-  [/整数|加减|乘除|加法|减法|乘法|除法|位值|数与代数|数的表示|运算|integer|arithmetic/i,'integer'],
-  [/阅读|古诗|识字|写作|reading/i,'reading'], [/词汇|语法|口语|vocabulary|grammar/i,'language'],
-  [/实验|物理|化学|experiment/i,'experiment'], [/音乐|节奏|music/i,'music'], [/地图|地理|map/i,'map']
-];
-function match(patterns, text) {return patterns.find(([re])=>re.test(text??''))?.[1]}
 function islandArt(node, s) {
   if(typeof node.artwork==='string' && /^(subject|topic)-/.test(node.artwork) && artKeys.has(node.artwork))return node.artwork;
-  if(s.level==='A'){const k=match(subjectPatterns,node.label);return k?`subject-${k}`:'topic-generic'}
-  const topic=match(topicPatterns,node.label);
+  if(s.level==='A'){const k=artworkKeyFromLabel('subject',node.label);return k?`subject-${k}`:'topic-generic'}
+  const topic=artworkKeyFromLabel('topic',node.label);
   if(topic)return `topic-${topic}`;
   return s.subject && artKeys.has(`subject-${s.subject}`)?`subject-${s.subject}`:'topic-generic';
 }
 function propArt(s){
-  const topic=s.topic??match(topicPatterns,s.title);
+  const topic=s.topic??artworkKeyFromLabel('topic',s.title);
   if(topic && artKeys.has(`prop-${topic}`))return `prop-${topic}`;
   if(s.subject && artKeys.has(`prop-subject-${s.subject}`))return `prop-subject-${s.subject}`;
   return 'prop-generic';

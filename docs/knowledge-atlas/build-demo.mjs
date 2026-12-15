@@ -23,6 +23,7 @@ fs.writeFileSync(path.join(feature,'art.mjs'),code);
 function strip(s){return s.replace(/^import .*?;\s*$/gm,'').replace(/^export (?=(const|function)\b)/gm,'')}
 const parts=[
  `const {artwork, ART_KEYS}=(()=>{${strip(read(path.join(feature,'art.mjs')))}\nreturn {artwork,ART_KEYS};})();`,
+ `const {ARTWORK_PATTERNS, artworkKeyFromLabel}=(()=>{${strip(read(path.join(feature,'artworkPatterns.mjs')))}\nreturn {ARTWORK_PATTERNS,artworkKeyFromLabel};})();`,
  `const {atlasLayout,stageAnchors,visibleEdges,canActivate,canLaunch}=(()=>{${strip(read(path.join(feature,'layout.mjs')))}\nreturn {atlasLayout,stageAnchors,visibleEdges,canActivate,canLaunch};})();`,
  `const mountKnowledgeAtlas=(()=>{${strip(read(path.join(feature,'runtime.mjs')))}\nreturn mountKnowledgeAtlas;})();`,
  read(path.join(here,'demo-fixtures.mjs')),

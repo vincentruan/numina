@@ -37,6 +37,7 @@ vi.mock('vue-i18n', () => ({
 }))
 
 import { useKnowledgeAtlas } from './useKnowledgeAtlas'
+import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
 import {
   buildStageSnapshot,
@@ -87,6 +88,13 @@ describe('Knowledge Atlas adapter (pure business mapping)', () => {
     expect(subjectKey('custom-subject', '美术')).toBe('art')
     // A truly unknown subject gets no artwork rather than another subject's art.
     expect(subjectKey('custom-subject', 'Robotics')).toBeUndefined()
+  })
+
+  it('uses one shared artwork pattern table for adapter and runtime labels', () => {
+    expect(artworkKeyFromLabel('subject', 'pe_health')).toBe('sports')
+    expect(artworkKeyFromLabel('topic', '乘法和除法')).toBe('integer')
+    expect(ARTWORK_PATTERNS.subject).toBeDefined()
+    expect(ARTWORK_PATTERNS.topic).toBeDefined()
   })
 
   it('keeps real labels and omits artwork for an unrecognised subject', () => {
