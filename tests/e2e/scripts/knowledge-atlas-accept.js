@@ -1,6 +1,6 @@
 // Real Numina browser acceptance for the Knowledge Atlas V5.
 // Logs in as a real child (xiaobao) against the local stack and drives the
-// real /child/learning/castle-3d route at the required viewports.
+// real /child/learning?view=atlas route at the required viewports.
 const { chromium } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
@@ -95,7 +95,7 @@ async function main() {
     return info;
   }
   async function go(query) {
-    const url = `${BASE}/child/learning/castle-3d${query ? `?${query}` : ''}`;
+    const url = `${BASE}/child/learning${query ? `?view=atlas&${query}` : '?view=atlas'}`;
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(600);
     await page.waitForFunction(() => {
@@ -168,11 +168,11 @@ async function main() {
   await page.setViewportSize({ width: 500, height: 812 });
   await go(`subject=mathematics&topic=${MULTI_TOPIC.id}`);
   await page.locator('.van-nav-bar__left').click();
-  await page.waitForFunction(() => location.search === '?subject=mathematics', null, { timeout: 8000 });
+  await page.waitForFunction(() => location.search === '?view=atlas&subject=mathematics', null, { timeout: 8000 });
   await settle();
   const backToB = { label: 'back-C-to-B', url: page.url().replace(BASE, ''), title: await page.locator('.van-nav-bar__title').textContent() };
   await page.locator('.van-nav-bar__left').click();
-  await page.waitForFunction(() => location.search === '', null, { timeout: 8000 });
+  await page.waitForFunction(() => location.search === '?view=atlas', null, { timeout: 8000 });
   await settle();
   const backToA = { label: 'back-B-to-A', url: page.url().replace(BASE, ''), title: await page.locator('.van-nav-bar__title').textContent() };
   results.push(backToB, backToA);

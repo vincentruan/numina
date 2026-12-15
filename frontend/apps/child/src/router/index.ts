@@ -143,25 +143,24 @@ const router = createRouter({
           meta: { hasSkeleton: true },
         },
         {
+          // Legacy 2D castle. Keep the URL alive but land on the unified
+          // learning shell, so old links and saved bookmarks share one entry.
           path: 'learning/castle',
-          name: 'KnowledgeCastle',
-          component: () => import('@/pages/learning/LearningCastlePage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
         },
         {
-          // Canonical knowledge-atlas entry. The legacy castle-3d / universe URLs
-          // stay valid so existing links keep working; they load the V5 atlas only.
+          // Legacy Atlas / castle-3d and universe URLs. The unified shell owns
+          // the atlas view now; keep the query so A/B/C deep links still work.
           path: 'learning/castle-3d',
           alias: 'learning/universe',
-          name: 'KnowledgeAtlas',
-          component: () => import('@/pages/learning/KnowledgeAtlasPage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
         },
         {
+          // The standalone 3D ocean page is retired in favour of the shell's
+          // ocean view, which uses the same taxonomy and interaction rules as
+          // the list and graph views.
           path: 'learning/ocean-3d',
-          name: 'KnowledgeOcean3D',
-          component: () => import('@/pages/learning/LearningOcean3DPage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'ocean' } }),
         },
         {
           path: 'manifesto/sign',

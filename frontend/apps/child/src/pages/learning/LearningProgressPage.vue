@@ -23,7 +23,7 @@
             type="button"
             class="castle-entry-card"
             data-test="progress-castle-entry"
-            @click="router.push('/learning/castle')"
+            @click="router.push('/learning?view=atlas')"
           >
             <span class="castle-entry-card__icon" aria-hidden="true">🏰</span>
             <span class="castle-entry-card__text">

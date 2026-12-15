@@ -568,7 +568,7 @@ describe('LearningOcean3DPage', () => {
     }
   })
 
-  it('registers /learning/ocean-3d as KnowledgeOcean3D after castle-3d', async () => {
+  it('redirects legacy ocean, castle-3d and universe URLs to the unified learning entry', async () => {
     vi.doMock('@/api/learning', () => ({
       getMyLearningMapIndex: vi.fn(),
       getMyLearningStats: vi.fn(),
@@ -576,14 +576,26 @@ describe('LearningOcean3DPage', () => {
     }))
     vi.resetModules()
     const { default: router } = await import('@/router')
-    const index = router.getRoutes().find((route) => route.name === 'KnowledgeOcean3D')
-    expect(index).toBeDefined()
-    expect(index?.path).toBe('/learning/ocean-3d')
+    const all = router.getRoutes()
+    const learning = all.find((route) => route.name === 'LearningMap')
+    expect(learning?.path).toBe('/learning')
 
-    const children = router.getRoutes().find((route) => route.name === 'KnowledgeAtlas')
-    expect(children).toBeDefined()
-    const all = router.getRoutes().map((route) => route.path)
-    expect(all.indexOf('/learning/ocean-3d')).toBeGreaterThan(all.indexOf('/learning/castle-3d'))
+    const redirectOf = (path: string) =>
+      all.find((route) => route.path === path)?.redirect as
+        | ((to: { query: Record<string, unknown> }) => unknown)
+        | undefined
+    expect(redirectOf('/learning/ocean-3d')?.({ query: {} })).toEqual({
+      path: '/learning',
+      query: { view: 'ocean' },
+    })
+    expect(redirectOf('/learning/castle-3d')?.({ query: { subject: 'math' } })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'math' },
+    })
+    expect(redirectOf('/learning/universe')?.({ query: {} })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas' },
+    })
     vi.doUnmock('@/api/learning')
     vi.resetModules()
   })

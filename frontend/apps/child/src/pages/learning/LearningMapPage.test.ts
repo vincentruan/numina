@@ -26,7 +26,8 @@ type IndexRow = {
 
 const rows: IndexRow[] = []
 
-vi.mock('@/api/learning', () => ({
+vi.mock('@/api/learning', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/learning')>()),
   getMyLearningMapIndex: vi.fn(),
   getTopicsBatch: vi.fn(),
   getClusters: vi.fn().mockResolvedValue([]),
@@ -37,8 +38,10 @@ vi.mock('@/api/learning', () => ({
 }))
 
 const mockRouterPush = vi.fn()
+const mockRouterReplace = vi.fn()
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockRouterPush }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
+  useRoute: () => ({ query: { view: 'ocean' }, path: '/learning' }),
 }))
 
 vi.mock('@/composables/usePageLoading', () => ({
@@ -105,8 +108,7 @@ function mountPage() {
 
 /** Click the "list" view toggle so ClusterMap renders (default is continent view). */
 async function switchToListView(wrapper: ReturnType<typeof mountPage>) {
-  const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
-  if (!viewTabs) return
+  const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
   viewTabs.vm.$emit('update:active', 'list')
   await flushPromises()
 }
@@ -285,8 +287,8 @@ describe('LearningMapPage — knowledge ocean default view (R1)', () => {
     await flushPromises()
 
     expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(true)
-    // No view-mode toggle needed to see it — ocean is the default.
-    expect(wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)?.props('active')).toBe('ocean')
+    // The shell's first tab group owns the active view.
+    expect(wrapper.findComponent({ name: 'VanTabs' }).props('active')).toBe('ocean')
   })
 
   it('shows ocean islands for subjects the child has zero progress in (R2, AE1)', async () => {
@@ -535,11 +537,11 @@ describe('LearningMapPage — layout contract (#246)', () => {
     const wrapper = mountPage()
     await flushPromises()
 
-    const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
+    const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
     expect(wrapper.findAllComponents({ name: 'VanTabs' }).length).toBeGreaterThanOrEqual(1)
-    expect(viewTabs?.props('active')).toBe('ocean')
+    expect(viewTabs.props('active')).toBe('ocean')
 
-    viewTabs?.vm.$emit('update:active', 'list')
+    viewTabs.vm.$emit('update:active', 'list')
     await flushPromises()
     expect(wrapper.findComponent({ name: 'ClusterMap' }).exists()).toBe(true)
   })

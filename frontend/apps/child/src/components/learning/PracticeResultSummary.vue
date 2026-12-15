@@ -41,7 +41,7 @@
       </span>
     </button>
 
-    <!-- First mastery: castle CTA carrying ?new=<topicId> for the brick-drop (R5, F1) -->
+    <!-- First mastery: growth CTA returning to the unified learning entry. -->
     <button
       v-if="showCastleCta"
       type="button"
@@ -73,7 +73,7 @@ const props = defineProps<{
   result: PracticeResultResponse
   /** Discovery message from a completed hands-on challenge (R6). */
   challengeDiscovery?: string
-  /** Topic just practiced — required for the castle CTA's ?new= param. */
+  /** Topic just practiced — required for the growth CTA and teach-back. */
   topicId?: string
   /** True only when THIS session first pushed the topic to 'mastered'. */
   isFirstMastery?: boolean
@@ -107,7 +107,14 @@ function goToTeachBack(): void {
 
 function goToCastle(): void {
   if (!props.topicId) return
-  router.push(`/learning/castle-3d?new=${props.topicId}`)
+  router.push({
+    path: '/learning',
+    query: {
+      view: 'atlas',
+      subject: props.topicSubject || 'mathematics',
+      topic: props.topicId,
+    },
+  })
 }
 
 const scorePercent = computed(() => Math.round(props.result.total_score * 100))

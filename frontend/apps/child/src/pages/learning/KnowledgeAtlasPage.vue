@@ -70,10 +70,10 @@ function goBack(): void {
   // C → its parent subject, then B → the whole universe. A leaves via history.
   const subject = typeof route.query.subject === 'string' ? route.query.subject : ''
   if (level.value === 'C' && subject) {
-    void router.push({ path: '/learning/castle-3d', query: { subject } })
+    void router.push({ path: '/learning', query: { view: 'atlas', subject } })
     return
   }
-  if (level.value !== 'A') void router.push({ path: '/learning/castle-3d' })
+  if (level.value !== 'A') void router.push({ path: '/learning', query: { view: 'atlas' } })
 }
 
 /** PageHeader's own arrow calls router.back(); step down a level instead. */

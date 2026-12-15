@@ -59,7 +59,14 @@ describe('PracticeResultSummary — castle CTA (U9, R5, F1)', () => {
 
     await wrapper.find('[data-test="castle-cta"]').trigger('click')
     expect(mockRouter.push).toHaveBeenCalledWith(
-      '/learning/castle-3d?new=123456789012345678',
+      {
+        path: '/learning',
+        query: {
+          view: 'atlas',
+          subject: 'mathematics',
+          topic: '123456789012345678',
+        },
+      },
     )
   })
 

@@ -111,7 +111,7 @@
         type="button"
         class="castle-entry section-card"
         data-test="home-castle-entry"
-        @click="router.push('/learning/castle-3d')"
+        @click="router.push('/learning?view=atlas')"
       >
         <span class="castle-entry__icon" aria-hidden="true">🏰</span>
         <span class="castle-entry__text">

@@ -1207,6 +1207,7 @@ export default {
   },
   knowledgeAtlas: {
     title: '我的知识宇宙',
+    viewAtlas: '宇宙',
     masteredCount: '已掌握 {mastered}/{total}',
     topicProgress: '知识点掌握进度',
     difficulty: '难度 {level}',

@@ -1007,6 +1007,7 @@ export default {
   },
   knowledgeAtlas: {
     title: 'My Knowledge Universe',
+    viewAtlas: 'Universe',
     masteredCount: '{mastered}/{total} mastered',
     topicProgress: 'Topic mastery',
     difficulty: 'Difficulty {level}',
