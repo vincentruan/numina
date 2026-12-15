@@ -147,12 +147,14 @@ const selectedTopicId = ref<string | null>(null)
 const selectedTopic = ref<TopicResponse | null>(null)
 const graph = ref<TopicGraphResponse | null>(null)
 
-const TABBAR_CLEARANCE_PX = 50
 const MAX_PANEL_HEIGHT_PX = 600
 
 const viewportHeight = ref(typeof window === 'undefined' ? 900 : window.innerHeight)
-const panelHeight = computed(() => `${Math.min(Math.round(viewportHeight.value * 0.78), MAX_PANEL_HEIGHT_PX, viewportHeight.value - TABBAR_CLEARANCE_PX)}px`)
-const panelBottomOffset = computed(() => `calc(${TABBAR_CLEARANCE_PX}px + env(safe-area-inset-bottom))`)
+// The floating tabbar's occupied band (capsule + gap + safe area) is owned by
+// the shared --liquid-nav-occupied token; the panel clears it instead of
+// reserving a hardcoded 50px band.
+const panelHeight = computed(() => `min(${Math.round(viewportHeight.value * 0.78)}px, ${MAX_PANEL_HEIGHT_PX}px, calc(100dvh - var(--liquid-nav-occupied) - 24px))`)
+const panelBottomOffset = 'calc(var(--liquid-nav-occupied) + 8px)'
 
 function onViewportResize(): void {
   viewportHeight.value = window.innerHeight

@@ -160,6 +160,19 @@
   --ceremony-doc-bg-dark: #1a1a2e;
 
   --color-action-primary-active: #0d0d10;
+
+  /* Floating liquid-glass tabbar material tokens */
+  --liquid-nav-fill: rgba(255, 255, 255, 0.58);
+  --liquid-nav-fallback: rgba(255, 255, 255, 0.94);
+  --liquid-nav-border: rgba(255, 255, 255, 0.72);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.9);
+  --liquid-nav-inner-shadow: rgba(1, 1, 32, 0.08);
+  --liquid-nav-shadow: rgba(1, 1, 32, 0.18);
+  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 46%, rgba(189, 187, 255, 0.18));
+  --liquid-nav-text: #0a0a0a;
+  --liquid-nav-inactive: #616161;
+  --liquid-nav-active: var(--van-primary-color);
+  --liquid-nav-lens: rgba(1, 1, 32, 0.08);
 }
 
 [data-theme='dark'] {
@@ -225,6 +238,18 @@
   --ceremony-ink: #f0ece4;
   --ceremony-shadow: rgba(0, 0, 0, 0.4);
   --ceremony-doc-bg: #1a1a2e;
+
+  --liquid-nav-fill: rgba(18, 18, 42, 0.62);
+  --liquid-nav-fallback: rgba(18, 18, 42, 0.96);
+  --liquid-nav-border: rgba(255, 255, 255, 0.16);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.18);
+  --liquid-nav-inner-shadow: rgba(0, 0, 0, 0.32);
+  --liquid-nav-shadow: rgba(0, 0, 0, 0.42);
+  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.12), transparent 48%, rgba(189, 187, 255, 0.12));
+  --liquid-nav-text: #f5f5f5;
+  --liquid-nav-inactive: #c8c8d0;
+  --liquid-nav-active: var(--van-primary-color);
+  --liquid-nav-lens: rgba(255, 255, 255, 0.12);
 }
 
 /* ── Vant Toast / Notify theme ── */

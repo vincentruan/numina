@@ -97,7 +97,7 @@
 .ai-hub-skeleton {
   background: var(--bg-secondary);
   min-height: 100vh;
-  padding-bottom: 180px;
+  padding-bottom: calc(180px + var(--liquid-nav-gap));
 }
 
 /* Header skeleton — matches .hub-header (plain card-bg, no gradient) */
@@ -423,7 +423,7 @@
 /* Chat entry skeleton (fixed bottom) */
 .chat-entry-skeleton {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: calc(var(--liquid-nav-occupied) + var(--liquid-nav-gap));
   left: 0;
   right: 0;
   z-index: 10;

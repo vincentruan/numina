@@ -256,7 +256,6 @@ onActivated(async () => {
 .finance-hub-page {
   min-height: 100vh;
   background-color: var(--bg-secondary);
-  padding-bottom: calc(50px + env(safe-area-inset-bottom));
 }
 
 .debt-wish-hint {

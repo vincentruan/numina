@@ -186,7 +186,7 @@ onActivated(() => {
 .fab {
   position: fixed;
   right: 20px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  bottom: calc(var(--liquid-nav-occupied) + 8px);
   width: 48px;
   height: 48px;
   border-radius: 50%;

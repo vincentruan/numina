@@ -1,26 +1,29 @@
 import { mount } from '@vue/test-utils'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick, reactive } from 'vue'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key }),
   createI18n: () => ({ global: { t: (k: string) => k, te: () => true } }),
 }))
 
-const pushMock = vi.fn()
-const routePath = { value: '/' }
+const pushMock = vi.fn(() => Promise.resolve())
+// A reactive route, as vue-router provides; the component reads route.path.
+const routeState = reactive({
+  path: '/',
+  fullPath: '/',
+})
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
-  useRoute: () => ({ path: routePath.value }),
+  useRoute: () => routeState,
   createRouter: () => ({ beforeEach: () => {}, afterEach: () => {}, push: () => Promise.resolve() }),
   createWebHistory: () => ({}),
 }))
 
-// Controllable auth role.
-const userRef = { value: null as null | { role: string } }
+// Controllable auth role. Reactive so role changes propagate like the Pinia store.
+const userRef = reactive<{ user: null | { role: string } }>({ user: null })
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({
-    get user() { return userRef.value },
-  }),
+  useAuthStore: () => userRef,
 }))
 
 import AppTabBar from '../AppTabBar.vue'
@@ -39,9 +42,31 @@ const stubs = {
   AIBrainIcon: true,
 }
 
+// Geometry helper: items are 80px wide starting after the shell's 5px padding.
+function stubItemRects() {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const isItem = this.classList.contains('van-tabbar-item')
+    const shell = this.closest('.liquid-tabbar-shell')
+    if (isItem && shell) {
+      const index = [...shell.querySelectorAll('.van-tabbar-item')].indexOf(this)
+      const left = 5 + index * 80
+      return { x: left, left, top: 0, bottom: 52, right: left + 80, width: 80, height: 52, toJSON: () => ({}) }
+    }
+    if (shell === this) {
+      return { x: 0, left: 0, top: 0, bottom: 64, right: 410, width: 410, height: 64, toJSON: () => ({}) }
+    }
+    // The Vant row spans the capsule's inner width (410px minus 5px padding
+    // on each side), and it starts at the padding edge.
+    if (this.classList.contains('van-tabbar') && shell) {
+      return { x: 5, left: 5, top: 5, bottom: 59, right: 405, width: 400, height: 54, toJSON: () => ({}) }
+    }
+    return { x: 0, left: 0, top: 0, bottom: 0, right: 0, width: 0, height: 0, toJSON: () => ({}) }
+  })
+}
+
 function resetState() {
-  userRef.value = null
-  routePath.value = '/'
+  userRef.user = null
+  routeState.path = '/'
   pushMock.mockReset()
 }
 
@@ -51,7 +76,7 @@ describe('AppTabBar (U6)', () => {
   })
 
   it('member renders 5 tabs (with baby) — same as owner', () => {
-    userRef.value = { role: 'member' }
+    userRef.user = { role: 'member' }
     const wrapper = mount(AppTabBar, { global: { stubs } })
 
     const names = wrapper.findAll('.van-tabbar-item').map((n) => n.attributes('data-name'))
@@ -60,7 +85,7 @@ describe('AppTabBar (U6)', () => {
   })
 
   it('owner renders 5 tabs (with baby) and still NO wishes tab', () => {
-    userRef.value = { role: 'owner' }
+    userRef.user = { role: 'owner' }
     const wrapper = mount(AppTabBar, { global: { stubs } })
 
     const names = wrapper.findAll('.van-tabbar-item').map((n) => n.attributes('data-name'))
@@ -69,7 +94,7 @@ describe('AppTabBar (U6)', () => {
   })
 
   it('child role does NOT see baby tab', () => {
-    userRef.value = { role: 'child' }
+    userRef.user = { role: 'child' }
     const wrapper = mount(AppTabBar, { global: { stubs } })
 
     const names = wrapper.findAll('.van-tabbar-item').map((n) => n.attributes('data-name'))
@@ -78,9 +103,9 @@ describe('AppTabBar (U6)', () => {
   })
 
   it('highlights finance on /finance, /assets/:id, /wishes/:id, /liabilities/:id', () => {
-    userRef.value = { role: 'owner' }
+    userRef.user = { role: 'owner' }
     for (const path of ['/finance', '/assets/123', '/wishes/7', '/liabilities/9']) {
-      routePath.value = path
+      routeState.path = path
       const wrapper = mount(AppTabBar, { global: { stubs } })
       expect((wrapper.vm as unknown as { activeTab: string }).activeTab ?? wrapper.vm.$el).toBeTruthy()
       // activeTab is exposed via the component's computed; assert through the tabbar model.
@@ -89,13 +114,306 @@ describe('AppTabBar (U6)', () => {
   })
 
   it('highlights dashboard on / and ai on /ai/*', () => {
-    userRef.value = { role: 'member' }
-    routePath.value = '/'
+    userRef.user = { role: 'member' }
+    routeState.path = '/'
     let wrapper = mount(AppTabBar, { global: { stubs } })
     expect(wrapper.findComponent({ name: 'VanTabbar' }).props('modelValue')).toBe('dashboard')
 
-    routePath.value = '/ai/chat'
+    routeState.path = '/ai/chat'
     wrapper = mount(AppTabBar, { global: { stubs } })
     expect(wrapper.findComponent({ name: 'VanTabbar' }).props('modelValue')).toBe('ai')
   })
+  describe('route-authoritative lens', () => {
+    beforeEach(() => {
+      // The composable schedules measurement with requestAnimationFrame.
+      // Running frames as microtasks keeps placement deterministic.
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    function lensStyle(wrapper: ReturnType<typeof mount>) {
+      return wrapper.find('.liquid-tabbar-lens').attributes('style') ?? ''
+    }
+
+    it('moves the lens for each finance sub-route prefix', async () => {
+      userRef.user = { role: 'owner' }
+      const rects = stubItemRects()
+      routeState.path = '/finance'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      expect(lensStyle(wrapper)).toContain('translateX(')
+      // finance is the second tab: offset 5 + 80 minus the shell padding 5 = 80.
+      expect(lensStyle(wrapper)).toContain('translateX(80px)')
+
+      for (const path of ['/assets/123', '/wishes/7', '/liabilities/9', '/travel/5']) {
+        routeState.path = path
+        await nextTick()
+        await Promise.resolve()
+        expect(wrapper.findComponent({ name: 'VanTabbar' }).props('modelValue')).toBe('finance')
+        expect(lensStyle(wrapper)).toContain('translateX(80px)')
+      }
+      rects.mockRestore()
+    })
+
+    it('moves the lens to settings and ai for their route prefixes', async () => {
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/settings/family/members'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      // settings is the fifth of five tabs: 5 + 4*80 - 5 = 320.
+      expect(lensStyle(wrapper)).toContain('translateX(320px)')
+
+      routeState.path = '/ai/chat'
+      await nextTick()
+      await Promise.resolve()
+      expect(lensStyle(wrapper)).toContain('translateX(160px)')
+    })
+
+    it('hides the lens when the module is rendered without a matching tab', async () => {
+      userRef.user = { role: 'child' }
+      stubItemRects()
+      // Child role hides the baby tab; the route still says /baby until the
+      // guard redirects. The lens must not sit on a tab that is not rendered.
+      routeState.path = '/baby'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      expect(lensStyle(wrapper)).toContain('width: 0px')
+    })
+
+    it('remeasures when the role changes and a tab disappears', async () => {
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/settings'
+      await nextTick()
+      await Promise.resolve()
+      expect(lensStyle(wrapper)).toContain('translateX(320px)')
+
+      userRef.user = { role: 'child' }
+      await nextTick()
+      await Promise.resolve()
+      // With baby hidden, settings is the fourth of four tabs: 5 + 3*80 - 5 = 240.
+      expect(wrapper.findAll('.van-tabbar-item').map((n) => n.attributes('data-name')))
+        .toEqual(['dashboard', 'finance', 'ai', 'settings'])
+      expect(lensStyle(wrapper)).toContain('translateX(240px)')
+    })
+
+    it('keeps the lens on the real route when navigation is rejected', async () => {
+      pushMock.mockRejectedValue(new Error('NavigationDuplicated'))
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      expect(lensStyle(wrapper)).toContain('translateX(0px)')
+
+      // The user taps finance, but the router rejects the navigation, so the
+      // route never changes. The lens must not move to the tapped tab.
+      const tabbar = wrapper.findComponent({ name: 'VanTabbar' })
+      await tabbar.vm.$emit('change', 'finance')
+      await nextTick()
+      await Promise.resolve()
+      expect(pushMock).toHaveBeenCalledWith('/finance')
+      expect(routeState.path).toBe('/')
+      expect(lensStyle(wrapper)).toContain('translateX(0px)')
+    })
+  })
+
+  describe('keyboard and drag selection', () => {
+    beforeEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    function stubItemRects() {
+      return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const shell = this.closest('.liquid-tabbar-shell')
+        if (this.classList.contains('van-tabbar-item') && shell) {
+          const index = [...shell.querySelectorAll('.van-tabbar-item')].indexOf(this)
+          const left = 5 + index * 80
+          return { left, top: 0, right: left + 80, bottom: 52, width: 80, height: 52, x: left, y: 0, toJSON: () => ({}) } as DOMRect
+        }
+        if (shell === this) {
+          return { left: 0, top: 0, right: 410, bottom: 64, width: 410, height: 64, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+        }
+        if (this.classList.contains('van-tabbar') && shell) {
+          return { left: 5, top: 5, right: 405, bottom: 59, width: 400, height: 54, x: 5, y: 5, toJSON: () => ({}) } as DOMRect
+        }
+        return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+      })
+    }
+
+    it('activates a tab once on Enter and once on Space', async () => {
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const items = wrapper.findAll('.van-tabbar-item')
+      // Finance is the second item.
+      items[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/finance')
+
+      pushMock.mockReset()
+      items[2].element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/ai')
+    })
+
+    it('does not navigate when the drag is cancelled by pointercancel', async () => {
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(move)
+      const cancel = new Event('pointercancel', { bubbles: true, cancelable: true })
+      Object.assign(cancel, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(cancel)
+
+      expect(pushMock).not.toHaveBeenCalled()
+    })
+
+    it('still navigates once when reduced motion is preferred', async () => {
+      const matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+      vi.stubGlobal('matchMedia', matchMedia)
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(move)
+      const up = new Event('pointerup', { bubbles: true, cancelable: true })
+      Object.assign(up, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(up)
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/ai')
+    })
+
+    it('drags horizontally and navigates once to the nearest tab', async () => {
+      userRef.user = { role: 'owner' }
+      stubItemRects()
+      routeState.path = '/'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await nextTick()
+      await Promise.resolve()
+      const shell = wrapper.find('.liquid-tabbar-shell').element as HTMLElement
+      const items = wrapper.findAll('.van-tabbar-item')
+
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.assign(down, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 })
+      items[0].element.dispatchEvent(down)
+
+      const move = new Event('pointermove', { bubbles: true, cancelable: true })
+      Object.assign(move, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(move)
+
+      const up = new Event('pointerup', { bubbles: true, cancelable: true })
+      Object.assign(up, { pointerId: 1, isPrimary: true, button: 0, clientX: 170, clientY: 22 })
+      shell.dispatchEvent(up)
+
+      // Dragging from home to the settings tab (third? nearest to x=170: finance=85..165 center 125, ai=165..245 center 205) — x=170 is in ai.
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith('/ai')
+
+      // The browser's synthetic click that follows pointerup must be swallowed
+      // so Vant's item click cannot navigate a second time.
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      items[0].element.dispatchEvent(click)
+      expect(click.defaultPrevented).toBe(true)
+      expect(pushMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('scroll minimize allowlist', () => {
+    beforeEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        Promise.resolve().then(() => cb(0))
+        return 1
+      })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    async function settle() {
+      await nextTick()
+      await Promise.resolve()
+      await nextTick()
+      await Promise.resolve()
+    }
+
+    it('compacts on scroll on an allowlisted route (documentary)', async () => {
+      // '/finance' is allowlisted.
+      userRef.user = { role: 'owner' }
+      routeState.path = '/finance'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await settle()
+      // Simulate downward window scroll on the document.
+      Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(wrapper.find('.liquid-tabbar-shell').classes()).toContain('is-compact')
+      wrapper.unmount()
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    })
+
+    it('does not compact on an excluded route', async () => {
+      userRef.user = { role: 'owner' }
+      routeState.path = '/ai/chat'
+      const wrapper = mount(AppTabBar, { global: { stubs } })
+      await settle()
+      Object.defineProperty(window, 'scrollY', { value: 100, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+      await settle()
+      expect(wrapper.find('.liquid-tabbar-shell').classes()).not.toContain('is-compact')
+      wrapper.unmount()
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    })
+  })
+
 })

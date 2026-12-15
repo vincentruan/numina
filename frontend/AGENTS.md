@@ -22,7 +22,10 @@ frontend/
 Dev commands — see root [`AGENTS.md`](../AGENTS.md) §Development Commands. Workspace-wide:
 
 ```bash
-pnpm -r lint && pnpm -r typecheck && pnpm -r test:run
+# Run from the repo root: `frontend/` has no package.json, so `-r` there
+# finds no workspace packages. @numina/shared has no lint script, so its
+# test:run is named explicitly.
+pnpm -r lint && pnpm -r typecheck && pnpm -r test:run && pnpm --filter @numina/shared test:run
 ```
 
 ## Technology Stack

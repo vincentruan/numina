@@ -507,16 +507,19 @@ describe('LearningMapPage — layout contract (#246)', () => {
     // R6: page uses 100dvh, not 100vh
     expect(pageSource).toContain('100dvh')
     expect(pageSource).not.toMatch(/min-height:\s*100vh\s*[;}]/)
-    // R8: padding-bottom reserves the TabBar band using the child-owned token
+    // R8: padding-bottom reserves the floating TabBar band using the
+    // child-owned token. That token already includes the safe area, so adding
+    // env(safe-area-inset-bottom) here would count the inset twice.
     expect(pageSource).toContain('--child-tabbar-height')
-    expect(pageSource).toContain('env(safe-area-inset-bottom)')
+    expect(pageSource).not.toContain('env(safe-area-inset-bottom)')
   })
 
-  it('clay.css defines the child-owned TabBar token', () => {
+  it('clay.css defines the child-owned TabBar token from the shared capsule geometry', () => {
     // ?raw doesn't work for .css in vitest (Vite injects CSS as stylesheets),
-    // so read the file directly.
+    // so read the file directly. The token follows the floating capsule's
+    // occupied height rather than a hard-coded bar height.
     const clay = readFileSync(resolve(__dirname, '../../assets/clay.css'), 'utf8')
-    expect(clay).toMatch(/--child-tabbar-height:\s*50px/)
+    expect(clay).toMatch(/--child-tabbar-height:\s*var\(--liquid-nav-occupied\)/)
   })
 
   it('no in-app source still references Vant\'s private tabbar height variable', () => {

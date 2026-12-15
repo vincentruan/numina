@@ -1,0 +1,5 @@
+export const LIQUID_NAVBAR_HEIGHT_PX = 64
+export const LIQUID_NAVBAR_GAP_PX = 8
+export const LIQUID_NAVBAR_INSET_PX = 12
+export const LIQUID_NAVBAR_PADDING_PX = 5
+export const LIQUID_NAVBAR_DESKTOP_MAX_WIDTH_PX = 520

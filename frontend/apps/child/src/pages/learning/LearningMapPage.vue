@@ -666,13 +666,12 @@ onActivated(async () => {
 
 <style scoped>
 /* #246 B/D: 100dvh so mobile browser chrome does not hide the bottom
-   of the map. Padding-bottom reserves the TabBar + safe area + breathing room,
-   so the last island and the zoom hint clear the TabBar (#246 C). */
+   of the map. Padding-bottom reserves the TabBar (its token already includes
+   the bottom gap and safe area) plus breathing room, so the last island and
+   the zoom hint clear the floating TabBar (#246 C). */
 .learning-map-page {
   padding: var(--space-md);
-  padding-bottom: calc(
-    var(--child-tabbar-height) + env(safe-area-inset-bottom) + var(--space-md)
-  );
+  padding-bottom: calc(var(--child-tabbar-height) + var(--space-md));
   background: var(--color-canvas);
   min-height: 100dvh;
 }
@@ -716,7 +715,9 @@ onActivated(async () => {
   max-width: 400px;
   margin-inline: auto;
   padding: 16px;
-  padding-bottom: calc(16px + var(--child-tabbar-height) + env(safe-area-inset-bottom));
+  /* Lift the popup clear of the floating TabBar. --child-tabbar-height already
+     includes the bottom gap and safe area, so it is not added again here. */
+  padding-bottom: calc(16px + var(--child-tabbar-height));
 }
 
 .error-msg {
