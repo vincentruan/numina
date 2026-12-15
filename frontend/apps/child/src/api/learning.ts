@@ -217,8 +217,13 @@ export async function getMyAssignments(status?: string): Promise<AssignmentRespo
   return res.data
 }
 
-export async function getTopicDetail(topicId: string): Promise<TopicResponse> {
-  const res = await http.get(`/child/learning/topics/${topicId}`)
+export async function getTopicDetail(
+  topicId: string,
+  sourceTaxonomy?: 'beijing' | 'os-taxonomy',
+): Promise<TopicResponse> {
+  const res = await http.get(`/learning/topics/${topicId}`, {
+    params: sourceTaxonomy ? { source_taxonomy: sourceTaxonomy } : {},
+  })
   return res.data
 }
 
