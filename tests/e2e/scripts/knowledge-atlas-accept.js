@@ -7,7 +7,7 @@ const path = require('path');
 
 const BASE = process.env.BASE_URL || 'http://localhost:5174';
 const API = 'http://localhost:8000/api/v1';
-const OUT = path.resolve(__dirname, '../../../docs/knowledge-atlas-v5/screenshots/real-numina');
+const OUT = path.resolve(__dirname, '../../../docs/knowledge-atlas/screenshots/real-numina');
 
 // Real topic IDs discovered from the local question bank for this child.
 const MULTI_TOPIC = { id: '367245963716203327', name: '乘法和除法应用题' };

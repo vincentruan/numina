@@ -18,8 +18,8 @@
 | i18n | `frontend/apps/child/src/i18n/locales/zh-CN.ts` / `en-US.ts`：新增根级 `knowledgeAtlas`（20 键，两种语言一致）；移除失效的 `knowledgeUniverse` 与 `learning.universe` |
 | ESLint | `frontend/apps/child/eslint.config.js`：为 `src/**/*.mjs` 增加浏览器 globals 块（V5 runtime 是原生 ESM） |
 | 测试 | `frontend/apps/child/src/pages/learning/__tests__/LearningOcean3DPage.test.ts`：路由名断言 `KnowledgeCastle3D` → `KnowledgeAtlas` |
-| 真实浏览器验收脚本 | `tests/e2e/scripts/knowledge-atlas-v5-accept.js` |
-| 规格文档 | `docs/knowledge-atlas-v5/`（原 V5 包 + 本报告 + `screenshots/real-numina/`） |
+| 真实浏览器验收脚本 | `tests/e2e/scripts/knowledge-atlas-accept.js` |
+| 规格文档 | `docs/knowledge-atlas/`（原 V5 包 + 本报告 + `screenshots/real-numina/`） |
 
 ## 真实 adapter / API / route 映射
 
@@ -53,18 +53,21 @@
 | `src/features/knowledge-universe/`（V4：`AtlasEngine.ts`、`renderer.ts`、`assets.ts`、`contract.ts`、`layout.ts`、`UniverseAtlas.vue`、`adapter*.ts`、`useKnowledgeUniverse*.ts` 等） | 10 | 唯一引用方是旧 page；业务逻辑已迁入 V5 adapter/composable |
 | `src/pages/learning/KnowledgeUniverse3DPage.vue` | 1 | 路由已换新 page，无其它引用 |
 | `public/assets/3d/numina-universe-v4/`（38 GLB/PNG/WebP/catalog） | 38 | 生产源码 0 引用（仅剩文档/清单） |
-| `public/models/knowledge-universe/`（V1 sprites，13 MB） | 33 | 生产源码 0 引用（`castle-models` 是独立的 castle3d 资产，保留） |
+| `public/models/knowledge-universe/`（V1 sprites，13 MB） | 33 | 生产源码 0 引用 |
 | `assets/knowledge-universe/`（V1 Blender 脚本与源美术，62 MB） | 66 | 生产源码 0 引用 |
-| i18n：`knowledgeUniverse`、`learning.universe` | — | 全仓无消费方 |
-| 旧 E2E `tests/e2e/knowledge-universe-*.spec.ts` | 5 | 本次会话之前已由用户 staged 删除（沿用其状态） |
+| `src/components/learning/castle3d/`（旧 Three.js/WebGPU 3D 城堡：`CastlePanorama.vue`、`CastleSceneBuilder.ts`、`CastleModelAssets.ts`、14 个测试等） | 26 | 全仓 0 import（仅自身测试 + 自动生成的 `components.d.ts`）；2D `LearningCastlePage.vue`（`/learning/castle`）不依赖它 |
+| `public/models/castle/`（49 个城堡 GLB）与 `assets/castle-models/`（Blender 生成脚本） | 56 | 唯一读取方是 `castle3d/CastleModelAssets.ts` |
+| `tests/e2e/knowledge-universe-*.spec.ts` | 5 | 本次会话之前已由用户 staged 删除（沿用其状态） |
 | 更早 V1/V2 视觉与 3D 资产（`knowledgeUniverse/*`、`public/assets/3d/numina/`、`LearningCastle3DPage.vue`） | — | 本次会话开始前已 staged 删除（沿用） |
+| i18n：`knowledgeUniverse`、`learning.universe`；`learning.castle3d` 除 `landmark` 外的 46 个键 | — | 全仓无消费方；`landmark.*` 仍被 `useKnowledgeAtlas.ts` 用于学科名翻译（保留） |
+| `docs/knowledge-universe-v4/`（V4 GLB 方案交付包，已放弃）与根目录 `CC_NUMINA_UNIVERSE_V4.md` | — | 已被本方案取代，无任何生产引用 |
 
 ### 保留项与理由
 
-- `three` / `@types/three`：仍被 `castle3d`、`ocean3d`、`scene3d`、`challenges`、`motion` 使用（`src/components/learning/**`），**不可**移除。
-- `@dimforge/rapier3d-compat`（`src/physics/`、`castle3d/BrickDropAnimation.ts`）、`animejs`（`src/motion/`）、`cytoscape`（`GraphMap.vue`）：均被非知识宇宙功能使用，保留。
-- `public/models/castle/`、`public/models/castle-models/`、`src/components/learning/castle3d/`、`ocean3d/`、`LearningCastlePage.vue` 等：castle3d / ocean3d 独立功能，不在本次范围。
-- `tests/e2e/scripts/knowledge-atlas-v5-accept.js`：真实浏览器验收脚本（新增）。
+- `three` / `@types/three`：仍被 `ocean3d`、`scene3d`、`challenges`、`motion` 使用（`src/components/learning/**`），**不可**移除。
+- `@dimforge/rapier3d-compat`（`src/physics/`、`challenges/*3D.vue`、`motion/useSpikeScene.ts`）、`animejs`（`src/motion/`、`ocean3d`、`scene3d`）、`cytoscape`（`GraphMap.vue`）：均被非知识宇宙功能使用，保留。
+- `src/components/learning/ocean3d/`、`scene3d/`、`LearningCastlePage.vue`（2D 城堡，`/learning/castle`）：独立功能，不在本次范围。
+- `tests/e2e/scripts/knowledge-atlas-accept.js`：真实浏览器验收脚本（新增）。
 - 未动用户未提交的 `frontend/apps/child/src/api/learning.ts` 改动（`getTopicDetail` 签名）。
 
 ## 真实测试命令与结果
@@ -74,24 +77,24 @@
 | 命令 | 退出码 | 结果 |
 |------|--------|------|
 | `pnpm typecheck` | 0 | `vue-tsc --noEmit -p tsconfig.app.json` 通过 |
-| `pnpm lint` | 0 | 0 errors，43 warnings（历史遗留，未新增） |
-| `pnpm test:run` | 0 | **121 files / 1027 tests passed**（含 `knowledgeAtlas.test.ts` 19 tests；清理前基线 122 files / 1019 tests：删除旧 V4 测试 −11，新增 +19） |
-| `pnpm build` | 0 | 构建成功，`dist/assets/KnowledgeAtlasPage-*.js` 含 V5 runtime `nka-root`；`dist` 中无 `UniverseAtlas`/`WebGPU` 旧 atlas/fragment；`dist/assets/3d` 不存在 |
+| `pnpm lint` | 0 | 0 errors，36 warnings（历史遗留，未新增） |
+| `pnpm test:run` | 0 | **107 files / 943 tests passed**（含 `knowledgeAtlas.test.ts` 19 tests；移除 `castle3d/` 的 14 个测试文件与 1 个 `castle3d.legend` i18n 断言后：−14 files / −84 tests） |
+| `pnpm build` | 0 | 构建成功，`dist/assets/KnowledgeAtlasPage-*.js` 含 V5 runtime `nka-root`；`dist` 中无 `UniverseAtlas`/`WebGPU` 旧 atlas/fragment；无 `castle3d` chunk、无 `dist/models/castle` |
 
 在仓库根：
 
 | 命令 | 退出码 | 结果 |
 |------|--------|------|
-| `node docs/knowledge-atlas-v5/build-demo.mjs` | 0 | `Built 48 SVG illustrations and knowledge-atlas-demo.html` |
-| `node docs/knowledge-atlas-v5/layout-smoke.mjs` | 0 | `PASS: 4528 paginated layout cases + stage counts, edge filters, challenge gates, SVG scope` |
+| `node docs/knowledge-atlas/build-demo.mjs` | 0 | `Built 48 SVG illustrations and knowledge-atlas-demo.html` |
+| `node docs/knowledge-atlas/layout-smoke.mjs` | 0 | `PASS: 4528 paginated layout cases + stage counts, edge filters, challenge gates, SVG scope` |
 
 `knowledgeAtlas.test.ts` 覆盖：subject 稳定 key / 未知 subject 省略 artwork / A 真实掌握比 / B 锁定与已掌握、顺序、掌握计数 / C 单关卡、多关卡、锁定与空题库 / prop 语义映射（含 `百分数`→percent、`乘法和除法`→integer）/ 路由竞态（迟到响应不覆盖）/ 错题重试 / 1100 条分批 / DOM 恶意标签按文本渲染、状态更新复用 SVG、挑战仅对选中可用关卡触发一次、loading/error 无挑战、多实例 SVG ID 唯一与销毁清理。
 
 ## 真实浏览器视觉验收
 
-脚本：`tests/e2e/scripts/knowledge-atlas-v5-accept.js`（Playwright + Chromium，真实 `xiaobao` 子账号双步登录，本地栈 `localhost:5174` + `localhost:8000`）。
+脚本：`tests/e2e/scripts/knowledge-atlas-accept.js`（Playwright + Chromium，真实 `xiaobao` 子账号双步登录，本地栈 `localhost:5174` + `localhost:8000`）。
 
-截图：`docs/knowledge-atlas-v5/screenshots/real-numina/`（`acceptance.json` 为同一次运行的原始断言数据）
+截图：`docs/knowledge-atlas/screenshots/real-numina/`（`acceptance.json` 为同一次运行的原始断言数据）
 
 | 截图 | 内容 |
 |------|------|
@@ -123,9 +126,26 @@
 
 ## 与原 demo / 原图的剩余视觉差距与未验证项
 
-- 视觉基线为 `docs/knowledge-atlas-v5/knowledge-atlas-demo.html` 的 V5 设计（与 demo 截图 `browser-screenshots.png` 结构一致），非最初参考图像素级还原。
+- 视觉基线为 `docs/knowledge-atlas/knowledge-atlas-demo.html` 的 V5 设计（与 demo 截图 `browser-screenshots.png` 结构一致），非最初参考图像素级还原。
 - C 岛在 768×420 等宽矮屏下 `world` 居中、留白较大（保持不裁切）。
 - 未知/未匹配主题回退为学科插画或 `topic-generic`；真实 B 页大量主题显示 123/0.1 等数学道具，符合映射规则但多样性受真实 topic 名限制。
 - 真实 B 页在 500px 只显示 5 个节点/页（分页 1/139），与 V5 设计一致。
 - 未验证：真机触控、Safari/WebKit、Firefox、离线 PWA、同步多实例（仅单元测试覆盖多实例 SVG ID）。
 - 未 commit / push（按用户要求）。
+
+
+## 2026-12-15 清理收尾（第二轮）
+
+确认 Blender/GLB/Three.js/WebGPU 方案已全量切换为 CSS 3D + HTML + SVG 后，做了一次残留清查与目录**去版本号**改名：
+
+- **文件夹改名**（业务含义命名，版本交给 git）：`docs/knowledge-atlas-v5/` → `docs/knowledge-atlas/`；`CC_NUMINA_KNOWLEDGE_ATLAS_V5.md` → `CC_NUMINA_KNOWLEDGE_ATLAS.md`；`tests/e2e/scripts/knowledge-atlas-v5-accept.js` → `knowledge-atlas-accept.js`。同步更新 README / MANIFEST / build-demo / browser-smoke / 验收脚本 / `art.mjs` 生成注释 / demo HTML 内联注释里的路径；`node docs/knowledge-atlas/build-demo.mjs` 重跑，demo 仅注释行不同（其余字节一致），`layout-smoke.mjs` PASS 4528。
+- **删除死代码**（全仓 0 import，逐项 grep + 构建产物验证）：
+  - `frontend/apps/child/src/components/learning/castle3d/`（26 文件，旧 Three.js/WebGPU 3D 城堡）
+  - `frontend/apps/child/public/models/castle/`（49 GLB）与 `frontend/apps/child/assets/castle-models/`（7 文件，Blender 脚本）
+  - `docs/knowledge-universe-v4/`（含未跟踪的 `INTEGRATION_REPORT.md` 与 `screenshots/`）与根目录 `CC_NUMINA_UNIVERSE_V4.md`
+  - `src/components/learning/knowledgeUniverse/` 空目录（仅剩被 ignore 的 `.omc` 状态）
+  - `.gitignore` 中 `frontend/apps/child/assets/knowledge-universe/renders/iter_*/` 规则
+- **i18n**：`learning.castle3d` 块只保留 `landmark`（22 个学科名，atlas 在用），其余 46 键删除；同步删掉断言 `castle3d.legend` 的测试。
+- **保留**：`three` / `@dimforge/rapier3d-compat` / `animejs` / `cytoscape`（仍被 ocean3d、challenges、physics、motion、GraphMap 使用）；`ocean3d/`、`scene3d/`、2D `LearningCastlePage.vue`；`docs/knowledge-castle-review/`（本地 ignore 的评审截图，2 个 Blender 脚本硬编码其路径）；`components.d.ts`（构建自动重新生成，castle3d 条目已消失）；`frontend/apps/android/.../mipmap-anydpi-v26`（Android 资源限定符，非版本号）。
+- **复测**（`frontend/apps/child`）：`pnpm typecheck` 0；`pnpm lint` 0 errors（36 warnings，历史遗留）；`pnpm test:run` **107 files / 943 tests passed**；`pnpm build` 0，`dist` 无 `castle3d`/`models/castle`/`UniverseAtlas`，`KnowledgeAtlasPage-*.js` 存在；`node docs/knowledge-atlas/layout-smoke.mjs` PASS 4528。
+- 未复跑真实浏览器验收（代码路径未变，但目录改名后验收脚本的 `OUT` 路径已更新为 `docs/knowledge-atlas/screenshots/real-numina`；下次运行会覆盖同名截图）。

@@ -10,7 +10,7 @@ const art={};
 for(const name of fs.readdirSync(source).filter(n=>n.endsWith('.svg')).sort()){
   art[name.slice(0,-4)]=read(path.join(source,name)).trim().replace(/>\s+</g,'><');
 }
-const code=`// Original vector illustrations; generated from docs/knowledge-atlas-v5/svg-source.
+const code=`// Original vector illustrations; generated from docs/knowledge-atlas/svg-source.
 const ART = ${JSON.stringify(art)};
 export const ART_KEYS = Object.freeze(Object.keys(ART));
 export function artwork(key, scope) {

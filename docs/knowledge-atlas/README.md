@@ -2,8 +2,8 @@
 
 ## 快速体验与安装
 
-- 直接打开 `docs/knowledge-atlas-v5/knowledge-atlas-demo.html`：单文件独立原型，无 CDN、模型或运行时安装。点击学科、主题、关卡及分页；C 的模拟完成仅是 demo fixture。
-- 将整个 ZIP 解压到 Numina 仓库根目录（ZIP 内无额外顶层目录），用 CC / Claude Code 执行根目录 `CC_NUMINA_KNOWLEDGE_ATLAS_V5.md`。
+- 直接打开 `docs/knowledge-atlas/knowledge-atlas-demo.html`：单文件独立原型，无 CDN、模型或运行时安装。点击学科、主题、关卡及分页；C 的模拟完成仅是 demo fixture。
+- 将整个 ZIP 解压到 Numina 仓库根目录（ZIP 内无额外顶层目录），用 CC / Claude Code 执行根目录 `CC_NUMINA_KNOWLEDGE_ATLAS.md`。
 - V5 不需要安装任何 V1–V4 包，不依赖旧视觉引擎。原页面、路由、真实 API/Pinia 和 AppShell 未在本包中覆盖；CC 本机重写适配并清理历史实现。
 
 ## 方案
@@ -17,8 +17,8 @@ Vue 封装与独立 HTML 使用同一个 `runtime.mjs`、`layout.mjs`、`art.mjs
 48 张可编辑 SVG 原始插画：8 个学科岛、14 个知识主题岛、22 个独立教学道具、3 个关卡建筑、1 个主岛。所有美术为原创程序化矢量插画，不使用外部图片、字体下载或模型。SVG 渐变/分面表达体积，建筑与标签动态组合。
 源文件：`svg-source/`；保留 `__P__` ID 前缀。修改后：
 ```bash
-node docs/knowledge-atlas-v5/build-demo.mjs
-node docs/knowledge-atlas-v5/layout-smoke.mjs
+node docs/knowledge-atlas/build-demo.mjs
+node docs/knowledge-atlas/layout-smoke.mjs
 ```
 脚本同步更新生成的 art.mjs 和可离线打开的 HTML。原型外壳、示例进度和模拟完成都只在 docs，不得导入生产代码。
 
@@ -35,7 +35,7 @@ node docs/knowledge-atlas-v5/layout-smoke.mjs
 可选浏览器 smoke：
 ```bash
 # 本机已有 Python Playwright/Chromium，或使用项目已有 E2E 工具
-CHROMIUM_PATH=/path/to/chromium python docs/knowledge-atlas-v5/browser-smoke.py
+CHROMIUM_PATH=/path/to/chromium python docs/knowledge-atlas/browser-smoke.py
 ```
 
 设计限制：采用固定/小幅透视插画而非真正三维网格，不能 360° 任意旋转观察；美术为原创矢量童话风，仍可继续打磨，不承诺与原始参考图像素级一致。

@@ -1,386 +1,386 @@
 [
   {
-    "path": "CC_NUMINA_KNOWLEDGE_ATLAS_V5.md",
-    "bytes": 17014,
-    "sha256": "331204c541c703f59b43d2457fe76bf4e229b4b2386f593038f50bb44cabb1a3"
+    "path": "CC_NUMINA_KNOWLEDGE_ATLAS.md",
+    "bytes": 16996,
+    "sha256": "e556a045a41459fc3db096ea13d02dc1914ba0181ccefc9f4a99fc367bc8506b"
   },
   {
-    "path": "docs/knowledge-atlas-v5/BROWSER_VALIDATION.json",
+    "path": "docs/knowledge-atlas/BROWSER_VALIDATION.json",
     "bytes": 761,
     "sha256": "9cb0a62ef905b58e155c33bf4bd8dc4df785d0cef0dcd94e68354a92b093075c"
   },
   {
-    "path": "docs/knowledge-atlas-v5/CLEANUP_CHECKLIST.json",
+    "path": "docs/knowledge-atlas/CLEANUP_CHECKLIST.json",
     "bytes": 1247,
     "sha256": "17c0a7aba57af3e52ac6246077482815ec2e0f7e0be77bc18b7d75d95e619118"
   },
   {
-    "path": "docs/knowledge-atlas-v5/README.md",
-    "bytes": 3223,
-    "sha256": "94599025ad8c664c2b57bfab0c03fcb04357b8e21ac819f6cab8f71470240b31"
+    "path": "docs/knowledge-atlas/README.md",
+    "bytes": 3208,
+    "sha256": "e51eded49f1488714398988c1c14ab74f3734527258ae3a04a29280e9e0bfa1c"
   },
   {
-    "path": "docs/knowledge-atlas-v5/VALIDATION_SUMMARY.json",
+    "path": "docs/knowledge-atlas/VALIDATION_SUMMARY.json",
     "bytes": 1252,
     "sha256": "d2f19f633c299087ecfe0f3ede727c1661a11f88c6c13d7127c5df5fb79e8339"
   },
   {
-    "path": "docs/knowledge-atlas-v5/browser-screenshots.png",
+    "path": "docs/knowledge-atlas/browser-screenshots.png",
     "bytes": 863389,
     "sha256": "ef537e372fbbf7b6144d04b1efa9b11e82359527694afa6867aba0358a5b0d87"
   },
   {
-    "path": "docs/knowledge-atlas-v5/browser-smoke.py",
-    "bytes": 7154,
-    "sha256": "98059b3620e21e371ab43167410de0187466b9bb5853bef82768ebbd44dcd19d"
+    "path": "docs/knowledge-atlas/browser-smoke.py",
+    "bytes": 7151,
+    "sha256": "597d638658d1bdc6722eaba0557b405acc88a499f4415a5d1d4e603e327958ad"
   },
   {
-    "path": "docs/knowledge-atlas-v5/build-demo.mjs",
-    "bytes": 2107,
-    "sha256": "cdb968fd2079a3c55420d9395bec917386cc6801e1736544149f9696d8c139dc"
+    "path": "docs/knowledge-atlas/build-demo.mjs",
+    "bytes": 2104,
+    "sha256": "1fa9e950e455e6961d63b490de4f3c1b2355a59de4032e2e20bf8e0ecb81f6e1"
   },
   {
-    "path": "docs/knowledge-atlas-v5/demo-fixtures.mjs",
+    "path": "docs/knowledge-atlas/demo-fixtures.mjs",
     "bytes": 5692,
     "sha256": "1dffbe7815fb4220eb420aa23cdf41f575a38576e0690986ce3207ff53abee01"
   },
   {
-    "path": "docs/knowledge-atlas-v5/demo-shell.css",
+    "path": "docs/knowledge-atlas/demo-shell.css",
     "bytes": 2159,
     "sha256": "93abb7a36e55cdb8e7652a3dbce22dcee99806be29c52ff6f00dd884dfa1d1d8"
   },
   {
-    "path": "docs/knowledge-atlas-v5/demo-shell.html",
+    "path": "docs/knowledge-atlas/demo-shell.html",
     "bytes": 1835,
     "sha256": "59a19abadb2765e5666f295286156645c204d4028f7f1f6ddddc596c0a55ea9a"
   },
   {
-    "path": "docs/knowledge-atlas-v5/knowledge-atlas-demo.html",
-    "bytes": 684342,
-    "sha256": "6bcea63d28aa2fd8dedfdf2cc3f0274efdb67b7b7053416ca035e83807c0f6ac"
+    "path": "docs/knowledge-atlas/knowledge-atlas-demo.html",
+    "bytes": 685361,
+    "sha256": "8cb463dede690b4a3ec9b684a86555c754a3e8d296a8dc77ebe31d086502f58d"
   },
   {
-    "path": "docs/knowledge-atlas-v5/layout-smoke.mjs",
+    "path": "docs/knowledge-atlas/layout-smoke.mjs",
     "bytes": 2218,
     "sha256": "23fda3774c4e92a73bd9d35b40023ca97a61f761689da8c3cfcf19768d19af56"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/A-1024x768.png",
+    "path": "docs/knowledge-atlas/screenshots/A-1024x768.png",
     "bytes": 603368,
     "sha256": "8e39d4e8253a1790ebd2d09ac158eefed3ecdd160c9669427c36dc7e6bdbb53f"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/A-320x640.png",
+    "path": "docs/knowledge-atlas/screenshots/A-320x640.png",
     "bytes": 203185,
     "sha256": "14da83b10c15a25b551a03e5e1cdd6f3f9bfa21e509855b5f150328d4dc0d6bd"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/A-375x812.png",
+    "path": "docs/knowledge-atlas/screenshots/A-375x812.png",
     "bytes": 299403,
     "sha256": "6b91e389a57d0e98b55cecd149a82ee03b8ebaa40482a6eb808a748bb1e5d9f3"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/A-500x812.png",
+    "path": "docs/knowledge-atlas/screenshots/A-500x812.png",
     "bytes": 368483,
     "sha256": "aa4dd85275c5c6d514d2f0a3c960fd1081925ea03567ed322763aacafe517359"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/A-768x420.png",
+    "path": "docs/knowledge-atlas/screenshots/A-768x420.png",
     "bytes": 237489,
     "sha256": "14a705c53b8908eafd27decdf250fc68bb56ffe9afba437fbac9d8d689f0fb93"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/B-500x812.png",
+    "path": "docs/knowledge-atlas/screenshots/B-500x812.png",
     "bytes": 344999,
     "sha256": "c6552608af81828d65726839fd176a8fc436a52f78c4c08f32e0283f4b04161d"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/C-fraction-500x812.png",
+    "path": "docs/knowledge-atlas/screenshots/C-fraction-500x812.png",
     "bytes": 317155,
     "sha256": "1bdd8b6024657f3ad1f5ac82beae43cb8aa81774a10e0fda432d4adfce1df9c4"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/C-ratio-single-500x812.png",
+    "path": "docs/knowledge-atlas/screenshots/C-ratio-single-500x812.png",
     "bytes": 310018,
     "sha256": "f119b8ddc4ebeaec212aa20f84b45e849bcd77efa0cc9532f01aa0ca9e2e963e"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-A-0.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-A-0.png",
     "bytes": 371578,
     "sha256": "da880006a42aee09e9757e7579a8972d1072dc81588d8a217681608211d880d9"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-A-1.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-A-1.png",
     "bytes": 371893,
     "sha256": "04d4aa159a8b5e42b4ef779a3f7492f0996f85dc1b2ee351369f2c5ef0c343d1"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-A-2.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-A-2.png",
     "bytes": 373687,
     "sha256": "cfec441a08c2604db0f0bab0f69d7b441525516880c4850d2b41f0796132115c"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-A-3.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-A-3.png",
     "bytes": 371930,
     "sha256": "22603f28af1c03d97b67d8cf4b09c34dd226a22c4f5fed7945575288645348c0"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-C-0.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-C-0.png",
     "bytes": 321280,
     "sha256": "e3730de466b03c35a10f11810d9e1b5b00aac0731c7d37f7e4d670340ebe6500"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-C-1.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-C-1.png",
     "bytes": 321040,
     "sha256": "b43160a4169833a53df7fd248172fc72eb76d2460b8da44a15b66aa728e560a1"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-C-2.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-C-2.png",
     "bytes": 323083,
     "sha256": "a41d62592be2be3864985f324b8c2a5ecbea22c055f7d969f2598e670afd3ef7"
   },
   {
-    "path": "docs/knowledge-atlas-v5/screenshots/motion-C-3.png",
+    "path": "docs/knowledge-atlas/screenshots/motion-C-3.png",
     "bytes": 321387,
     "sha256": "487d847d13f680d1fc8c3112702f98222934007230d81dc3e90094b7b32a3eb5"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/landmark-cottage.svg",
+    "path": "docs/knowledge-atlas/svg-source/landmark-cottage.svg",
     "bytes": 8008,
     "sha256": "b5d4b5a77e9de48e07436612258e048dc901125b6d700b61bcdd0af16798e8d9"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/landmark-pavilion.svg",
+    "path": "docs/knowledge-atlas/svg-source/landmark-pavilion.svg",
     "bytes": 8477,
     "sha256": "51115be85240916d5883c8774c1f61f8a6c20b3a2550530981012f24e4a5f31b"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/landmark-portal.svg",
+    "path": "docs/knowledge-atlas/svg-source/landmark-portal.svg",
     "bytes": 8325,
     "sha256": "6a54538393a401e082b407e12949f1a62e1f0d556e605507b99c6251b4f029ba"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-decimal.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-decimal.svg",
     "bytes": 6652,
     "sha256": "875fad57c375b483d3e58f8d761a869786c95e8fb3b2eac75be8a6b920decf08"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-experiment.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-experiment.svg",
     "bytes": 6952,
     "sha256": "7aa93e30613a6374c13360b35d2a5995c5923f3c4dfaff0382389aa47b69a146"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-fraction.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-fraction.svg",
     "bytes": 7284,
     "sha256": "6b09a36638489cd6e049d6560911d2b82aeb3d3d3cd16a7df4f2f8955eed4f6d"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-generic.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-generic.svg",
     "bytes": 6573,
     "sha256": "d7a09764b70b084016176e0253309afbf9a9b29881b2377a904ffe02cfcc4901"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-geometry.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-geometry.svg",
     "bytes": 6620,
     "sha256": "aba61ece6641ee82c9a27780b08c976570088230613a556c89461ce2fb9c63c5"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-integer.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-integer.svg",
     "bytes": 6651,
     "sha256": "83d3b6ad647704327cb5b548879e4d7ae511bbd91d4731853f1f365bda9e6540"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-language.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-language.svg",
     "bytes": 7965,
     "sha256": "df1daf2cf0e4b07aa594ce831fbb4f947082f7be37ca5cab422cbfb888acb25b"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-map.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-map.svg",
     "bytes": 6761,
     "sha256": "b4a15c0be644c0e177c1aa1680b4cd33ca17ae9df54407fdfffaf16ad35db2e3"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-measurement.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-measurement.svg",
     "bytes": 8744,
     "sha256": "16c677bb89ed8de41c97992d7881481c9d7f9ee06f6b47e6375cccea8a684923"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-music.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-music.svg",
     "bytes": 6596,
     "sha256": "5dd5a7e3e414fa0856e8b81ba8e90b845523e182e325785b862d1b646672ba85"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-percent.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-percent.svg",
     "bytes": 6645,
     "sha256": "a55121dbe94b2e6e2752ba6cc7e0504bbaaec59bf6d200cb2b6d2cb0eb65e055"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-probability.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-probability.svg",
     "bytes": 7102,
     "sha256": "a857eb9f7fac31cf3428527ab5a13a8671f1c34eab23621750e4e8ddece3ac8a"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-ratio.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-ratio.svg",
     "bytes": 7738,
     "sha256": "7ee7ad788d42c213099e5da88bab564934edb34f70bbd111b49964259d077206"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-reading.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-reading.svg",
     "bytes": 7228,
     "sha256": "34a544aee0a20ce3897e27c66a88c207662242cdb5cdc8ffa715cd01b8b97684"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-art.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-art.svg",
     "bytes": 8279,
     "sha256": "2533c44131c7e3f3009d18963d47dddd627de1a13ee55ccea1963a751a00bbf7"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-chinese.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-chinese.svg",
     "bytes": 7231,
     "sha256": "78d3333d320521c5cef3a4f9def46070fd3504e7bacbab936a1dd7cb207886fb"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-english.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-english.svg",
     "bytes": 7968,
     "sha256": "1cc9cc4cd1968182f8d2a655caad2ad0221b9490e723eb1cb4480c56421561db"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-ethics.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-ethics.svg",
     "bytes": 7741,
     "sha256": "7465a360e5310d614f7f46041a5ee13c4171fe92d75f87aba5ef6b74fb5b8949"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-math.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-math.svg",
     "bytes": 7482,
     "sha256": "f76dd9e245c232483eec04dfe46328790149f173ae8427dd660fdabf6b22cee2"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-science.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-science.svg",
     "bytes": 7667,
     "sha256": "eade235453abd2ef6bd2aa9836f02134c9446e5813415f1763b80205e1af44df"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-social.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-social.svg",
     "bytes": 8127,
     "sha256": "a35740f1978cbc72fa6612044798481b50f45710fceeece0a128a5106d9a3b9c"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/prop-subject-sports.svg",
+    "path": "docs/knowledge-atlas/svg-source/prop-subject-sports.svg",
     "bytes": 7375,
     "sha256": "ad8a155c394c28500aad94b44a1b0261286a426c8e7c835ef8b7b5771ae5faf8"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/stage-world.svg",
+    "path": "docs/knowledge-atlas/svg-source/stage-world.svg",
     "bytes": 20959,
     "sha256": "1c86846dd38873d9979f265c3ab4d7e447aa40ac3e088d263436bf355e620657"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-art.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-art.svg",
     "bytes": 20306,
     "sha256": "971fb1b3db0de40d064205410cb3d582f8f62d2a84a5d0851d436fb187a2404e"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-chinese.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-chinese.svg",
     "bytes": 19259,
     "sha256": "2243d2d5ea13272d14ea23dc48ddf63004d32f5c7c0e4df870854613e3fb7fe5"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-english.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-english.svg",
     "bytes": 19994,
     "sha256": "7e2fb9529a887c7a49900a0a6b7c4ecc094fcc4fef49db8eb0179fc501807613"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-ethics.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-ethics.svg",
     "bytes": 19770,
     "sha256": "1f3376eb5e118bc44d6955d040c1e012a53d393b01fe0cf3ced5aa591ad25911"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-math.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-math.svg",
     "bytes": 19511,
     "sha256": "90909e9fd429ea5462bd36cdda78b306d6274a9d097d82a5281b47d74fa52307"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-science.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-science.svg",
     "bytes": 19695,
     "sha256": "24cc940bb3c3d4714ea319154216035b4d35205f7facb8ab76bb79144ba5c110"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-social.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-social.svg",
     "bytes": 20559,
     "sha256": "c7cb6b70f3e91eb64ebdb47c2c1166151029beb82824f30186609a9e91d04e98"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/subject-sports.svg",
+    "path": "docs/knowledge-atlas/svg-source/subject-sports.svg",
     "bytes": 19809,
     "sha256": "26a6930c3ee79f5aca2f4be25074ad787c1bce80fb93391dcc773146c9e2addd"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-decimal.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-decimal.svg",
     "bytes": 19084,
     "sha256": "1a19ee19cd182a983eb27fa13e8613d0086a1c5149eb78dd734f1f8b137c8089"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-experiment.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-experiment.svg",
     "bytes": 18983,
     "sha256": "e7d9d9ebfbe25ea019fac6c178d2e0f9f63efcd260e456b8fd733aea548ff157"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-fraction.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-fraction.svg",
     "bytes": 19315,
     "sha256": "e59bc1cf5288baf2aa7744a9f9337352d0db07197a29c2a679ed056582538894"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-generic.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-generic.svg",
     "bytes": 18601,
     "sha256": "ea81c75d06baf6e083597df31200c8118cbef84aea4d0573b759e8371bf2a34c"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-geometry.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-geometry.svg",
     "bytes": 18648,
     "sha256": "84b69ee6f38c3e8be9170381465b02b9e66be5a2a808417546900b5e1c6480bf"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-integer.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-integer.svg",
     "bytes": 18680,
     "sha256": "49aea117d25a3a14f8d6f219d1703e4b6f447bdb0f7a9bda3cc6c7c81155447e"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-language.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-language.svg",
     "bytes": 19997,
     "sha256": "f058bce4e9531f24e7d19538af306632327864eba707172f527bf6410c259b0a"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-map.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-map.svg",
     "bytes": 19197,
     "sha256": "10e97f1ac1d4361a9f8bfd621950cf7b91881002b50689a48357f987b866c826"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-measurement.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-measurement.svg",
     "bytes": 21179,
     "sha256": "a3229c18a382c15a3cc3349541cc4a862c00005b7fe4750416074101b97ae4f9"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-music.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-music.svg",
     "bytes": 18627,
     "sha256": "f17f34c01cf716352706eddb8e8ce51dda28c116edf17bac16d3f8ccb161f9e2"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-percent.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-percent.svg",
     "bytes": 18676,
     "sha256": "a206b4c335b3470b044f53ccdbd0d496e158b5769723042db35ac23cfa5168f3"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-probability.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-probability.svg",
     "bytes": 19134,
     "sha256": "e955faac5e82cd1d93faf7e26675c2cc91547f570d3bf3c3fdfb913c5a58d277"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-ratio.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-ratio.svg",
     "bytes": 20174,
     "sha256": "b1bd0bb595816bc81c00ff1c82b799da922a061ccf9c59c56eddd3154a73f412"
   },
   {
-    "path": "docs/knowledge-atlas-v5/svg-source/topic-reading.svg",
+    "path": "docs/knowledge-atlas/svg-source/topic-reading.svg",
     "bytes": 19259,
     "sha256": "cfb916542581ca3afcdd04bcecebf457fd06fe6426b8b03e80ddfd2abcdc1f8d"
   },
@@ -396,23 +396,23 @@
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/art.mjs",
-    "bytes": 639149,
-    "sha256": "ab759daa2e6c42880ab3582d91f57ec70b0e93f24dcc37defd6d8a229b4ad48b"
+    "bytes": 639146,
+    "sha256": "e32a757f22c7ee7256cfd7b7242a245a00e745bc8c48748f2dfd6b846f369fc9"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/atlas.css",
-    "bytes": 11335,
-    "sha256": "6c0627debc44fee0ec5ef24cf6f35ed02d724804fb6dcabcad22a4fdc2e03403"
+    "bytes": 11366,
+    "sha256": "a46abae4dd6b6dd58368c914fb8527a05fc60850002e0220189fbac051d20838"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/index.ts",
-    "bytes": 194,
-    "sha256": "645b798e20ba344f84d68225152e70f47e6ffc4c7cbdf4701bae8264a4d5e8ab"
+    "bytes": 263,
+    "sha256": "335f6bddf369716903c4a4a8d7491df7c8aeda755ef3e25bd5c6f4d25d789c9b"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/layout.mjs",
-    "bytes": 5156,
-    "sha256": "2023023d03ec9bf70e831771add90929a2ef2e599f37bb45cabfffc2fdd18f56"
+    "bytes": 5309,
+    "sha256": "865a18132cc176d6c31e57ab0958e36900d54dbec785d0310c08d350968631ad"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/runtime.d.mts",
@@ -421,12 +421,12 @@
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/runtime.mjs",
-    "bytes": 18954,
-    "sha256": "dc50a726d8650ff2f6a108f757257100f9f682d5962085c1839707fde5d38413"
+    "bytes": 19792,
+    "sha256": "7259930a6b936c699846cab42685b953cf28fa9fda15f12e66bcb3896206d07d"
   },
   {
     "path": "frontend/apps/child/src/features/knowledge-atlas/types.ts",
-    "bytes": 1575,
-    "sha256": "36bbc92e24d0af5743644202f464fe16d4e85cb1bf6ec9475bfb8cf9b40dd0a9"
+    "bytes": 2025,
+    "sha256": "ac9a3a2af1816b6b36a3d61cbaf3b60d21e828b4f89492335043297cfbb359ae"
   }
 ]

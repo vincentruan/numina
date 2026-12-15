@@ -1,5 +1,5 @@
 """Optional standalone demo smoke test. No Numina server or fixture API needed.
-Run: python docs/knowledge-atlas-v5/browser-smoke.py
+Run: python docs/knowledge-atlas/browser-smoke.py
 Requires Python playwright plus installed Chromium (or CHROMIUM_PATH).
 """
 from pathlib import Path

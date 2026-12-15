@@ -25,7 +25,7 @@
 - `index.ts`：公共出口。
 
 设计源及独立验收：
-`docs/knowledge-atlas-v5/`
+`docs/knowledge-atlas/`
 - `svg-source/*.svg`：48 个可直接编辑的原始插画。
 - `build-demo.mjs`：Node 脚本，从 SVG 源重新生成 art.mjs 及同一 runtime 的原型。
 - `knowledge-atlas-demo.html`：单文件、无 CDN、无外部资产、可直接打开的独立原型。仅用于视觉和交互审核，不能作为正式 route iframe 或产品实现。
@@ -125,7 +125,7 @@ AppShell 唯一管理顶部标题栏、返回按钮、全局底部五项导航�
 ### 5. CSS 3D/SVG 视觉与性能原则
 
 保留 CSS perspective + preserve-3d + translateZ 的小幅分层，但不要旋转整个页面或标签。真实点击区域是 HTML button；SVG 仅作可信美术，aria-hidden。外层裁剪与背景、装饰层和透视子树分离，避免把 opacity/filter/overflow:hidden 加到 preserve-3d 祖先。参考 W3C CSS Transforms 2 / MDN transform-style。
-SVG 使用渐变、软阴影、岩石分面、前后植被、暖色高光、连续草地边缘实现 2.5D。已有 48 张源图可直接修改；不要回退 Blender/GLB 或将旧 screenshot 贴成一张图。每次修改 `svg-source` 后运行 `node docs/knowledge-atlas-v5/build-demo.mjs`，同步正式 artwork 模块及原型。注意 `__P__` 渐变 ID 命名模板，禁止多实例全局 ID 碰撞。新 SVG 必须为自有/授权静态源码，不插入用户提交的 SVG/HTML 或外部 script。
+SVG 使用渐变、软阴影、岩石分面、前后植被、暖色高光、连续草地边缘实现 2.5D。已有 48 张源图可直接修改；不要回退 Blender/GLB 或将旧 screenshot 贴成一张图。每次修改 `svg-source` 后运行 `node docs/knowledge-atlas/build-demo.mjs`，同步正式 artwork 模块及原型。注意 `__P__` 渐变 ID 命名模板，禁止多实例全局 ID 碰撞。新 SVG 必须为自有/授权静态源码，不插入用户提交的 SVG/HTML 或外部 script。
 动画仅 CSS transform/opacity（云、星光、岛屿漂浮、星星伙伴、选中光圈），瀑布用 SVG stroke-dashoffset。尊重 reduced-motion、页面不可见暂停。无 renderer、canvas、自建 requestAnimationFrame、逐帧全局图谱计算。状态更新应尽量复用艺术 DOM（已提供），调整视口才重新计算布局；超窄或超矮屏可回退 HTML 学习列表。避免过多滤镜、模糊、大面积持续重绘。
 验收必须区分“没有 WebGPU API 依赖”与“完全不使用 GPU”：浏览器本身可能用 GPU 合成 CSS transforms，这是正常的。
 
@@ -147,10 +147,10 @@ SVG 使用渐变、软阴影、岩石分面、前后植被、暖色高光、连�
 
 独立测试：
 ```
-node docs/knowledge-atlas-v5/build-demo.mjs
-node docs/knowledge-atlas-v5/layout-smoke.mjs
+node docs/knowledge-atlas/build-demo.mjs
+node docs/knowledge-atlas/layout-smoke.mjs
 # 可选：Python Playwright 已安装时
-CHROMIUM_PATH=/path/to/chromium python docs/knowledge-atlas-v5/browser-smoke.py
+CHROMIUM_PATH=/path/to/chromium python docs/knowledge-atlas/browser-smoke.py
 ```
 
 运行项目真实 typecheck/lint/unit test/build scripts；适配 Vue SFC、mjs 声明、现有 AppShell 和路由。利用已有 Playwright/Vitest 写真实业务 integration tests：
@@ -169,7 +169,7 @@ CHROMIUM_PATH=/path/to/chromium python docs/knowledge-atlas-v5/browser-smoke.py
 
 ### 8. 输出本机执行结果
 
-在 `docs/knowledge-atlas-v5/INTEGRATION_REPORT.md` 记录：
+在 `docs/knowledge-atlas/INTEGRATION_REPORT.md` 记录：
 - 当前分支、文件变更、真实 adapter/API/Pinia/route 映射、AppShell 标题方式；
 - 路由切换、旧文件/资产/依赖删除及保留理由；
 - 真实测试命令及退出码、运行截图路径、性能和兼容测试；
