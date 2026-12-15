@@ -1,5 +1,10 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type Ref } from 'vue'
-import { createLiquidPointerInteraction, type LiquidPointerInteraction, type LiquidTabbarPhase } from './interaction'
+import {
+  createLiquidPointerInteraction,
+  type LiquidPointerInteraction,
+  type LiquidTabItem,
+  type LiquidTabbarPhase,
+} from './interaction'
 import { createLiquidScrollMinimize, type LiquidScrollMinimize } from './scroll'
 
 export interface LiquidTabListOptions {
@@ -24,9 +29,9 @@ export interface LiquidTabListOptions {
    */
   routeKey?: Ref<string | null | undefined>
   /**
-   * Optional overlay predicate. When supplied, the tabbar watches for open
-   * Vant overlays/popups (teleported to body) and pauses scroll-minimize and
-   * drag while one is visible. Defaults to off so existing tests stay inert.
+   * When true, watches body child mutations for open Vant overlays/popups
+   * (teleported to body) and blocks drag/focus handling and scroll-minimize
+   * while one is visible. Off by default so unit tests stay inert.
    */
   watchOverlays?: boolean
 }
@@ -39,7 +44,6 @@ export interface LiquidTabListState {
   phase: Ref<LiquidTabbarPhase>
   isPressed: Ref<boolean>
   isCompact: Ref<boolean>
-  setOverlayOpen: (open: boolean) => void
   setItemRef: (name: string, element: unknown) => void
 }
 
@@ -68,30 +72,40 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
   let previewName: string | null = null
   let interaction: LiquidPointerInteraction | null = null
   let scrollMinimize: LiquidScrollMinimize | null = null
-  let overlayOpen = 0
+  let overlayOpen = false
   let resizeObserver: ResizeObserver | null = null
   let rafId: number | null = null
   let lastObserverRoot: HTMLElement | null = null
   let windowListenersAttached = false
   let overlayObserver: MutationObserver | null = null
 
-  function countOpenOverlays(): number {
-    if (typeof document === 'undefined') return 0
-    return document.body.querySelectorAll('.van-overlay:not([style*="display: none"]), .van-popup:not([style*="display: none"])').length
+  // Vant teleports overlays and popups to body. `display: none` marks a
+  // closed one (van-popup mounts hidden); any other visible body-level match
+  // means a modal owns input.
+  function isOverlayOpen(node: Element): boolean {
+    if (!node.matches('.van-overlay, .van-popup')) return false
+    return getComputedStyle(node).display !== 'none'
   }
 
   function syncOverlays() {
-    // setOverlayOpen is a counter; keep it in step with the live DOM count.
-    const open = countOpenOverlays() > 0
-    if (open && overlayOpen === 0) setOverlayOpen(true)
-    else if (!open && overlayOpen > 0) setOverlayOpen(false)
+    const open = Array.from(document.body.children).some(isOverlayOpen)
+    if (open === overlayOpen) return
+    overlayOpen = open
+    if (open) {
+      // Suppress drag/focus handling while a modal overlay owns input.
+      interaction?.reset()
+    }
+    scrollMinimize?.setPaused(open)
   }
 
   function attachOverlayObserver() {
     if (!options.watchOverlays || overlayObserver) return
     if (typeof MutationObserver === 'undefined') return
+    // Teleported overlays/popups are inserted and removed as body children, so
+    // observing body childList (not attributes, not subtree) is enough and
+    // page content updates (charts, 3D scenes) never reach this observer.
     overlayObserver = new MutationObserver(syncOverlays)
-    overlayObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
+    overlayObserver.observe(document.body, { childList: true })
     syncOverlays()
   }
 
@@ -235,8 +249,8 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   }
 
-  function visibleItems(): Array<{ name: string; element: HTMLElement }> {
-    const items: Array<{ name: string; element: HTMLElement }> = []
+  function visibleItems(): LiquidTabItem[] {
+    const items: LiquidTabItem[] = []
     for (const name of options.visibleNames.value) {
       const element = itemRefs.value[name]
       if (element) items.push({ name, element })
@@ -244,11 +258,19 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     return items
   }
 
+  function findItem(target: EventTarget | null): LiquidTabItem | null {
+    if (!(target instanceof Element)) return null
+    const element = target.closest<HTMLElement>('.van-tabbar-item')
+    if (!element) return null
+    return visibleItems().find((item) => item.element === element) ?? null
+  }
+
   function ensureInteraction(): LiquidPointerInteraction {
     if (interaction) return interaction
     interaction = createLiquidPointerInteraction({
-      getActiveName: () => options.activeName.value,
+      findItem,
       getItems: visibleItems,
+      isInputBlocked: () => overlayOpen,
       onSelect: (name) => options.onSelect?.(name),
       onPreview: (name) => {
         if (previewName === name) return
@@ -259,9 +281,10 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
         const previous = phase.value
         phase.value = next
         isPressed.value = next === 'pressed' || next === 'dragging'
-        // A tap release (no drag) restores the bar; a drag keeps geometry
-        // stable until pointer-up.
-        if (previous === 'pressed' && next === 'idle') {
+        // Reaching the pressed phase means a touch landed on the tabbar:
+        // restore immediately. The phase then keeps geometry stable for the
+        // rest of the press/drag until pointer-up.
+        if (next === 'pressed' && previous === 'idle') {
           scrollMinimize?.restore()
         }
       },
@@ -288,8 +311,8 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
         },
       })
     }
-    scrollMinimize.setPaused(overlayOpen > 0)
-    scrollMinimize.attach({ owner, isTabbarTarget })
+    scrollMinimize.setPaused(overlayOpen)
+    scrollMinimize.attach({ owner })
   }
 
   function detachScrollMinimize() {
@@ -298,16 +321,9 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     isCompact.value = false
   }
 
-  /** Called by the tabbar when a modal/popup/overlay opens or closes. */
-  function setOverlayOpen(open: boolean) {
-    overlayOpen = Math.max(0, overlayOpen + (open ? 1 : -1))
-    if (overlayOpen > 0) interaction?.reset()
-    scrollMinimize?.setPaused(overlayOpen > 0)
-  }
-
   /** Keyboard focus on a tab restores the compact bar immediately. */
   function onFocusIn(event: FocusEvent) {
-    if (!isTabbarTarget(event.target)) return
+    if (overlayOpen || !isTabbarTarget(event.target)) return
     // Pressed/dragging presses keep stable geometry until the gesture ends.
     if (phase.value === 'pressed' || phase.value === 'dragging') return
     scrollMinimize?.restore()
@@ -326,7 +342,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     phase.value = 'idle'
     isPressed.value = false
     isLensSettled.value = false
-    overlayOpen = 0
+    overlayOpen = false
     detachScrollMinimize()
   }
 
@@ -386,7 +402,6 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     phase,
     isPressed,
     isCompact,
-    setOverlayOpen,
     setItemRef,
   }
 }

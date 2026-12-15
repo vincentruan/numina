@@ -102,19 +102,41 @@ describe('useLiquidTabbar reactivation', () => {
     expect(lens().attributes('style')).toContain('translateX(80px)')
 
     // Deactivate the tabbar by switching to another cached view.
+    const removeWindow = vi.spyOn(window, 'removeEventListener')
+    const removeDocument = vi.spyOn(document, 'removeEventListener')
     showTabbar.value = false
     await nextTick()
     await vi.runAllTimersAsync()
+
+    // Deactivation releases the window/document listeners it registered...
+    const removedWindow = removeWindow.mock.calls.map((c) => c[0])
+    const removedDocument = removeDocument.mock.calls.map((c) => c[0])
+    expect(removedWindow).toEqual(expect.arrayContaining(['resize', 'orientationchange', 'pointerup', 'pointercancel', 'pointerdown']))
+    expect(removedDocument).toContain('focusin')
+
+    // ...and viewport changes while deactivated schedule no measurement.
+    const frames = vi.getTimerCount()
+    window.dispatchEvent(new Event('resize'))
+    window.dispatchEvent(new Event('orientationchange'))
+    expect(vi.getTimerCount()).toBe(frames)
+    const docListeners = vi.spyOn(document, 'addEventListener')
 
     // Geometry changes while the tabbar is deactivated.
     stubRects(100)
     showTabbar.value = true
     await nextTick()
     await vi.runAllTimersAsync()
+    expect(docListeners.mock.calls.map((c) => c[0])).toContain('focusin')
 
     // Re-activation must remeasure: b is now at 100px, not the stale 80px.
     expect(lens().attributes('style')).toContain('translateX(100px)')
     expect(lens().attributes('style')).toContain('width: 100px')
+
+    // Unmount releases every resource again: no live window listeners or rAF remain.
+    const removeWindowFinal = vi.spyOn(window, 'removeEventListener')
     wrapper.unmount()
+    const finalRemoved = removeWindowFinal.mock.calls.map((c) => c[0])
+    expect(finalRemoved).toEqual(expect.arrayContaining(['resize', 'orientationchange', 'pointerup', 'pointercancel', 'pointerdown']))
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

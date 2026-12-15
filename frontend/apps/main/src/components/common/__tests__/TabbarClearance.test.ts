@@ -59,6 +59,34 @@ describe('Main tabbar clearance contract', () => {
     }
   })
 
+  it('the AI input and its skeletons sit one nav gap above the capsule', () => {
+    const ai = [
+      'components/ai-chat/InputBox.vue',
+      'components/ai/AIChatBox.vue',
+      'components/ai/AIChatSkeleton.vue',
+      'components/ai/AIHubSkeleton.vue',
+    ]
+    for (const rel of ai) {
+      expect(readFileSync(join(srcRoot, rel), 'utf8')).toContain(
+        'calc(var(--liquid-nav-occupied) + var(--liquid-nav-gap))',
+      )
+    }
+    // The expanded textarea subtracts the effective safe area (Capacitor
+    // injected property or env), never raw env() which would double it.
+    const input = readFileSync(join(srcRoot, 'components/ai-chat/InputBox.vue'), 'utf8')
+    expect(input).toContain('var(--liquid-nav-gap) - var(--liquid-nav-safe-area)')
+    expect(input).not.toContain('calc(66vh - 120px - var(--liquid-nav-gap) - env(safe-area-inset-bottom))')
+  })
+
+  it('AI page bottom padding grows by the nav gap', () => {
+    expect(readFileSync(join(srcRoot, 'components/ai/WelcomePage.vue'), 'utf8')).toContain(
+      'calc(180px + var(--liquid-nav-gap))',
+    )
+    expect(readFileSync(join(srcRoot, 'pages/AIHubPage.vue'), 'utf8')).toContain(
+      'calc(180px + var(--liquid-nav-gap))',
+    )
+  })
+
   it('no FAB keeps a hardcoded 72/80px tabbar band', () => {
     const offenders = files.filter((file) => {
       const src = readFileSync(file, 'utf8')
@@ -83,6 +111,7 @@ describe('Main tabbar clearance contract', () => {
     expect(token('gap')).toBe(constant('LIQUID_NAVBAR_GAP_PX'))
     expect(token('inset')).toBe(constant('LIQUID_NAVBAR_INSET_PX'))
     expect(token('padding')).toBe(constant('LIQUID_NAVBAR_PADDING_PX'))
+    expect(token('gap')).not.toBeNull()
     expect(css).toMatch(/--liquid-nav-compact-height:\s*54px/)
     expect(css).not.toMatch(/(?<![-\w])height:\s*54px/)
   })

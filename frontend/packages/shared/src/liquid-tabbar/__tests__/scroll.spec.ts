@@ -40,7 +40,7 @@ describe('liquid scroll minimize', () => {
     const minimize = createLiquidScrollMinimize({
       onCompactChange: (compact) => compactEvents.push(compact),
     })
-    minimize.attach({ owner, isTabbarTarget: (target) => target instanceof Element && target.closest('.liquid-tabbar-shell') !== null })
+    minimize.attach({ owner })
     return { owner, minimize, compactEvents }
   }
 
@@ -67,41 +67,21 @@ describe('liquid scroll minimize', () => {
     expect(minimize.isCompact()).toBe(false)
   })
 
-  it('restores when the user taps the tabbar (controller calls restore)', async () => {
+  it('restores when the controller calls restore; scrolling on stays compact', async () => {
     const { owner, minimize } = setup()
     await scrollTo(owner, 60)
     expect(minimize.isCompact()).toBe(true)
-    // The controller restores on a tap release; page touches never do.
-    const pageTouch = new Event('pointerdown', { bubbles: true })
-    owner.dispatchEvent(pageTouch)
-    await vi.runAllTimersAsync()
-    expect(minimize.isCompact()).toBe(true)
-
     minimize.restore()
     expect(minimize.isCompact()).toBe(false)
   })
 
-  it('restores on keyboard focus inside the tabbar', async () => {
-    const { owner, minimize } = setup()
-    await scrollTo(owner, 60)
-    const shell = document.createElement('div')
-    shell.className = 'liquid-tabbar-shell'
-    const item = document.createElement('button')
-    shell.appendChild(item)
-    document.body.appendChild(shell)
-    item.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-    await vi.runAllTimersAsync()
-    expect(minimize.isCompact()).toBe(false)
-    document.body.removeChild(shell)
-  })
-
-  it('removes its scroll and focusin listeners on detach', async () => {
+  it('removes its scroll listener on detach and owns no document listeners', async () => {
     const { owner, minimize } = setup()
     const removeOwner = vi.spyOn(owner, 'removeEventListener')
-    const removeDoc = vi.spyOn(document, 'removeEventListener')
+    const addDoc = vi.spyOn(document, 'addEventListener')
     minimize.detach()
     expect(removeOwner.mock.calls.map((c) => c[0])).toContain('scroll')
-    expect(removeDoc.mock.calls.map((c) => c[0])).toContain('focusin')
+    expect(addDoc).not.toHaveBeenCalled()
   })
 
   it('does not change layout reserve (only signals compact state)', async () => {

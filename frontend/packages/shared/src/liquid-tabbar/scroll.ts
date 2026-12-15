@@ -5,9 +5,9 @@
  * owner (document or an inner scroller), passive listeners, rAF coalescing,
  * and hysteresis so it never thrashes:
  * - cumulative downward scroll (~48px) enters compact
- * - cumulative reverse scroll (~24px), reaching the top, a tabbar-targeted
- *   touch, or keyboard focus restores
- * - route change, overlay/popup open, or deactivation resets
+ * - cumulative reverse scroll (~24px) or reaching the top restores
+ * - route change or overlay/popup open resets; deactivation detaches
+ * (Tabbar-targeted touch and keyboard focus restore via the controller.)
  *
  * Layout reserve is never changed here; only the capsule's visual height does.
  */
@@ -29,10 +29,9 @@ const DEFAULT_TOP_THRESHOLD_PX = 24
 
 export type LiquidTabbarScrollOwner = Window | HTMLElement
 
-interface AttachTarget {
+export interface AttachTarget {
+  /** The verified scroll owner to observe (document or an inner scroller). */
   owner: LiquidTabbarScrollOwner
-  /** Called when the user touches the tabbar itself or focuses a tab inside it. */
-  isTabbarTarget: (target: EventTarget | null) => boolean
 }
 
 export interface LiquidScrollMinimize {
@@ -42,7 +41,6 @@ export interface LiquidScrollMinimize {
   detach: () => void
   /** Pause while an overlay/popup is open; restoring on resume. */
   setPaused: (paused: boolean) => void
-  reset: () => void
   /** Restore to expanded (e.g. after a tap on the tabbar). */
   restore: () => void
   isCompact: () => boolean
@@ -70,7 +68,6 @@ export function createLiquidScrollMinimize(
 
   let target: AttachTarget | null = null
   let unlisten: (() => void) | null = null
-  let removePressListeners: (() => void) | null = null
   let rafId: number | null = null
   let compact = false
   let paused = false
@@ -149,26 +146,12 @@ export function createLiquidScrollMinimize(
     target = next
     lastScrollTop = getScrollTop(next.owner)
     unlisten = listen(next.owner, onScroll)
-
-    // Keyboard focus on the tabbar restores immediately. Pointer taps are
-    // restored by the controller on release (not on press), so a drag begun
-    // while compact keeps stable geometry until pointer-up.
-    // (controller: useLiquidTabbar onFocusIn + phase-change restore)
-    const onFocus = (event: Event) => {
-      if (target && target.isTabbarTarget(event.target)) restore()
-    }
-    document.addEventListener('focusin', onFocus, { passive: true })
-    removePressListeners = () => {
-      document.removeEventListener('focusin', onFocus)
-    }
   }
 
   function detach() {
     cancelFrame()
     unlisten?.()
     unlisten = null
-    removePressListeners?.()
-    removePressListeners = null
     target = null
     direction = 0
     accumulated = 0
@@ -185,7 +168,6 @@ export function createLiquidScrollMinimize(
     attach,
     detach,
     setPaused,
-    reset,
     restore,
     isCompact: () => compact,
   }

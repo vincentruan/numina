@@ -19,48 +19,18 @@
       @change="onTabChange"
     >
       <van-tabbar-item
-        :ref="(el) => setItemRef('dashboard', el)"
-        name="dashboard"
-        data-tab="dashboard"
-        icon="chart-trending-o"
+        v-for="tab in visibleTabs"
+        :key="tab.name"
+        :ref="(el) => setItemRef(tab.name, el)"
+        :name="tab.name"
+        :data-tab="tab.name"
+        :icon="tab.icon"
+        :aria-label="tab.ariaLabel"
       >
-        {{ t('nav.dashboard') }}
-      </van-tabbar-item>
-      <van-tabbar-item
-        :ref="(el) => setItemRef('finance', el)"
-        name="finance"
-        data-tab="finance"
-        icon="balance-o"
-      >
-        {{ t('nav.finance') }}
-      </van-tabbar-item>
-      <van-tabbar-item
-        :ref="(el) => setItemRef('ai', el)"
-        name="ai"
-        data-tab="ai"
-        :aria-label="t('settings.aiAssistant')"
-      >
-        <template #icon="{ active: isActive }">
+        <template v-if="tab.name === 'ai'" #icon="{ active: isActive }">
           <AIBrainIcon :active="isActive" />
         </template>
-        {{ t('nav.ai') }}
-      </van-tabbar-item>
-      <van-tabbar-item
-        v-if="isAdult"
-        :ref="(el) => setItemRef('baby', el)"
-        name="baby"
-        data-tab="baby"
-        icon="friends-o"
-      >
-        {{ t('nav.baby') }}
-      </van-tabbar-item>
-      <van-tabbar-item
-        :ref="(el) => setItemRef('settings', el)"
-        name="settings"
-        data-tab="settings"
-        icon="setting-o"
-      >
-        {{ t('nav.settings') }}
+        {{ t(tab.label) }}
       </van-tabbar-item>
     </van-tabbar>
   </div>
@@ -99,9 +69,29 @@ const activeTab = computed(() => {
   return 'dashboard'
 })
 
-const visibleTabs = computed(() => (isAdult.value
-  ? ['dashboard', 'finance', 'ai', 'baby', 'settings']
-  : ['dashboard', 'finance', 'ai', 'settings']))
+const TABS = [
+  { name: 'dashboard', icon: 'chart-trending-o', label: 'nav.dashboard' },
+  { name: 'finance', icon: 'balance-o', label: 'nav.finance' },
+  { name: 'ai', icon: '', label: 'nav.ai' },
+  { name: 'baby', icon: 'friends-o', label: 'nav.baby', adultOnly: true },
+  { name: 'settings', icon: 'setting-o', label: 'nav.settings' },
+] as const
+
+interface MainTab {
+  name: string
+  icon: string
+  label: string
+  ariaLabel?: string
+}
+
+const visibleNames = computed(() => visibleTabs.value.map((tab) => tab.name))
+
+const visibleTabs = computed<MainTab[]>(() =>
+  TABS.filter((tab) => !('adultOnly' in tab && tab.adultOnly) || isAdult.value).map((tab) => ({
+    ...tab,
+    ariaLabel: tab.name === 'ai' ? t('settings.aiAssistant') : undefined,
+  })),
+)
 
 const tabToRoute: Record<string, string> = {
   dashboard: '/',
@@ -129,7 +119,7 @@ const routeKey = computed(() => route.fullPath)
 const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
   useLiquidTabbar({
     activeName: activeTab,
-    visibleNames: visibleTabs,
+    visibleNames,
     onSelect: navigateToTab,
     allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
     routeKey,

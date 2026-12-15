@@ -100,7 +100,3 @@ function onTabChange(name: string) {
   navigateToTab(name)
 }
 </script>
-
-<style scoped>
-/* The shell owns positioning; Vant renders a static flex row inside it. */
-</style>

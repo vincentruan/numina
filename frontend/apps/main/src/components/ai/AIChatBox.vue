@@ -1038,7 +1038,7 @@ async function handleClarificationSubmit(payload: { threadId: string; interruptI
   flex-direction: column;
   position: fixed;
   inset: 0;
-  bottom: var(--liquid-nav-occupied);
+  bottom: calc(var(--liquid-nav-occupied) + var(--liquid-nav-gap));
   background: var(--van-background, #f7f8fa);
   z-index: 10;
 }

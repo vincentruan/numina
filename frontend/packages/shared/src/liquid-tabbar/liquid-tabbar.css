@@ -108,7 +108,7 @@
   transition: transform 120ms ease;
 }
 
-/* Keyboard focus must stay visible inside the capsule. */
+/* Keyboard focus ring, drawn inside the capsule (the shell clips outside it). */
 .liquid-tabbar-shell .van-tabbar-item:focus-visible {
   outline: 2px solid var(--liquid-nav-focus, var(--van-primary-color, #010120));
   outline-offset: -2px;

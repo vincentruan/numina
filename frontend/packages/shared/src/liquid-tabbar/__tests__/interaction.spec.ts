@@ -29,7 +29,7 @@ function pointerEvent(type: string, properties: Partial<PointerEvent> = {}): Eve
   return event
 }
 
-function setup(options: { reduced?: boolean } = {}) {
+function setup(options: { reduced?: boolean; blocked?: boolean } = {}) {
   const items = ['a', 'b', 'c'].map((name, i) => makeItem(name, i * 80))
   const shell = document.createElement('div')
   for (const item of items) shell.appendChild(item.element)
@@ -37,9 +37,14 @@ function setup(options: { reduced?: boolean } = {}) {
   const onSelect = vi.fn()
   const onPreview = vi.fn()
   const phases: string[] = []
+  let blocked = options.blocked ?? false
   const interaction = createLiquidPointerInteraction({
-    getActiveName: () => 'a',
     getItems: () => items,
+    findItem: (target) => {
+      const el = target instanceof Element ? target.closest('.van-tabbar-item') : null
+      return items.find((item) => item.element === el) ?? null
+    },
+    isInputBlocked: () => blocked,
     onSelect,
     onPreview,
     onPhaseChange: (phase) => phases.push(phase),
@@ -48,7 +53,10 @@ function setup(options: { reduced?: boolean } = {}) {
     settleMs: 10,
   })
   interaction.attach(shell)
-  return { shell, items, interaction, onSelect, onPreview, phases }
+  return {
+    shell, items, interaction, onSelect, onPreview, phases,
+    setBlocked: (next: boolean) => { blocked = next },
+  }
 }
 
 describe('liquid tabbar pointer interaction', () => {
@@ -214,6 +222,38 @@ describe('liquid tabbar pointer interaction', () => {
     items[2].element.dispatchEvent(space)
     expect(onSelect).toHaveBeenCalledTimes(2)
     expect(onSelect).toHaveBeenLastCalledWith('c')
+  })
+
+  it('ignores Enter during IME composition and Space without composition', () => {
+    const { items, onSelect } = setup()
+    const composing = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(composing, 'isComposing', { value: true })
+    items[1].element.dispatchEvent(composing)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(composing.defaultPrevented).toBe(false)
+    items[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not start a press or activate a key while an overlay owns input', () => {
+    const { shell, items, interaction, onSelect, setBlocked } = setup()
+    setBlocked(true)
+    items[0].element.dispatchEvent(pointerEvent('pointerdown', { clientX: 10, clientY: 20 }))
+    expect(interaction.phase()).toBe('idle')
+    shell.dispatchEvent(pointerEvent('pointermove', { clientX: 100, clientY: 22 }))
+    expect(interaction.phase()).toBe('idle')
+    items[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('an aborted drag via lost capture settles to idle with no selection', () => {
+    const { shell, items, interaction, onSelect, phases } = setup()
+    items[0].element.dispatchEvent(pointerEvent('pointerdown', { clientX: 10, clientY: 20 }))
+    shell.dispatchEvent(pointerEvent('pointermove', { clientX: 100, clientY: 22 }))
+    shell.dispatchEvent(pointerEvent('lostpointercapture', { clientX: 100, clientY: 22 }))
+    expect(phases).toEqual(['pressed', 'dragging', 'idle'])
+    shell.dispatchEvent(pointerEvent('pointerup', { clientX: 100, clientY: 22 }))
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('detaches its listeners on detach', () => {

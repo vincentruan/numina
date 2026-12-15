@@ -11,23 +11,33 @@
 
 export type LiquidTabbarPhase = 'idle' | 'pressed' | 'dragging' | 'settle'
 
+export interface LiquidTabItem {
+  name: string
+  element: HTMLElement
+}
+
 export interface LiquidPointerInteractionOptions {
-  /** Called when the shell receives a primary pointerdown on a tab item. */
-  getActiveName: () => string | null | undefined
-  /** Called when the user drags and releases over a visible tab. Must navigate at most once. */
+  /** Called with the chosen tab on drag release or Enter/Space. Must navigate at most once. */
   onSelect: (name: string) => void
   /** Called to preview the lens during a drag (index-independent: pass the name). */
   onPreview: (name: string | null) => void
   /** Called after a drag settles or is cancelled. */
   onPhaseChange?: (phase: LiquidTabbarPhase) => void
+  /**
+   * Returns the item whose closest `.van-tabbar-item` ancestor is `target`,
+   * or null when the target is not one of the rendered tab items.
+   */
+  findItem: (target: EventTarget | null) => LiquidTabItem | null
+  /** Returns the currently visible tab items in DOM order. */
+  getItems: () => LiquidTabItem[]
   /** True when the user prefers reduced motion; skips elastic/settle delays. */
   isReducedMotion?: () => boolean
+  /** True while a modal overlay owns input; no press or drag may begin. */
+  isInputBlocked?: () => boolean
   /** Pixels of horizontal-dominant movement required before a drag begins. */
   thresholdPx?: number
-  /** Pixels from item center used to pick the nearest visible tab on release. */
+  /** Milliseconds from a completed drag to the end of the settle phase. */
   settleMs?: number
-  /** Returns the currently visible tab items in DOM order. */
-  getItems: () => Array<{ name: string; element: HTMLElement }>
 }
 
 const DEFAULT_THRESHOLD_PX = 8
@@ -44,7 +54,6 @@ interface PointerStart {
   pointerId: number
   x: number
   y: number
-  itemIndex: number
 }
 
 export function createLiquidPointerInteraction(
@@ -126,23 +135,14 @@ export function createLiquidPointerInteraction(
     return best
   }
 
-  function findItemIndex(target: EventTarget | null): { index: number; name: string; element: HTMLElement } | null {
-    if (!(target instanceof Element)) return null
-    const item = target.closest<HTMLElement>('.van-tabbar-item')
-    if (!item) return null
-    const items = options.getItems()
-    const index = items.findIndex((entry) => entry.element === item)
-    if (index < 0) return null
-    return { index, name: items[index].name, element: item }
-  }
-
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary) return
     if (detached) return
-    const hit = findItemIndex(event.target)
+    if (options.isInputBlocked?.()) return
+    const hit = options.findItem(event.target)
     if (!hit) return
     if (start !== null) return
-    start = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, itemIndex: hit.index }
+    start = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
     setPhase('pressed')
   }
 
@@ -194,7 +194,7 @@ export function createLiquidPointerInteraction(
     }
   }
 
-  function nearestItem(clientX: number, clientY: number): { name: string; element: HTMLElement } | null {
+  function nearestItem(clientX: number, clientY: number): LiquidTabItem | null {
     const items = options.getItems()
     const index = itemIndexAt(clientX, clientY)
     return index >= 0 ? items[index] : null
@@ -258,7 +258,7 @@ export function createLiquidPointerInteraction(
     if (!suppressNextClick) return
     suppressNextClick = false
     clearSuppressTimer()
-    if (!findItemIndex(event.target)) return
+    if (!options.findItem(event.target)) return
     event.preventDefault()
     event.stopPropagation()
   }
@@ -266,7 +266,10 @@ export function createLiquidPointerInteraction(
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' && event.key !== ' ') return
     if (event.defaultPrevented || event.repeat) return
-    const hit = findItemIndex(event.target)
+    // An IME composition confirms with Enter; that key belongs to the input.
+    if (event.isComposing) return
+    if (options.isInputBlocked?.()) return
+    const hit = options.findItem(event.target)
     if (!hit) return
     // Vant 4.10.2 tab items are click-only; activate the same single-navigation
     // path the drag uses, and stop the browser's default Space scroll.
