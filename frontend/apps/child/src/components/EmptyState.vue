@@ -42,7 +42,7 @@ const illustrationSvg = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px var(--space-lg);
+  padding: var(--space-xl) var(--space-lg);
   text-align: center;
   color: var(--color-muted-soft);
 }
@@ -51,7 +51,10 @@ const illustrationSvg = computed(() => {
   width: 120px;
   height: 120px;
   margin-bottom: var(--space-lg);
-  color: var(--color-muted-soft);
+  color: var(--color-brand-ochre);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;

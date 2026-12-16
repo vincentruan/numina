@@ -16,6 +16,12 @@ if (typeof window !== 'undefined') {
     i18n.global.locale.value = currentLocale.value
     localStorage.setItem('child:locale', currentLocale.value)
   })
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'child:locale' && (event.newValue === 'zh-CN' || event.newValue === 'en-US')) {
+      currentLocale.value = event.newValue
+    }
+  })
 }
 
 export function useLocale() {

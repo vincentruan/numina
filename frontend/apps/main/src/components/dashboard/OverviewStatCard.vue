@@ -374,6 +374,7 @@ onMounted(() => {
   text-decoration: none;
   flex-shrink: 0;
   padding: 4px 8px;
+  min-height: 44px;
   border-radius: 4px;
   background: var(--bg-secondary);
   border: 1px solid var(--color-card-border);
@@ -610,10 +611,12 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
-  margin-left: 2px;
+  margin: -12px 0 -12px 2px;
   border: none;
   background: none;
   color: var(--text-tertiary);

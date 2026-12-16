@@ -847,6 +847,8 @@ onUnmounted(() => {
             v-model="internalValue"
             class="chat-textarea"
             :placeholder="isWelcomeMode ? t('aiChat.inputPlaceholder') : t('aiChat.continuePlaceholder')"
+            name="chat-message"
+            :aria-label="t('aiChat.inputAriaLabel')"
             :disabled="disabled || status === 'submitted'"
             aria-haspopup="menu"
             :aria-expanded="slashPaletteOpen"
@@ -1079,9 +1081,9 @@ onUnmounted(() => {
       </div>
     </Teleport>
     <!-- Hidden file inputs for panel actions -->
-    <input ref="fileInputRef" type="file" accept=".pdf,.doc,.docx,.txt,.md" hidden @change="handleFileSelect" />
-    <input ref="imageInputRef" type="file" accept="image/*" hidden @change="handleImageSelect" />
-    <input ref="cameraInputRef" type="file" accept="image/*" capture="environment" hidden @change="handleCameraSelect" />
+    <input ref="fileInputRef" name="document-attachment" type="file" accept=".pdf,.doc,.docx,.txt,.md" hidden @change="handleFileSelect" />
+    <input ref="imageInputRef" name="image-attachment" type="file" accept="image/*" hidden @change="handleImageSelect" />
+    <input ref="cameraInputRef" name="camera-attachment" type="file" accept="image/*" capture="environment" hidden @change="handleCameraSelect" />
   </div>
 </template>
 
@@ -1284,8 +1286,8 @@ onUnmounted(() => {
 }
 
 .control-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: none;
   background: rgba(99, 102, 241, 0.08);
@@ -1296,6 +1298,11 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
   position: relative;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.agent-chat-icon {
   min-width: 44px;
   min-height: 44px;
 }

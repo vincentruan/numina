@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { parseApiDate } from '@/utils/format'
 import EmptyState from '@/components/common/EmptyState.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
-import { clearAuth } from '@numina/auth'
+import { clearAuth, readDeviceId } from '@numina/auth'
 import { useRouter } from 'vue-router'
 
 const { t } = useI18n()
@@ -26,20 +26,41 @@ const isAdminOrOwner = computed(() => authStore.user?.role === 'owner')
 
 // My devices
 const devices = ref<DeviceSession[]>([])
+const localDeviceId = ref<string | null>(null)
 const loading = ref(false)
+
+const currentDeviceId = computed(() => {
+  const flagged = devices.value.find((d) => d.is_current)
+  return flagged?.device_id ?? localDeviceId.value
+})
+
+// The backend flags the current session via refresh_jti. A stale session (or a
+// missing trusted-device cookie) can flag none; when only one device exists it
+// can only be the current one, so never offer to revoke it.
+const soleDevice = computed(() => devices.value.length === 1 ? devices.value[0] : null)
+
+const isCurrentDevice = (device: DeviceSession) =>
+  device.is_current ||
+  soleDevice.value === device ||
+  (!!currentDeviceId.value && device.device_id === currentDeviceId.value)
 
 async function load() {
   loading.value = true
   try {
-    const res = await listDevices()
+    const [res, deviceId] = await Promise.all([
+      listDevices(),
+      readDeviceId().catch(() => null),
+    ])
     devices.value = res.data
+    localDeviceId.value = deviceId
   } finally {
     loading.value = false
   }
 }
 
 async function handleRevoke(device: DeviceSession) {
-  const confirmMsg = device.is_current ? t('device.revokeThis') : `${t('device.revoke')} ${device.device_name}？`
+  if (isCurrentDevice(device)) return
+  const confirmMsg = `${t('device.revoke')} ${device.device_name}？`
   try {
     await showConfirmDialog({ message: `⚠️ ${confirmMsg}` })
   } catch {
@@ -167,11 +188,17 @@ onMounted(load)
         >
           <template #right-icon>
             <div style="display: flex; align-items: center; gap: 8px">
-              <van-tag v-if="device.is_current" type="primary">
+              <van-tag v-if="isCurrentDevice(device)" type="primary">
                 {{ t('device.currentDevice') }}
               </van-tag>
-              <van-button size="small" type="danger" plain @click="handleRevoke(device)">
-                {{ device.is_current ? t('device.revokeThis') : t('device.revoke') }}
+              <van-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="isCurrentDevice(device)"
+                @click="handleRevoke(device)"
+              >
+                {{ isCurrentDevice(device) ? t('device.currentDevice') : t('device.revoke') }}
               </van-button>
             </div>
           </template>

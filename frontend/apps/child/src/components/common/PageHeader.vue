@@ -13,9 +13,10 @@
 </template>
 
 <script setup lang="ts">
+import { useAttrs } from 'vue'
 import { useRouter } from 'vue-router'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   title: string
   showBack?: boolean
   fixed?: boolean
@@ -24,9 +25,18 @@ const props = withDefaults(defineProps<{
   fixed: true
 })
 
+const attrs = useAttrs()
 const router = useRouter()
 
+/**
+ * A page that owns a multi-level view (e.g. the knowledge atlas) can bind
+ * @back to step down a level; every other page keeps router.back().
+ */
 function onBack() {
+  if (typeof attrs.onBack === 'function') {
+    attrs.onBack()
+    return
+  }
   router.back()
 }
 </script>

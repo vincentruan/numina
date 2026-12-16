@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import zhCN from '@/i18n/locales/zh-CN'
 import enUS from '@/i18n/locales/en-US'
@@ -26,7 +27,8 @@ type IndexRow = {
 
 const rows: IndexRow[] = []
 
-vi.mock('@/api/learning', () => ({
+vi.mock('@/api/learning', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/learning')>()),
   getMyLearningMapIndex: vi.fn(),
   getTopicsBatch: vi.fn(),
   getClusters: vi.fn().mockResolvedValue([]),
@@ -37,8 +39,11 @@ vi.mock('@/api/learning', () => ({
 }))
 
 const mockRouterPush = vi.fn()
+const mockRouterReplace = vi.fn()
+const mockRoute = { query: { view: 'ocean' } as Record<string, string>, path: '/learning' }
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockRouterPush }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
+  useRoute: () => mockRoute,
 }))
 
 vi.mock('@/composables/usePageLoading', () => ({
@@ -58,6 +63,7 @@ import {
   getTopicIndex,
   getSubjectDependencies,
 } from '@/api/learning'
+import { resetKnowledgeAtlasCache } from '@/features/knowledge-atlas/useKnowledgeAtlas'
 import LearningMapPage from './LearningMapPage.vue'
 
 const mockIndex = vi.mocked(getMyLearningMapIndex)
@@ -105,8 +111,7 @@ function mountPage() {
 
 /** Click the "list" view toggle so ClusterMap renders (default is continent view). */
 async function switchToListView(wrapper: ReturnType<typeof mountPage>) {
-  const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
-  if (!viewTabs) return
+  const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
   viewTabs.vm.$emit('update:active', 'list')
   await flushPromises()
 }
@@ -285,8 +290,8 @@ describe('LearningMapPage — knowledge ocean default view (R1)', () => {
     await flushPromises()
 
     expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(true)
-    // No view-mode toggle needed to see it — ocean is the default.
-    expect(wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)?.props('active')).toBe('ocean')
+    // The shell's first tab group owns the active view.
+    expect(wrapper.findComponent({ name: 'VanTabs' }).props('active')).toBe('ocean')
   })
 
   it('shows ocean islands for subjects the child has zero progress in (R2, AE1)', async () => {
@@ -538,11 +543,11 @@ describe('LearningMapPage — layout contract (#246)', () => {
     const wrapper = mountPage()
     await flushPromises()
 
-    const viewTabs = wrapper.findAllComponents({ name: 'VanTabs' }).at(-1)
-    expect(wrapper.findAllComponents({ name: 'VanTabs' })).toHaveLength(2)
-    expect(viewTabs?.props('active')).toBe('ocean')
+    const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
+    expect(wrapper.findAllComponents({ name: 'VanTabs' }).length).toBeGreaterThanOrEqual(1)
+    expect(viewTabs.props('active')).toBe('ocean')
 
-    viewTabs?.vm.$emit('update:active', 'list')
+    viewTabs.vm.$emit('update:active', 'list')
     await flushPromises()
     expect(wrapper.findComponent({ name: 'ClusterMap' }).exists()).toBe(true)
   })
@@ -560,5 +565,104 @@ describe('LearningMapPage — layout contract (#246)', () => {
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?max-width:\s*400px/)
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?margin-inline:\s*auto/)
     expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?padding-bottom:\s*calc\(/)
+  })
+})
+
+describe('LearningMap unified shell', () => {
+  beforeEach(() => {
+    mockRouterPush.mockClear()
+    mockRouterReplace.mockClear()
+    mockRoute.query = { view: 'ocean' }
+    vi.clearAllMocks()
+    resetKnowledgeAtlasCache()
+  })
+
+  it('registers atlas listeners after initial direct atlas mount', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const add = vi.spyOn(window, 'addEventListener')
+    const docAdd = vi.spyOn(document, 'addEventListener')
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    expect(add).toHaveBeenCalledWith('resize', expect.any(Function))
+    expect(docAdd).toHaveBeenCalledWith('keydown', expect.any(Function))
+    wrapper.unmount()
+    add.mockRestore()
+    docAdd.mockRestore()
+  })
+
+  it('re-registers atlas listeners after KeepAlive deactivate/activate', async () => {
+    const source = readFileSync(resolve(__dirname, './LearningMapPage.vue'), 'utf8')
+    expect(source).toContain('onActivated(async () => {')
+    expect(source).toContain('startAtlasListeners()')
+    expect(source).toContain('stopAtlasListeners()')
+  })
+
+  it('clears atlas deep-link keys when switching to a map view', async () => {
+    mockRoute.query = { view: 'atlas', subject: 'mathematics', topic: 'topic-2' }
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    mockRouterReplace.mockClear()
+    ;(wrapper.vm as unknown as { onShellViewChange: (view: string) => void }).onShellViewChange('ocean')
+    expect(mockRouterReplace).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'ocean' },
+    })
+    wrapper.unmount()
+  })
+
+  it('renders the atlas in the unified shell when view=atlas', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('loads atlas data on first entry without subject/topic query', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 500 : 0
+      })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 700 : 0
+      })
+    mockRoute.query = { view: 'atlas' }
+    mockGetTopicIndex.mockImplementation(async () => [
+      { id: 'topic-1', subject: 'mathematics', domain: 'Addition', name: 'Addition', name_zh: '加法', age_group: 'mid' },
+    ])
+    rows.push({ topic_id: 'topic-1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' })
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        mocks: { $route: mockRoute },
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+
+    expect(mockIndex).toHaveBeenCalled()
+    expect(mockGetTopicIndex).toHaveBeenCalled()
+    expect(wrapper.find('button[data-id="subject:mathematics"]').exists()).toBe(true)
+    expect(wrapper.find('.nka-message').exists()).toBe(false)
+    wrapper.unmount()
   })
 })

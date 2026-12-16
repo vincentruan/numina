@@ -1,0 +1,47 @@
+[
+  {
+    "viewport": "320x640",
+    "subjects": 8,
+    "topics": 12,
+    "result": "PASS",
+    "pageErrors": []
+  },
+  {
+    "viewport": "375x812",
+    "subjects": 8,
+    "topics": 12,
+    "result": "PASS",
+    "pageErrors": []
+  },
+  {
+    "viewport": "500x812",
+    "subjects": 8,
+    "topics": 12,
+    "result": "PASS",
+    "pageErrors": []
+  },
+  {
+    "viewport": "768x420",
+    "subjects": 8,
+    "topics": 12,
+    "result": "PASS",
+    "pageErrors": []
+  },
+  {
+    "viewport": "1024x768",
+    "subjects": 8,
+    "topics": 12,
+    "result": "PASS",
+    "pageErrors": []
+  },
+  {
+    "stateUpdateAndLifecycle": {
+      "reused": true,
+      "safe": true,
+      "clicked": 1,
+      "cleaned": true,
+      "motion": "none"
+    },
+    "result": "PASS"
+  }
+]

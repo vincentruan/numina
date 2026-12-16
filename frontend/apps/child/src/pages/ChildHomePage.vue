@@ -103,23 +103,25 @@
           :zone="todayLearning.current_zone"
         />
         <TodayLearningCard :data="todayLearning" />
-        <!-- Castle entry — a direct path so the child can open it unprompted (R10, F3) -->
-        <button
-          type="button"
-          class="castle-entry"
-          data-test="home-castle-entry"
-          @click="router.push('/learning/castle-3d')"
-        >
-          <span class="castle-entry__icon" aria-hidden="true">🏰</span>
-          <span class="castle-entry__text">
-            <span class="castle-entry__title">{{ t('learning.castle.entryTitle') }}</span>
-            <span class="castle-entry__cta">{{ t('learning.castle.entryCta') }}</span>
-          </span>
-        </button>
       </div>
 
-    <!-- Today's chores — read-only preview; tap a card to manage on the Tasks page -->
-    <div class="section">
+      <!-- Castle entry — a direct path so the child can open it unprompted (R10, F3) -->
+      <button
+        v-if="todayLearning"
+        type="button"
+        class="castle-entry section-card"
+        data-test="home-castle-entry"
+        @click="router.push('/learning?view=atlas')"
+      >
+        <span class="castle-entry__icon" aria-hidden="true">🏰</span>
+        <span class="castle-entry__text">
+          <span class="castle-entry__title">{{ t('learning.castle.entryTitle') }}</span>
+          <span class="castle-entry__cta">{{ t('learning.castle.entryCta') }}</span>
+        </span>
+      </button>
+
+    <!-- Today's chores — managed together as a self-contained card -->
+    <div class="section-card today-tasks-card">
       <div class="section-head">
         <p class="section-title">{{ t('home.todayTasks') }}</p>
         <router-link v-if="todayChores.length > 0" to="/tasks" class="section-link">
@@ -598,18 +600,20 @@ watch(todayChores, (next) => {
 
 /* ── Sections ── */
 .section { margin-bottom: var(--space-lg); }
+.section-card {
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--color-surface-card);
+}
 
-/* Castle entry card (R10) */
+/* Castle entry — its own card, visually separate from today's tasks (R10) */
 .castle-entry {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  margin-top: 12px;
-  padding: 14px var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg, 16px);
-  background: var(--color-surface-card);
   text-align: left;
   cursor: pointer;
 }

@@ -365,7 +365,7 @@ onUnmounted(() => {
               {{ t('dashboard.financeCoach.disclaimer') }}
               <template v-if="generatedAt"> · {{ formatTime(generatedAt) }}</template>
             </span>
-            <van-button size="mini" plain icon="replay" :loading="refreshing" @click.stop="load(true)" />
+            <van-button size="mini" plain icon="replay" :aria-label="t('dashboard.financeCoach.retry')" :loading="refreshing" @click.stop="load(true)" />
           </div>
         </template>
 
@@ -385,7 +385,7 @@ onUnmounted(() => {
               image-size="60"
               class="section-empty"
             />
-            <van-button size="mini" plain icon="replay" :loading="loading" @click.stop="load(true)" />
+            <van-button size="mini" plain icon="replay" :aria-label="t('dashboard.financeCoach.retry')" :loading="loading" @click.stop="load(true)" />
           </div>
         </template>
       </van-collapse-item>

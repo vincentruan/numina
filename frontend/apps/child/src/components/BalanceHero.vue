@@ -115,13 +115,13 @@ const coinsExpanded = ref(false)
   background: var(--color-surface-card);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-pill);
-  padding: 6px 12px;
+  padding: 0 16px;
   font-family: Inter, sans-serif;
   font-size: 14px;
   font-weight: 600;
   color: var(--color-muted);
   cursor: pointer;
-  min-height: 32px;
+  min-height: 44px;
   flex-shrink: 0;
   transition: background 0.15s, color 0.15s;
 }

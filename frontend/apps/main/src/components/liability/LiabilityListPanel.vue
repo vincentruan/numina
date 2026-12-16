@@ -126,7 +126,7 @@
       </Transition>
 
       <!-- FAB (hidden in select mode) -->
-      <div v-if="!selectMode" class="fab" role="button" tabindex="0" @click="$router.push('/liabilities/new')" @keydown.enter="$router.push('/liabilities/new')" @keydown.space.prevent="$router.push('/liabilities/new')">
+      <div v-if="!selectMode" class="fab" role="button" tabindex="0" :aria-label="t('liability.addLiability')" :title="t('liability.addLiability')" @click="$router.push('/liabilities/new')" @keydown.enter="$router.push('/liabilities/new')" @keydown.space.prevent="$router.push('/liabilities/new')">
         <van-icon name="plus" size="22" />
       </div>
 
@@ -595,6 +595,7 @@ defineExpose({
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
+  min-height: 44px;
   border-radius: 20px;
   border: 1px solid rgba(0, 0, 0, 0.12);
   background: transparent;

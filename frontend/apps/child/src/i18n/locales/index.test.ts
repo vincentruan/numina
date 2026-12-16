@@ -27,3 +27,29 @@ describe.each([
     expect((value as string).length).toBeGreaterThan(0)
   })
 })
+
+/** Regression: user-visible keys must exist in every child locale. */
+describe.each([
+  ['zh-CN', zhCN],
+  ['en-US', enUS],
+])('%s required learning i18n', (_locale, messages) => {
+  it.each([
+    'knowledgeAtlas.subject.general_technology',
+    'knowledgeAtlas.subject.chemistry',
+    'knowledgeAtlas.subject.biology',
+    'knowledgeAtlas.subject.physics',
+    'knowledgeAtlas.subject.politics',
+    'knowledgeAtlas.subject.life_skills',
+    'knowledgeAtlas.subject.history',
+    'knowledgeAtlas.subject.geography',
+    'knowledgeAtlas.subject.science',
+    'knowledgeAtlas.subject.labor',
+    'knowledgeAtlas.subject.learning_to_learn',
+    'knowledgeAtlas.subject.comprehensive_practical',
+    'learning.error.smart_tutor_start',
+  ])('defines %s', (key) => {
+    const value = getKey(messages as Record<string, unknown>, key)
+    expect(typeof value).toBe('string')
+    expect((value as string).length).toBeGreaterThan(0)
+  })
+})

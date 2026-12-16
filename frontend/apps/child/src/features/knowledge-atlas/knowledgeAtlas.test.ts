@@ -1,0 +1,530 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  index: vi.fn(),
+  progress: vi.fn(),
+  batch: vi.fn(),
+  dependencies: vi.fn(),
+  detail: vi.fn(),
+  questions: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+}))
+
+vi.mock('@/api/learning', () => ({
+  getTopicIndex: mocks.index,
+  getMyLearningMapIndex: mocks.progress,
+  getTopicsBatch: mocks.batch,
+  getSubjectDependencies: mocks.dependencies,
+  getTopicDetail: mocks.detail,
+  sourceTaxonomyForLocale: (locale: string) => (locale === 'zh-CN' ? 'beijing' : 'os-taxonomy'),
+}))
+vi.mock('@/api/practice', () => ({ listPracticeQuestions: mocks.questions }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+}))
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      key === 'knowledgeAtlas.difficulty'
+        ? `difficulty ${params?.level}`
+        : key === 'knowledgeAtlas.masteredCount'
+          ? `${params?.mastered}/${params?.total}`
+          : key,
+    te: () => false,
+    locale: { value: 'zh-CN' },
+  }),
+}))
+
+import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas'
+import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
+import { mountKnowledgeAtlas } from './runtime.mjs'
+import {
+  buildStageSnapshot,
+  buildSubjectSnapshot,
+  buildTopicSnapshot,
+  resolveTopicKey,
+  stageDifficulties,
+  subjectKey,
+} from './adapter'
+import type { AtlasSnapshot } from './types'
+
+const t = ((key: string, params?: Record<string, unknown>) =>
+  key === 'knowledgeAtlas.difficulty' ? `difficulty ${params?.level}` : key) as Parameters<typeof buildSubjectSnapshot>[1]
+
+function topicRow(i: number, subject = 'mathematics') {
+  return { id: `topic-${i}`, subject, domain: 'fractions', name: null, name_zh: `知识点 ${i}`, age_group: '6-12' }
+}
+
+function topicDetail(id: string) {
+  return {
+    id,
+    topic_key: 'fraction',
+    topic_type: 'knowledge',
+    subject: 'mathematics',
+    domain: 'fractions',
+    name: id,
+    name_zh: null,
+    description: '',
+    description_zh: null,
+  }
+}
+
+/** Mounts on a real element in the jsdom-like environment; layout needs a size. */
+function sizedHost(): HTMLElement {
+  const host = document.createElement('div')
+  Object.defineProperty(host, 'clientWidth', { value: 500 })
+  Object.defineProperty(host, 'clientHeight', { value: 700 })
+  document.body.append(host)
+  return host
+}
+
+describe('Knowledge Atlas adapter (pure business mapping)', () => {
+  it('maps stable taxonomy subject keys to artwork, and falls back for unknown ones', () => {
+    expect(subjectKey('mathematics', 'Whatever')).toBe('math')
+    expect(subjectKey('ethics_law', 'x')).toBe('ethics')
+    expect(subjectKey('pe_health', 'x')).toBe('sports')
+    // An unknown key falls back to the real display name only.
+    expect(subjectKey('custom-subject', '美术')).toBe('art')
+    // A truly unknown subject gets no artwork rather than another subject's art.
+    expect(subjectKey('custom-subject', 'Robotics')).toBeUndefined()
+  })
+
+  it('uses one shared artwork pattern table for adapter and runtime labels', () => {
+    expect(artworkKeyFromLabel('subject', 'pe_health')).toBe('sports')
+    expect(artworkKeyFromLabel('topic', '乘法和除法')).toBe('integer')
+    expect(ARTWORK_PATTERNS.subject).toBeDefined()
+    expect(ARTWORK_PATTERNS.topic).toBeDefined()
+  })
+
+  it('keeps real labels and omits artwork for an unrecognised subject', () => {
+    const snapshot = buildSubjectSnapshot([{ subject: 'robotics', displayName: '机器人', totalCount: 3, masteredCount: 0 }], t)
+    expect(snapshot.nodes[0]).toMatchObject({ id: 'subject:robotics', label: '机器人', status: 'available' })
+    expect(snapshot.nodes[0].artwork).toBeUndefined()
+  })
+
+  it('derives status from real counts and never invents progress for A', () => {
+    const snapshot = buildSubjectSnapshot(
+      [
+        { subject: 'mathematics', displayName: '数学', totalCount: 3, masteredCount: 3 },
+        { subject: 'english', displayName: '英语', totalCount: 0, masteredCount: 0 },
+        { subject: 'art', displayName: '美术', totalCount: 4, masteredCount: 1 },
+      ],
+      t,
+    )
+    expect(snapshot.nodes.map((node) => node.status)).toEqual(['complete', 'locked', 'available'])
+    // Subject mastery is not "completed of total", so the layer has no aggregate bar.
+    expect(snapshot.progress).toBeUndefined()
+    // Each node carries its real mastery ratio for the chip mini bar; nothing is fabricated.
+    expect(snapshot.nodes.map((node) => node.progress)).toEqual([1, undefined, 0.25])
+  })
+
+  it('builds B with real topic IDs, locked/complete states and a true mastery count', () => {
+    const snapshot = buildTopicSnapshot(
+      'mathematics',
+      '数学',
+      [
+        { id: '11', displayName: '分数', domain: 'fractions', masteryLevel: 'mastered', topicKey: 'fraction' },
+        { id: '12', displayName: '小数', domain: null, masteryLevel: 'locked', topicKey: null },
+        { id: '13', displayName: '比的化简', domain: null, masteryLevel: 'learning', topicKey: null },
+      ],
+      t,
+      [{ source: 'topic:11', target: 'topic:13' }],
+    )
+    expect(snapshot.nodes.map((node) => node.id)).toEqual(['topic:11', 'topic:12', 'topic:13'])
+    expect(snapshot.nodes.map((node) => node.status)).toEqual(['complete', 'locked', 'available'])
+    expect(snapshot.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
+    expect(snapshot.subject).toBe('math')
+    // Stays in curriculum order; nothing is re-sorted.
+    expect(snapshot.nodes.map((node) => node.label)).toEqual(['分数', '小数', '比的化简'])
+  })
+
+  it('creates one stage per difficulty that really exists, including a single stage', () => {
+    const questions = [
+      { id: 'q1', difficulty: 1 },
+      { id: 'q1b', difficulty: 1 },
+      { id: 'q2', difficulty: 3 },
+      { id: 'bad', difficulty: 9 },
+      { id: 'bad2', difficulty: 1.5 },
+    ]
+    expect(stageDifficulties(questions)).toEqual([1, 3])
+    const multi = buildStageSnapshot('55', '分数', 'math', 'fraction', questions, 3, 'available', t)
+    expect(multi.nodes.map((node) => [node.id, node.label])).toEqual([
+      ['stage:55:1', 'difficulty 1'],
+      ['stage:55:3', 'difficulty 3'],
+    ])
+    expect(multi.selectedId).toBe('stage:55:3')
+    expect(multi.canChallenge).toBe(true)
+
+    const single = buildStageSnapshot('55', '分数', 'math', 'fraction', [{ id: 'q1', difficulty: 1 }], null, 'available', t)
+    // One difficulty → exactly one building; no invented 基础/进阶/挑战 trio.
+    expect(single.nodes).toHaveLength(1)
+    expect(single.selectedId).toBeUndefined()
+    expect(single.canChallenge).toBe(true)
+  })
+
+  it('refuses a challenge for a locked topic or when the question bank is empty', () => {
+    const locked = buildStageSnapshot('55', '分数', 'math', 'fraction', [{ id: 'q1', difficulty: 1 }], 1, 'locked', t)
+    expect(locked.nodes[0].status).toBe('locked')
+    expect(locked.canChallenge).toBe(false)
+    expect(locked.selectedId).toBeUndefined()
+
+    const empty = buildStageSnapshot('55', '分数', 'math', 'fraction', [], null, 'available', t)
+    expect(empty.nodes).toHaveLength(0)
+    expect(empty.canChallenge).toBe(false)
+  })
+
+  it('resolves the teaching prop from real topic metadata, falling back to the subject', () => {
+    expect(resolveTopicKey('fraction', '分数')).toBe('fraction')
+    expect(resolveTopicKey(null, '百分数')).toBe('percent')
+    // Real arithmetic topic names spell the operation out.
+    expect(resolveTopicKey(null, '乘法和除法应用题')).toBe('integer')
+    expect(resolveTopicKey(null, '加法和减法（7岁以上）')).toBe('integer')
+    expect(resolveTopicKey(null, '宇宙探索')).toBeUndefined()
+  })
+})
+
+describe('Knowledge Atlas data loading and route races', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetKnowledgeAtlasCache()
+    mocks.index.mockResolvedValue([topicRow(0), topicRow(1), topicRow(2)])
+    mocks.progress.mockResolvedValue([
+      { topic_id: 'topic-0', mastery_level: 'locked', next_review_at: null },
+      { topic_id: 'topic-1', mastery_level: 'mastered', next_review_at: null },
+      { topic_id: 'topic-2', mastery_level: 'available', next_review_at: null },
+    ])
+    mocks.dependencies.mockResolvedValue([])
+    mocks.batch.mockImplementation(async (batch: string[]) => batch.map(topicDetail))
+    mocks.questions.mockResolvedValue([
+      { id: 'q1', difficulty: 1 },
+      { id: 'q2', difficulty: 3 },
+    ])
+  })
+
+  it('shows real subjects on A with no fabricated progress', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    const snapshot = atlas.snapshot.value
+    expect(snapshot.level).toBe('A')
+    expect(snapshot.nodes.map((node) => node.id)).toEqual(['subject:mathematics'])
+    // 1 of 3 topics mastered is not "complete".
+    expect(snapshot.nodes[0].status).toBe('available')
+    expect(snapshot.progress).toBeUndefined()
+  })
+
+  it('navigates A → B → C with real IDs and real states', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics' })
+    await atlas.reload()
+
+    expect(atlas.snapshot.value.level).toBe('B')
+    expect(atlas.snapshot.value.nodes.map((node) => [node.id, node.status])).toEqual([
+      ['topic:topic-0', 'locked'],
+      ['topic:topic-1', 'complete'],
+      ['topic:topic-2', 'available'],
+    ])
+    expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
+
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.level).toBe('C')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
+    expect(mocks.questions).toHaveBeenCalledWith('topic-2')
+  })
+
+  it('rejects locked, cross-layer and hidden-stage activation', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics' })
+    await atlas.reload()
+
+    atlas.activate('topic:topic-0') // locked
+    atlas.activate('stage:topic-1:1') // a C-layer id while on B
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    atlas.activate('topic:topic-2')
+    expect(mocks.push).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', topic: 'topic-2' },
+    })
+  })
+
+  it('starts the real practice route only for the selected, real stage', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    await atlas.reload()
+
+    expect(atlas.snapshot.value.selectedId).toBe('stage:topic-2:1')
+    // Not the selected stage.
+    atlas.challenge('stage:topic-2:3')
+    expect(mocks.push).not.toHaveBeenCalled()
+    // A stage id from another topic.
+    atlas.challenge('stage:topic-1:1')
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    atlas.challenge('stage:topic-2:1')
+    expect(mocks.push).toHaveBeenCalledWith({
+      name: 'PracticeSession',
+      params: { topicId: 'topic-2' },
+      query: { mode: 'practice' },
+    })
+  })
+
+  it('ignores an invalid stage deep-link instead of rendering a phantom stage', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '999' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
+    expect(atlas.snapshot.value.selectedId).toBe('stage:topic-2:1')
+  })
+
+  it('refuses a challenge on a locked topic even if given a valid-looking id', async () => {
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-0', stage: '1' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.canChallenge).toBe(false)
+    expect(atlas.snapshot.value.selectedId).toBeUndefined()
+    atlas.challenge('stage:topic-0:1')
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late response from a superseded location', async () => {
+    const atlas = useKnowledgeAtlas()
+    // Reach B first so topic details are cached and only the question list is slow.
+    atlas.syncFromQuery({ subject: 'mathematics' })
+    await atlas.reload()
+
+    // Entering topic-2 asks for its question list; hold that response.
+    let release!: (value: unknown) => void
+    mocks.questions.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2' })
+    const slow = atlas.reload()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(atlas.loading.value).toBe(true)
+
+    // Move to another topic before the slow response lands.
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-1' })
+    mocks.questions.mockResolvedValueOnce([{ id: 'current', difficulty: 4 }])
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-1:4'])
+
+    // Only now does the stale request settle.
+    release([{ id: 'stale', difficulty: 2 }])
+    await slow
+    // The stale stage list must not overwrite the current topic.
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-1:4'])
+    expect(atlas.loading.value).toBe(false)
+  })
+
+  it('reports an error and recovers on retry', async () => {
+    mocks.index.mockRejectedValueOnce(new Error('offline'))
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    expect(atlas.error.value).toBe('knowledgeAtlas.loadError')
+    expect(atlas.snapshot.value.error).toBe('knowledgeAtlas.loadError')
+
+    await atlas.reload()
+    expect(atlas.error.value).toBe('')
+    expect(atlas.snapshot.value.nodes).toHaveLength(1)
+  })
+
+  it('falls back to the taxonomy that actually holds the child progress rows', async () => {
+    // The locale default (beijing) has no topic in common with the progress rows,
+    // which are keyed by os-taxonomy IDs — as happens when the plan language and
+    // the UI locale disagree. The atlas must follow the progress taxonomy.
+    const osIndex = [
+      { id: 'os-1', subject: 'science', domain: 'space', name: 'Space', name_zh: null, age_group: '6-12' },
+      { id: 'os-2', subject: 'science', domain: 'space', name: 'Earth', name_zh: null, age_group: '6-12' },
+    ]
+    mocks.index.mockImplementation(async (taxonomy?: string) =>
+      taxonomy === 'os-taxonomy' ? osIndex : [topicRow(0)],
+    )
+    mocks.progress.mockResolvedValue([
+      { topic_id: 'os-1', mastery_level: 'mastered', next_review_at: null },
+    ])
+    mocks.batch.mockImplementation(async (batch: string[]) =>
+      batch.map((id) => ({ ...topicDetail(id), subject: 'science' })),
+    )
+
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['subject:science'])
+    // The mastered ratio from the os-taxonomy progress row is reflected.
+    expect(atlas.snapshot.value.nodes[0].progress).toBe(0.5)
+
+    // Deeper layers ask for details under the same taxonomy.
+    atlas.syncFromQuery({ subject: 'science', topic: 'os-1' })
+    await atlas.reload()
+    expect(mocks.batch).toHaveBeenCalledWith(['os-1', 'os-2'], 'os-taxonomy')
+    expect(mocks.dependencies).toHaveBeenCalledWith('science', 'os-taxonomy')
+    // B cached the topic details, so C does not need another /topics/{id} call.
+    expect(mocks.detail).not.toHaveBeenCalledWith('os-1', 'beijing')
+    expect(atlas.snapshot.value.level).toBe('C')
+  })
+
+  it('keeps the locale taxonomy when the child has no progress yet', async () => {
+    mocks.index.mockImplementation(async (taxonomy?: string) =>
+      taxonomy === 'os-taxonomy' ? [topicRow(9, 'science')] : [topicRow(0)],
+    )
+    mocks.progress.mockResolvedValue([])
+
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({})
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['subject:mathematics'])
+  })
+
+  it('reuses cached taxonomy detail and question lists across atlas instances', async () => {
+    const first = useKnowledgeAtlas()
+    first.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    await first.reload()
+    const callsAfterFirst = {
+      batch: mocks.batch.mock.calls.length,
+      detail: mocks.detail.mock.calls.length,
+      questions: mocks.questions.mock.calls.length,
+    }
+    expect(callsAfterFirst.batch).toBeGreaterThan(0)
+    // batch-loaded details cover the topic, so no separate detail fetch is needed.
+    expect(callsAfterFirst.detail).toBe(0)
+    expect(callsAfterFirst.questions).toBe(1)
+
+    const second = useKnowledgeAtlas()
+    second.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    await second.reload()
+    expect(mocks.batch.mock.calls.length).toBe(callsAfterFirst.batch)
+    expect(mocks.detail.mock.calls.length).toBe(callsAfterFirst.detail)
+    expect(mocks.questions.mock.calls.length).toBe(callsAfterFirst.questions)
+    expect(second.snapshot.value.nodes.map((node) => node.id)).toEqual([
+      'stage:topic-2:1',
+      'stage:topic-2:3',
+    ])
+  })
+
+  it('chunks large topic batches to stay below proxy URL limits', async () => {
+    mocks.index.mockResolvedValue(Array.from({ length: 250 }, (_, i) => topicRow(i)))
+    mocks.progress.mockResolvedValue([])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics' })
+    await atlas.reload()
+    for (const [batch] of mocks.batch.mock.calls) expect(batch.length).toBeLessThanOrEqual(100)
+    expect(atlas.snapshot.value.nodes).toHaveLength(250)
+  })
+})
+
+describe('Knowledge Atlas DOM runtime', () => {
+  it('ignores non-primary clicks so context menus cannot activate nodes', () => {
+    const host = sizedHost()
+    const activate = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'A:1',
+        level: 'A',
+        title: '学科',
+        nodes: [{ id: 'subject:mathematics', label: '数学', status: 'available' }],
+      },
+      { activate, challenge: vi.fn() },
+    )
+    host.querySelector<HTMLElement>('[data-action="node"]')?.dispatchEvent(
+      new MouseEvent('click', { button: 2, bubbles: true }),
+    )
+    expect(activate).not.toHaveBeenCalled()
+    host.querySelector<HTMLElement>('[data-action="node"]')?.click()
+    expect(activate).toHaveBeenCalledWith('subject:mathematics')
+    controller.destroy()
+  })
+
+  it('renders labels as text, never as HTML, and reuses the illustrated DOM on status-only updates', () => {
+    const host = sizedHost()
+    const base: AtlasSnapshot = {
+      key: 'C:1',
+      level: 'C',
+      title: '分数',
+      subject: 'math',
+      topic: 'fraction',
+      nodes: [{ id: 's1', label: '<img src=x onerror=alert(1)>分数', status: 'available' }],
+      selectedId: 's1',
+      canChallenge: true,
+    }
+    const controller = mountKnowledgeAtlas(host, base, { activate: vi.fn(), challenge: vi.fn() })
+    expect(host.querySelectorAll('canvas')).toHaveLength(0)
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.querySelector('[data-id="s1"] .nka-node-name')?.textContent).toBe(
+      '<img src=x onerror=alert(1)>分数',
+    )
+
+    const svgBefore = host.querySelector('.nka-world-art svg')
+    host.querySelector<HTMLElement>('[data-action="challenge"]')?.click()
+    controller.update({ ...base, selectedId: 's1', canChallenge: false })
+    // Same <svg> element: the artwork was not rebuilt for a state-only change.
+    expect(host.querySelector('.nka-world-art svg')).toBe(svgBefore)
+    expect(host.querySelector<HTMLButtonElement>('[data-action="challenge"]')?.disabled).toBe(true)
+    controller.destroy()
+  })
+
+  it('does not fire a challenge for a hidden or locked stage, and only once per click', () => {
+    const host = sizedHost()
+    const challenge = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'C:1',
+        level: 'C',
+        title: '分数',
+        nodes: [
+          { id: 's1', label: '基础', status: 'complete' },
+          { id: 's2', label: '进阶', status: 'available' },
+          { id: 's3', label: '挑战', status: 'locked' },
+        ],
+        selectedId: 's2',
+        canChallenge: true,
+      },
+      { activate: vi.fn(), challenge },
+    )
+    expect(host.querySelectorAll('[data-action="node"]')).toHaveLength(3)
+    expect(host.querySelector<HTMLButtonElement>('[data-id="s3"]')?.disabled).toBe(true)
+    host.querySelector<HTMLElement>('[data-action="challenge"]')?.click()
+    expect(challenge).toHaveBeenCalledTimes(1)
+    expect(challenge).toHaveBeenCalledWith('s2')
+    controller.destroy()
+    host.remove()
+  })
+
+  it('emits no challenge while loading or in error, and surfaces retry', () => {
+    const host = sizedHost()
+    const challenge = vi.fn()
+    const retry = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:1', level: 'C', title: '分数', nodes: [{ id: 's1', label: 'x', status: 'available' }], selectedId: 's1', canChallenge: true, loading: true },
+      { activate: vi.fn(), challenge, retry },
+    )
+    expect(host.querySelector('[data-action="challenge"]')).toBeNull()
+    controller.update({ key: 'C:1', level: 'C', title: '分数', nodes: [], error: 'boom' })
+    host.querySelector<HTMLElement>('[data-action="retry"]')?.click()
+    expect(retry).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('gives each mounted instance unique SVG gradient ids and cleans up on destroy', () => {
+    const a = sizedHost()
+    const b = sizedHost()
+    const snapshot: AtlasSnapshot = { key: 'A', level: 'A', title: '宇宙', nodes: [{ id: 'm', label: '数学', artwork: 'subject-math', status: 'available' }] }
+    const ca = mountKnowledgeAtlas(a, snapshot, { activate: vi.fn(), challenge: vi.fn() })
+    const cb = mountKnowledgeAtlas(b, snapshot, { activate: vi.fn(), challenge: vi.fn() })
+    const ids = (root: HTMLElement) => Array.from(root.querySelectorAll('[id]')).map((el) => el.id).filter((id) => id.startsWith('ka_'))
+    expect(ids(a).length).toBeGreaterThan(0)
+    expect(ids(a).some((id) => ids(b).includes(id))).toBe(false)
+    expect(a.innerHTML).not.toContain('__P__')
+    ca.destroy()
+    cb.destroy()
+    expect(a.querySelector('.nka-content')).toBeNull()
+    expect(a.classList.contains('nka-root')).toBe(false)
+    a.remove()
+    b.remove()
+  })
+})

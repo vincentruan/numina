@@ -296,10 +296,12 @@ async function startSession(count: number) {
     // startSession is called only from mode selection, so the challenge (if any) has
     // already been completed — always advance directly to answering.
     phase.value = 'answering'
-  } catch (e: unknown) {
-    const code = extractErrorCode(e)
+  } catch (errorFromApi: unknown) {
+    const code = extractErrorCode(errorFromApi)
     error.value = mapPracticeErrorCode(code)
-    console.error('[PracticeSession] startSession failed', code, e)
+    if (code !== 'PRACTICE_NO_QUESTIONS_AVAILABLE') {
+      console.error('[PracticeSession] startSession failed', code)
+    }
   } finally {
     starting.value = false
   }

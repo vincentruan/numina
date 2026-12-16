@@ -71,7 +71,6 @@
             </template>
           </van-cell>
           <van-cell
-            v-if="selectedChildId"
             class="learning-entry-cell"
             :title="t('baby.learningTab')"
             :label="learningEntryLabel"
@@ -742,19 +741,25 @@ const currentWishCount = computed(() => {
 })
 
 const currentStudyMinutes = computed(() => {
-  if (!selectedChildId.value) return 0
-  const overview = learningOverviews.value.find(o => o.child_id === selectedChildId.value)
-  return overview?.total_study_minutes ?? 0
+  if (selectedChildId.value) {
+    const overview = learningOverviews.value.find(o => o.child_id === selectedChildId.value)
+    return overview?.total_study_minutes ?? 0
+  }
+  return learningOverviews.value.reduce((sum, o) => sum + (o.total_study_minutes ?? 0), 0)
 })
 
 const learningEntryLabel = computed(() => {
-  const overview = learningOverviews.value.find(o => o.child_id === selectedChildId.value)
-  if (!overview) return ''
+  const overviews = selectedChildId.value
+    ? learningOverviews.value.filter(o => o.child_id === selectedChildId.value)
+    : learningOverviews.value
+  if (overviews.length === 0) return ''
+  const total = (field: 'mastered_count' | 'learning_count' | 'review_count') =>
+    overviews.reduce((sum, o) => sum + (o[field] ?? 0), 0)
   const parts = [
-    t('learning.mastered') + ' ' + overview.mastered_count,
-    t('learning.learning') + ' ' + overview.learning_count,
+    t('learning.mastered') + ' ' + total('mastered_count'),
+    t('learning.learning') + ' ' + total('learning_count'),
   ]
-  if (overview.review_count > 0) parts.push(t('learning.pendingReview') + ' ' + overview.review_count)
+  if (total('review_count') > 0) parts.push(t('learning.pendingReview') + ' ' + total('review_count'))
   return parts.join(' · ')
 })
 

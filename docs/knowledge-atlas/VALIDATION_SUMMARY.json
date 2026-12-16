@@ -1,0 +1,58 @@
+{
+  "svgCount": 48,
+  "pureLayoutTest": "PASS: 4528 paginated layout cases + stage counts, edge filters, challenge gates, SVG scope",
+  "browserResults": [
+    {
+      "viewport": "320x640",
+      "subjects": 8,
+      "topics": 12,
+      "result": "PASS",
+      "pageErrors": []
+    },
+    {
+      "viewport": "375x812",
+      "subjects": 8,
+      "topics": 12,
+      "result": "PASS",
+      "pageErrors": []
+    },
+    {
+      "viewport": "500x812",
+      "subjects": 8,
+      "topics": 12,
+      "result": "PASS",
+      "pageErrors": []
+    },
+    {
+      "viewport": "768x420",
+      "subjects": 8,
+      "topics": 12,
+      "result": "PASS",
+      "pageErrors": []
+    },
+    {
+      "viewport": "1024x768",
+      "subjects": 8,
+      "topics": 12,
+      "result": "PASS",
+      "pageErrors": []
+    },
+    {
+      "stateUpdateAndLifecycle": {
+        "reused": true,
+        "safe": true,
+        "clicked": 1,
+        "cleaned": true,
+        "motion": "none"
+      },
+      "result": "PASS"
+    }
+  ],
+  "syntaxCheck": "PASS: node --check art/layout/runtime; strict TS contract/declarations",
+  "unverified": [
+    "Numina SFC/full monorepo build",
+    "real business integration",
+    "legacy deletion",
+    "physical iOS/Android devices"
+  ]
+}

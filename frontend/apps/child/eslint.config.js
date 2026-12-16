@@ -39,6 +39,16 @@ export default tseslint.config(
     },
   },
   {
+    // Plain-ESM runtime modules (e.g. the knowledge-atlas shared runtime).
+    files: ['src/**/*.mjs'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
     files: ['src/**/*.ts', 'src/**/*.tsx'],
     languageOptions: {
       globals: globals.browser,

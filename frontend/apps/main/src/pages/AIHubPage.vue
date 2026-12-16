@@ -165,7 +165,7 @@
 
       <!-- 我的智能体 Section -->
       <div class="agent-section">
-        <div class="agent-section__header" role="button" tabindex="0" @click="toggleMyAgents" @keydown.enter="toggleMyAgents" @keydown.space.prevent="toggleMyAgents">
+        <div class="agent-section__header" role="button" tabindex="0" :aria-label="t('aiHub.myAgents')" @click="toggleMyAgents" @keydown.enter="toggleMyAgents" @keydown.space.prevent="toggleMyAgents">
           <span class="agent-section__title">{{ t('aiHub.myAgents') }}</span>
           <span class="agent-section__count">{{ t('aiHub.myAgentsCount', { count: enabledCustomAgents.length }) }}</span>
           <van-icon :name="myAgentsCollapsed ? 'arrow-down' : 'arrow-up'" class="agent-section__icon" />
@@ -235,7 +235,7 @@
 
       <!-- 分析应用 Section -->
       <div class="agent-section">
-        <div class="agent-section__header" role="button" tabindex="0" @click="toggleAnalysisApps" @keydown.enter="toggleAnalysisApps" @keydown.space.prevent="toggleAnalysisApps">
+        <div class="agent-section__header" role="button" tabindex="0" :aria-label="t('aiHub.analysisApps')" @click="toggleAnalysisApps" @keydown.enter="toggleAnalysisApps" @keydown.space.prevent="toggleAnalysisApps">
           <span class="agent-section__title">{{ t('aiHub.analysisApps') }}</span>
           <span class="agent-section__count">{{ t('aiHub.analysisAppsCount', { count: analysisApps.length }) }}</span>
           <van-icon :name="analysisAppsCollapsed ? 'arrow-down' : 'arrow-up'" class="agent-section__icon" />
@@ -1143,6 +1143,10 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   background: none;
   border: none;
   padding: 0;
@@ -1230,8 +1234,10 @@ defineExpose({
   background: none;
   border: none;
   padding: 8px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   color: var(--text-tertiary);
   cursor: pointer;
   display: flex;
@@ -1410,6 +1416,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   padding: 10px 12px;
   background: var(--card-bg);
   border-radius: 8px;

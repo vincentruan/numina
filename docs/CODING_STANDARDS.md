@@ -394,7 +394,7 @@ try {
   await assetStore.createAsset(data)
 } catch (error) {
   if (error.response?.status === 422) {
-    showToast('数据验证失败')
+    showToast('数据验证失败或请求状态冲突')
   } else {
     showToast('操作失败，请重试')
   }

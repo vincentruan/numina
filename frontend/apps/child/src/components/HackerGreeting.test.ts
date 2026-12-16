@@ -74,16 +74,15 @@ describe('HackerGreeting', () => {
     wrapper.unmount()
   })
 
-  it('shows scrambled glyphs (not the final text) before decoding completes', async () => {
+  it('shows readable greeting text before decoding when rAF is delayed', async () => {
     const { default: HackerGreeting } = await import('./HackerGreeting.vue')
     const wrapper = mount(HackerGreeting, {
       props: { name: '小明', balance: 42 },
       global: { plugins: [i18n] },
     })
     await flushPromises()
-    // No frames flushed yet — display should not equal the final phrase.
-    const final = '你好呀 小明！攒了 42 颗星星 ⭐'
-    expect(wrapper.find('.hg-text').text()).not.toBe(final)
+    // No frames flushed yet — hidden/background tabs must not show glyph noise.
+    expect(wrapper.find('.hg-text').text()).toBe('你好呀 小明！攒了 42 颗星星 ⭐')
     wrapper.unmount()
   })
 

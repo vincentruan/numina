@@ -1,5 +1,46 @@
 <template>
-  <div class="learning-map-page">
+  <div
+    ref="pageRoot"
+    class="learning-map-page"
+    :class="{ 'learning-map-page--atlas': isAtlasView }"
+  >
+    <PageHeader
+      ref="atlasHeader"
+      :title="shellTitle"
+      :show-back="isAtlasView"
+      @back="onAtlasBack"
+    />
+    <van-tabs
+      :active="shellView"
+      class="learning-shell-tabs"
+      :ellipsis="false"
+      title-active-color="var(--color-primary)"
+      title-inactive-color="var(--color-muted)"
+      @update:active="onShellViewChange"
+    >
+      <van-tab name="atlas" :title="t('knowledgeAtlas.viewAtlas')" />
+      <van-tab name="ocean" :title="t('learning.graphMap.viewOcean')" />
+      <van-tab name="list" :title="t('learning.graphMap.viewList')" />
+      <van-tab name="graph" :title="t('learning.graphMap.viewGraph')" />
+    </van-tabs>
+
+    <!-- The Atlas is the default growth view of the unified learning entry. -->
+    <template v-if="isAtlasView">
+      <main
+        ref="atlasBody"
+        class="unified-atlas-body"
+        data-test="knowledge-atlas-page"
+      >
+        <KnowledgeAtlas
+          :snapshot="atlasState.snapshot.value"
+          @activate="atlasState.activate"
+          @challenge="atlasState.challenge"
+          @retry="atlasState.reload"
+        />
+      </main>
+    </template>
+
+    <template v-else>
     <!-- Skeleton during initial load -->
     <RoleShimmer v-if="loading && !refreshing && mapItems.length === 0" variant="clay-pulse" />
 
@@ -23,25 +64,10 @@
         />
 
         <template v-else>
-          <!-- Subject tabs -->
           <SubjectTabs
             v-model="selectedSubject"
             :tabs="subjectTabs"
           />
-
-          <!-- View mode toggle — Vant tabs keep the active indicator aligned. -->
-          <van-tabs
-            v-model:active="viewMode"
-            class="view-mode-tabs"
-            shrink
-            :ellipsis="false"
-            title-active-color="var(--color-ink)"
-            title-inactive-color="var(--color-muted)"
-          >
-            <van-tab name="ocean" :title="t('learning.graphMap.viewOcean')" />
-            <van-tab name="list" :title="t('learning.graphMap.viewList')" />
-            <van-tab name="graph" :title="t('learning.graphMap.viewGraph')" />
-          </van-tabs>
 
           <!-- Knowledge ocean (default view — R1): three-level zoomable map -->
           <KnowledgeOcean
@@ -162,16 +188,20 @@
         </div>
       </van-popup>
     </template>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 defineOptions({ name: 'LearningMap' })
 
-import { ref, computed, watch, onMounted, onActivated, onDeactivated, onUnmounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted, onActivated, onDeactivated, onBeforeUnmount, onUnmounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { showToast } from 'vant'
+import PageHeader from '@/components/common/PageHeader.vue'
+import KnowledgeAtlas from '@/features/knowledge-atlas/KnowledgeAtlas.vue'
+import { useKnowledgeAtlas } from '@/features/knowledge-atlas/useKnowledgeAtlas'
 import { useLocalizedTopic } from '@/composables/useLocalizedTopic'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { useRecommendationPath } from '@/composables/useRecommendationPath'
@@ -205,15 +235,165 @@ import { domainLabel } from '@/utils/domainLabel'
 
 const { t, locale } = useI18n()
 const { topicDisplayName, topicDescription } = useLocalizedTopic()
+const route = useRoute()
 const router = useRouter()
 const { increment, decrement } = usePageLoading()
 const { allPathTopics, isLoading: recLoading, refresh: refreshRecommendations } = useRecommendationPath()
+
+// Unified learning entry: `view=atlas` renders the growth atlas; every other
+// value uses the map's ocean/list/graph view. Query state is source of truth so
+// legacy routes and the practice CTA can deep-link into the same shell.
+function mapViewFromQuery(view: unknown): 'ocean' | 'list' | 'graph' {
+  return view === 'list' || view === 'graph' ? view : 'ocean'
+}
+
+const isAtlasView = computed(() => {
+  const view = route.query.view
+  return view === 'atlas' || view === undefined || view === ''
+})
+const viewMode = ref<'ocean' | 'list' | 'graph'>(mapViewFromQuery(route.query.view))
+const shellView = computed(() => (isAtlasView.value ? 'atlas' : viewMode.value))
+const atlasState = useKnowledgeAtlas()
+const pageRoot = ref<HTMLElement | null>(null)
+const atlasHeader = ref<{ $el?: HTMLElement } | null>(null)
+const atlasBody = ref<HTMLElement | null>(null)
+const shellTitle = computed(() => {
+  if (!isAtlasView.value) return t('learning.title')
+  if (atlasState.level.value === 'A') return t('knowledgeAtlas.title')
+  return atlasState.snapshot.value.title || t('knowledgeAtlas.title')
+})
+
+function syncAtlasQuery(): boolean {
+  const query = route.query
+  return atlasState.syncFromQuery({
+    subject: query.subject,
+    topic: query.topic,
+    stage: query.stage,
+  })
+}
+
+function onAtlasBack(): void {
+  const subject = typeof route.query.subject === 'string' ? route.query.subject : ''
+  if (atlasState.level.value === 'C' && subject) {
+    void router.push({ path: '/learning', query: { view: 'atlas', subject } })
+    return
+  }
+  if (atlasState.level.value !== 'A') {
+    void router.push({ path: '/learning', query: { view: 'atlas' } })
+    return
+  }
+  router.back()
+}
+
+/**
+ * Atlas height is owned by CSS flex/dvh. JS only supplies a pixel fallback for
+ * browsers that ignore `100dvh`, based on this page's own header and layout
+ * padding instead of a global `.van-nav-bar--fixed` query.
+ */
+function fitAtlas(): void {
+  if (!atlasBody.value) return
+  const header = atlasHeader.value?.$el
+  if (!(header instanceof HTMLElement)) return
+  const headerHeight = header.offsetHeight
+  const root = pageRoot.value?.closest('.child-layout')
+  const layoutPadding = root instanceof HTMLElement ? Number.parseInt(getComputedStyle(root).paddingBottom, 10) || 0 : 0
+  const height = Math.max(160, window.innerHeight - headerHeight - layoutPadding)
+  atlasBody.value.style.height = `${height}px`
+}
+
+let atlasListenersActive = false
+let atlasObserver: ResizeObserver | undefined
+
+function onAtlasKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return
+  onAtlasBack()
+}
+
+function startAtlasListeners(): void {
+  if (atlasListenersActive) return
+  atlasListenersActive = true
+  window.addEventListener('resize', fitAtlas)
+  document.addEventListener('keydown', onAtlasKeydown)
+  void nextTick(() => {
+    if (!atlasListenersActive) return
+    atlasObserver = new ResizeObserver(fitAtlas)
+    if (atlasBody.value?.parentElement) atlasObserver.observe(atlasBody.value.parentElement)
+  })
+  void nextTick(fitAtlas)
+}
+
+function stopAtlasListeners(): void {
+  atlasListenersActive = false
+  atlasObserver?.disconnect()
+  atlasObserver = undefined
+  window.removeEventListener('resize', fitAtlas)
+  document.removeEventListener('keydown', onAtlasKeydown)
+}
+
+let atlasEntered = false
+
+/** First entry always loads; later entries reload only on an actual query change. */
+async function enterAtlas(): Promise<void> {
+  const changed = syncAtlasQuery()
+  if (!atlasEntered || changed) {
+    atlasEntered = true
+    await atlasState.reload()
+  }
+  startAtlasListeners()
+  await nextTick()
+  fitAtlas()
+}
+
+watch(() => route.query, (query) => {
+  const nowAtlas = query.view === 'atlas' || query.view === undefined || query.view === ''
+  if (nowAtlas) {
+    void enterAtlas()
+    return
+  }
+  viewMode.value = mapViewFromQuery(query.view)
+  const subject = typeof query.subject === 'string' ? query.subject : ''
+  if (subject && subjectTabs.value.some((tab) => tab.subject === subject)) {
+    selectedSubject.value = subject
+    oceanSubject.value = subject
+    oceanDomain.value = ''
+  }
+})
+
+function onShellViewChange(view: string | number): void {
+  const next = String(view)
+  if (!['atlas', 'ocean', 'list', 'graph'].includes(next)) return
+  if (next !== 'atlas') viewMode.value = next as 'ocean' | 'list' | 'graph'
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (value !== undefined) query[key] = String(value)
+  }
+  // Drilling into atlas A/B/C uses `view=atlas` plus subject/topic/stage. Clear
+  // the stale deep-link keys when switching to a map view so the shell does not
+  // keep an invisible location that reappears on the next atlas visit.
+  if (next === 'atlas') query.view = 'atlas'
+  else {
+    query.view = next
+    delete query.subject
+    delete query.topic
+    delete query.stage
+    delete query.new
+  }
+  void router.replace({ path: '/learning', query })
+}
+
+watch(isAtlasView, (enabled, wasAtlas) => {
+  if (enabled) {
+    // Query watcher already entered this view; it owns the reload.
+    return
+  }
+  stopAtlasListeners()
+  if (wasAtlas) void Promise.all([load(), refreshRecommendations()])
+})
 
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const selectedSubject = ref('')
-const viewMode = ref<'ocean' | 'list' | 'graph'>('ocean')
 const progressList = ref<Array<{
   topic_id: string
   mastery_level: string
@@ -477,6 +657,9 @@ function onOceanSelectSubject(subject: string) {
   previewSubjectId.value = ''
   oceanSubject.value = subject
   oceanDomain.value = ''
+  // The ocean's subject level and the list/graph tabs describe the same
+  // taxonomy selection — keep both views consistent.
+  selectedSubject.value = subject
   // Load this subject's topic details for the recommendation card / list view parity.
   void loadSubjectTopics(subject)
 }
@@ -619,7 +802,11 @@ async function onRefresh() {
 onMounted(async () => {
   increment()
   try {
-    await Promise.all([load(), refreshRecommendations()])
+    if (isAtlasView.value) {
+      await enterAtlas()
+    } else {
+      await Promise.all([load(), refreshRecommendations()])
+    }
   } finally {
     decrement()
   }
@@ -631,6 +818,10 @@ onMounted(async () => {
 // component destruction. Both paths flush.
 onDeactivated(() => {
   exploration.flush()
+  stopAtlasListeners()
+})
+onBeforeUnmount(() => {
+  stopAtlasListeners()
 })
 onUnmounted(() => {
   exploration.flush()
@@ -640,14 +831,12 @@ onUnmounted(() => {
 // KeepAlive cache (e.g. after returning from practice).
 // Also re-fetch the progress index so ClusterMap can detect frontier changes
 // (new topic became the recommendation after practice updated mastery).
-// Note: onActivated fires on first mount too (inside KeepAlive), so the
-// hasActivated guard prevents the data re-fetch from running twice on init.
-let hasActivated = false
 onActivated(async () => {
-  if (!hasActivated) {
-    hasActivated = true
-    return // first activation coincides with onMounted — skip, onMounted handles it
+  if (isAtlasView.value) {
+    await enterAtlas()
+    return
   }
+  if (loading.value) return
   // Drop per-subject caches so the progress re-fetch pulls fresh topic detail.
   loadedSubjects.value = new Set()
   inflightSubjects.clear()
@@ -676,38 +865,58 @@ onActivated(async () => {
   min-height: 100dvh;
 }
 
+.learning-map-page--atlas {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  padding-bottom: calc(var(--child-tabbar-height) + var(--space-md));
+}
+
+.unified-atlas-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
 .map-content {
   padding-top: 12px;
 }
 
-/* ── View mode toggle ── */
+/* ── Unified shell view toggle ── */
 
-.view-mode-tabs {
-  width: fit-content;
+.learning-shell-tabs {
+  width: 100%;
   margin-top: 12px;
   --van-tabs-nav-background: var(--color-surface-card);
   --van-tabs-bottom-bar-color: var(--color-primary);
 }
 
-.view-mode-tabs :deep(.van-tabs__wrap) {
+.learning-shell-tabs :deep(.van-tabs__wrap) {
   height: 38px;
   border-radius: var(--radius-md, 8px);
 }
 
-.view-mode-tabs :deep(.van-tabs__nav--line) {
+.learning-shell-tabs :deep(.van-tabs__nav--line) {
   height: 38px;
   padding-bottom: 0;
   border-radius: var(--radius-md, 8px);
 }
 
-.view-mode-tabs :deep(.van-tab) {
+.learning-shell-tabs :deep(.van-tab) {
   flex: none;
   font-family: Inter, sans-serif;
   font-size: 13px;
   font-weight: 500;
 }
 
-.view-mode-tabs :deep(.van-tabs__line) {
+.learning-shell-tabs :deep(.van-tabs__line) {
   bottom: 2px;
 }
 

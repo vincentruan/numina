@@ -1,0 +1,804 @@
+{
+  "results": [
+    {
+      "label": "A-500x812",
+      "viewport": "500x812",
+      "title": "我的知识宇宙",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "subject:ethics_law",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:politics",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:geography",
+          "label": "地理",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:chemistry",
+          "label": "化学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:computing",
+          "label": "计算机",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:information_technology",
+          "label": "科技",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:science",
+          "label": "科学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:labor",
+          "label": "劳动",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 1,
+      "pageText": "1 / 3",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "A-320x640",
+      "viewport": "320x640",
+      "title": "我的知识宇宙",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "subject:ethics_law",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:politics",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:geography",
+          "label": "地理",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:chemistry",
+          "label": "化学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:computing",
+          "label": "计算机",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:information_technology",
+          "label": "科技",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:science",
+          "label": "科学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:labor",
+          "label": "劳动",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 1,
+      "pageText": "1 / 3",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "A-375x812",
+      "viewport": "375x812",
+      "title": "我的知识宇宙",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "subject:ethics_law",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:politics",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:geography",
+          "label": "地理",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:chemistry",
+          "label": "化学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:computing",
+          "label": "计算机",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:information_technology",
+          "label": "科技",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:science",
+          "label": "科学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:labor",
+          "label": "劳动",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 1,
+      "pageText": "1 / 3",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "A-768x420",
+      "viewport": "768x420",
+      "title": "我的知识宇宙",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "subject:ethics_law",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:politics",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:geography",
+          "label": "地理",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:chemistry",
+          "label": "化学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:computing",
+          "label": "计算机",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:information_technology",
+          "label": "科技",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 1,
+      "pageText": "1 / 4",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "A-1024x768",
+      "viewport": "1024x768",
+      "title": "我的知识宇宙",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "subject:ethics_law",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:politics",
+          "label": "道法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:geography",
+          "label": "地理",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:chemistry",
+          "label": "化学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:computing",
+          "label": "计算机",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:information_technology",
+          "label": "科技",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:science",
+          "label": "科学",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "subject:labor",
+          "label": "劳动",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 1,
+      "pageText": "1 / 3",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "B-mathematics-500x812",
+      "viewport": "500x812",
+      "title": "数学",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "topic:367245963716202960",
+          "label": "三个小数相加",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202954",
+          "label": "加法和减法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202997",
+          "label": "加法和减法（10岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202976",
+          "label": "加法和减法（7岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202989",
+          "label": "加法和减法（8岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": "0/693",
+      "progressLabel": "知识点掌握进度",
+      "pages": 1,
+      "pageText": "1 / 139",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "B-mathematics-375x812",
+      "viewport": "375x812",
+      "title": "数学",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": false,
+      "stages": 0,
+      "world": 0,
+      "nodes": [
+        {
+          "id": "topic:367245963716202960",
+          "label": "三个小数相加",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202954",
+          "label": "加法和减法",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202997",
+          "label": "加法和减法（10岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202976",
+          "label": "加法和减法（7岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "topic:367245963716202989",
+          "label": "加法和减法（8岁以上）",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": "0/693",
+      "progressLabel": "知识点掌握进度",
+      "pages": 1,
+      "pageText": "1 / 139",
+      "cta": null,
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "click-A-to-B",
+      "url": "/child/learning/castle-3d?subject=ethics_law",
+      "title": "道法",
+      "clicked": "道法"
+    },
+    {
+      "label": "click-B-to-C",
+      "url": "/child/learning/castle-3d?subject=ethics_law&topic=367245963720397210",
+      "title": "青春期的身体发育",
+      "message": "✦这里还没有可探索的学习节点。"
+    },
+    {
+      "label": "C-single-500x812",
+      "viewport": "500x812",
+      "title": "加法和减法（7岁以上）",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 1,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716202976:1",
+          "label": "难度 1",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-single-assert",
+      "title": "加法和减法（7岁以上）",
+      "stages": 1,
+      "cta": {
+        "disabled": false,
+        "text": "开始练习"
+      }
+    },
+    {
+      "label": "C-multi-500x812",
+      "viewport": "500x812",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-multi-selected-500x812",
+      "viewport": "500x812",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-multi-selected-320x640",
+      "viewport": "320x640",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-multi-selected-375x812",
+      "viewport": "375x812",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-multi-selected-768x420",
+      "viewport": "768x420",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "C-multi-selected-1024x768",
+      "viewport": "1024x768",
+      "title": "乘法和除法应用题",
+      "headers": 1,
+      "tabbars": 1,
+      "canvas": 0,
+      "hasWorldSvg": true,
+      "stages": 2,
+      "world": 1,
+      "nodes": [
+        {
+          "id": "stage:367245963716203327:2",
+          "label": "难度 2",
+          "disabled": false,
+          "selected": false,
+          "icon": "svg"
+        },
+        {
+          "id": "stage:367245963716203327:4",
+          "label": "难度 4",
+          "disabled": false,
+          "selected": true,
+          "icon": "svg"
+        }
+      ],
+      "progress": null,
+      "progressLabel": null,
+      "pages": 0,
+      "pageText": null,
+      "cta": {
+        "text": "开始练习",
+        "disabled": false
+      },
+      "message": null,
+      "overlap": 0,
+      "outOfBounds": 0,
+      "compactList": false
+    },
+    {
+      "label": "back-C-to-B",
+      "url": "/child/learning/castle-3d?subject=mathematics",
+      "title": "数学"
+    },
+    {
+      "label": "back-B-to-A",
+      "url": "/child/learning/castle-3d",
+      "title": "我的知识宇宙"
+    },
+    {
+      "label": "refresh-restores-C",
+      "url": "/child/learning/castle-3d?subject=mathematics&topic=367245963716203327",
+      "stages": 2,
+      "title": "乘法和除法应用题"
+    },
+    {
+      "label": "challenge",
+      "url": "/child/learning/practice/367245963716203327?mode=practice",
+      "modalText": "乘法和除法应用题 | 首页 | 心愿 | 任务 | 宝藏 | 账本"
+    }
+  ],
+  "errors": [],
+  "consoleErrors": []
+}

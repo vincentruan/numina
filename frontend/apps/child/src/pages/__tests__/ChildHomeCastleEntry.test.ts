@@ -8,6 +8,6 @@ const sourcePath = resolve(process.cwd(), 'src/pages/ChildHomePage.vue')
 describe('ChildHomePage castle entry', () => {
   it('routes the castle card to the 3D castle page', () => {
     const source = readFileSync(sourcePath, 'utf8')
-    expect(source).toContain("router.push('/learning/castle-3d')")
+    expect(source).toContain("router.push('/learning?view=atlas')")
   })
 })

@@ -1,0 +1,34 @@
+{
+  "canonicalFeature": "frontend/apps/child/src/features/knowledge-atlas/",
+  "strategy": "CSS 3D + HTML + SVG clean replacement, no old 3D compatibility",
+  "retain": [
+    "real learning API/Pinia/IDs/authorization",
+    "AppShell/theme/navigation",
+    "shared code used by unrelated features"
+  ],
+  "candidateFiles": [
+    "UniverseScene.vue",
+    "UniverseSceneBuilder.ts",
+    "UniverseHud.vue",
+    "UniverseMotion.ts",
+    "NuminaAssetRuntime.ts",
+    "LearningCastle3DPage.vue (rewrite or replace)",
+    "components/learning/knowledgeUniverse/storybook/",
+    "src/features/knowledge-universe/ (V4)",
+    "visual-only tests/composables"
+  ],
+  "candidateAssets": [
+    "public/assets/3d/numina/",
+    "public/assets/3d/numina-storybook/",
+    "public/assets/3d/numina-universe-v4/"
+  ],
+  "dependencies": "Remove only if no other references in app/workspace: three, @types/three, WebGPU/GLTF helpers, physics/graph packages.",
+  "deleteCondition": "after V5 route cutover; verify actual references and preserve user changes; migrate real business logic if shared",
+  "evidence": [
+    "git diff",
+    "rg legacy references",
+    "real integrated screenshots",
+    "typecheck/lint/test/build",
+    "actual route and progress tests"
+  ]
+}

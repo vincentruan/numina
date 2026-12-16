@@ -1,0 +1,183 @@
+/* Numina Knowledge Atlas V5: all styles are feature-scoped.
+   Only outer viewport clips; perspective/preserve-3d wrappers have no opacity, filter,
+   or overflow:hidden. Labels are siblings of the perspective layer, not transformed. */
+.nka-root {
+  --nka-ink:#494267;--nka-paper:#fff8e8;--nka-accent:#59bdb5;
+  --nka-sky-top:#2f3765;--nka-sky-bottom:#7c6fa7;
+  position:relative;isolation:isolate;flex:1 1 auto;min-width:0;min-height:0;
+  width:100%;height:100%;overflow:hidden;
+  background:#343762;
+  background-image:
+    radial-gradient(ellipse at 16% 27%,#7479b766 0%,transparent 51%),
+    radial-gradient(ellipse at 90% 45%,#b782bd55 0%,transparent 51%),
+    radial-gradient(ellipse at 47% 105%,#d7a7c9a8 0%,transparent 54%),
+    linear-gradient(165deg,var(--nka-sky-top) 2%,#52518b 48%,var(--nka-sky-bottom) 100%);
+  color:#fff7e6;font-family:inherit;box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+.nka-root *, .nka-root *::before,.nka-root *::after{box-sizing:border-box}
+.nka-root button{font:inherit}
+.nka-root button:not(:disabled){cursor:pointer}
+.nka-space,.nka-content,.nka-sky,.nka-edges{position:absolute;inset:0;width:100%;height:100%}
+.nka-space{pointer-events:none;z-index:0;overflow:hidden}
+.nka-sky{opacity:.94}
+.nka-content{z-index:1}
+.nka-cloud{position:absolute;display:block;width:68%;height:26%;pointer-events:none;opacity:.48;
+  background:
+    radial-gradient(ellipse at 25% 68%,#f4dce7c2 0%,#f4dce7aa 15%,transparent 51%),
+    radial-gradient(ellipse at 52% 55%,#f0d6e8bd 0%,#f0d6e875 25%,transparent 56%),
+    radial-gradient(ellipse at 78% 70%,#e9cde69e 0%,#e9cde662 18%,transparent 53%);
+  animation:nka-cloud-drift 22s ease-in-out infinite;
+}
+.nka-cloud-a{left:-31%;bottom:-10%}
+.nka-cloud-b{right:-31%;bottom:-6%;animation-delay:-9s;opacity:.53}
+.nka-cloud-c{right:-43%;top:27%;opacity:.16;animation-delay:-13s}
+.nka-twinkle{animation:nka-twinkle 4.7s ease-in-out var(--delay) infinite}
+.nka-edges{z-index:0;pointer-events:none}
+.nka-node{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);z-index:2;
+  display:flex;align-items:center;justify-content:flex-end;flex-direction:column;
+  border:0;padding:0;background:none;color:var(--nka-ink);appearance:none;touch-action:manipulation;
+  outline-offset:2px;border-radius:18px}
+.nka-depth{position:absolute;inset:0 0 auto;height:var(--art-h);display:block;perspective:680px;perspective-origin:50% 52%;pointer-events:none}
+.nka-float{position:absolute;inset:0;display:block;transform-style:preserve-3d;
+  animation:nka-float 4.9s ease-in-out var(--delay) infinite}
+.nka-art{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  transform:translateZ(var(--depth,0px)) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  transform-origin:50% 59%;transition:transform 160ms ease-out;backface-visibility:hidden}
+.nka-art>svg{display:block;width:100%;height:100%;overflow:visible}
+.nka-node.is-selected .nka-art{transform:translateZ(20px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.035)}
+.nka-node.is-selected .nka-depth::before{content:"";position:absolute;left:15%;right:15%;bottom:7%;height:18%;
+  border:1.5px solid #ffe8a1;box-shadow:0 0 12px #ffe29b99,inset 0 0 9px #ffeab477;border-radius:50%;transform:rotate(-7deg)}
+.nka-node.is-locked .nka-art,.nka-stage.is-locked .nka-stage-art{opacity:.68}
+.nka-chip{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:29px;max-width:calc(100% - 5px);padding:4px 10px 5px 7px;border-radius:999px;
+  border:1px solid #fff9ee;background:linear-gradient(180deg,#fffdf1 0%,#fff2d9 100%);
+  box-shadow:0 3px 10px #28234b33,0 1px 0 #fff9ec inset;color:var(--nka-ink);
+  font-size:clamp(11px,3.0vw,14px);font-weight:700;line-height:1.15;white-space:nowrap;
+  transform:translateZ(0);pointer-events:none;
+}
+.nka-node>.nka-chip{z-index:3;margin-bottom:2px;min-height:min(var(--label-h),35px)}
+.nka-node-icon{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border-radius:8px;
+  background:linear-gradient(145deg,#f7dca2,#edbe75);color:#fffaf0;box-shadow:0 1px 2px #aa835b44}
+.nka-node-icon>svg{width:13px;height:13px}
+.nka-node-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nka-detail{font-weight:650;font-size:10px;flex:none;opacity:.78}
+.nka-mini-progress{position:absolute;height:2px;bottom:2px;left:18px;right:13px;background:#d9cfae77;border-radius:2px;overflow:hidden}
+.nka-mini-progress>i{display:block;height:100%;border-radius:2px;background:#57b6a9}
+.nka-root .is-selected .nka-chip{background:linear-gradient(180deg,#f7fffa,#d5fff4);border-color:#8de4d6;
+  box-shadow:0 0 12px #8fe4d3a1,0 2px 6px #2d325735;color:#36556a}
+.nka-root .is-selected .nka-node-icon{background:linear-gradient(145deg,#a4e7cf,#53b8b6)}
+.nka-root .is-complete .nka-node-icon{background:linear-gradient(145deg,#a7dbaa,#58a884)}
+.nka-root .is-locked .nka-chip{background:#eae5ee;border-color:#ece9ef;color:#625a76;box-shadow:0 2px 6px #2e25412d}
+.nka-root .is-locked .nka-node-icon{background:#bbb4c8;color:#fff}
+.nka-root button:focus-visible{outline:3px solid #ffedb2;outline-offset:3px;z-index:100}
+.nka-root .nka-node:hover:not(:disabled) .nka-chip{border-color:#ffe1a1}
+.nka-progress{position:absolute;left:12px;right:12px;top:7px;z-index:8;display:flex;align-items:center;gap:9px;
+  height:34px;padding:0 12px;border-radius:999px;border:1px solid #fff8eb;background:#fff9e9f1;
+  color:#514a68;font-size:12px;font-weight:700;box-shadow:0 3px 10px #38325a24}
+.nka-progress-name,.nka-progress-count{flex:none}
+.nka-progress-track{height:7px;flex:1;min-width:10px;display:block;border-radius:9px;overflow:hidden;background:#dcd3e0}
+.nka-progress-track>i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#76d6c0,#49b4bd);transition:width .3s ease}
+.nka-world{position:absolute;z-index:2;isolation:isolate}
+.nka-world-depth{position:absolute;inset:0;perspective:1000px;pointer-events:none}
+.nka-world-art{position:absolute;inset:0;transform-style:preserve-3d}
+.nka-world-art>svg{display:block;width:100%;height:100%}
+.nka-trail{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.nka-world-prop{position:absolute;z-index:3;left:var(--px);top:var(--py);width:var(--pw);
+  transform:translate(-50%,-88.9%);aspect-ratio:4/3;pointer-events:none}
+.nka-world-prop>svg{width:100%;height:100%;display:block}
+.nka-stage{position:absolute;left:var(--sx);top:var(--sy);width:var(--sw);aspect-ratio:200/180;
+  transform:translate(-50%,-88.9%);z-index:var(--order);background:transparent;border:0;padding:0;
+  border-radius:14px;color:var(--nka-ink);touch-action:manipulation}
+.nka-stage-art{position:absolute;inset:0;display:block;pointer-events:none;
+  transform:translateZ(0);transition:transform .18s ease;transform-origin:50% 89%}
+.nka-stage-art>svg{width:100%;height:100%;display:block;overflow:visible}
+.nka-stage.is-selected .nka-stage-art{transform:scale(1.035)}
+.nka-stage-glow{position:absolute;bottom:7%;height:17%;left:8%;right:8%;border:2px solid transparent;border-radius:50%;pointer-events:none}
+.nka-stage.is-selected .nka-stage-glow{border-color:#9bffe9;box-shadow:0 0 15px #79f2dcbb,inset 0 0 12px #a7ffddaa;animation:nka-halo 2.8s ease-in-out infinite}
+.nka-stage>.nka-chip{position:absolute;left:50%;top:88%;transform:translateX(-50%);min-height:30px;max-width:100%;min-width:0;
+  font-size:clamp(10px,2.75vw,14px);padding:3px 7px 4px 5px;pointer-events:auto}
+.nka-stage .nka-node-icon{flex-basis:18px;width:18px;height:18px;border-radius:7px}
+.nka-stage .nka-node-icon>svg{width:12px;height:12px}
+.nka-stage .nka-detail{display:none}
+.nka-stage.is-selected{z-index:85}
+.ka-water-streak{stroke-dasharray:12 7;animation:nka-water 1.8s linear infinite}
+.nka-controls{position:absolute;z-index:12;left:10px;right:10px;bottom:8px;display:flex;flex-direction:column;
+  align-items:center;gap:4px;pointer-events:none}
+.nka-controls>*{pointer-events:auto}
+.nka-pages{display:flex;align-items:center;gap:10px;padding:2px 4px;border:1px solid #fff8eb;border-radius:25px;
+  background:#fff9ecf2;color:#554d70;font-size:12px;font-weight:700;box-shadow:0 3px 10px #29244c24}
+.nka-pages button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:22px;background:#fffdf4;color:#655b80}
+.nka-pages button:disabled{opacity:.38}
+.nka-pages button svg{width:18px;height:18px}
+.nka-cta{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;min-width:158px;padding:0 21px;
+  border:1.5px solid #d5fff0;border-radius:26px;background:linear-gradient(145deg,#9aead9 0%,#4dbfbd 55%,#4ba9cc 100%);
+  color:#244a59;font-weight:800!important;letter-spacing:.035em;box-shadow:0 3px 18px #7ee4e277,0 1px 2px #e7fff3 inset}
+.nka-cta>svg{width:16px;height:16px;color:#f9fff4}
+.nka-cta:disabled{opacity:.48;box-shadow:none}
+.nka-message{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(88%,320px);text-align:center;
+  padding:20px 13px;background:#51476b94;border:1px solid #fff6df44;border-radius:20px;font-size:14px;z-index:9}
+.nka-message p{margin:8px 0 10px;line-height:1.5}
+.nka-loading-star{font-size:28px;color:#ffe1a6}
+.nka-retry{min-height:44px;border:0;border-radius:24px;padding:6px 20px;background:#fff3d8;color:#534b6b;font-weight:700!important}
+.nka-list{position:absolute;left:12px;right:12px;overflow:auto;display:flex;flex-direction:column;gap:7px;z-index:5;padding:2px 5px}
+.nka-list-row{min-height:44px;border:0;border-radius:16px;background:#fff7e7;color:#534b6b;text-align:left;display:flex;align-items:center}
+.nka-list-row .nka-chip{background:transparent;border:0;box-shadow:none;max-width:100%;min-height:40px}
+.nka-list-row.is-locked{opacity:.7}
+.nka-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes nka-float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-4px,0)}}
+@keyframes nka-twinkle{0%,100%{opacity:.36}50%{opacity:1}}
+@keyframes nka-cloud-drift{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(18px,-3px,0)}}
+@keyframes nka-halo{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes nka-water{to{stroke-dashoffset:-38}}
+.nka-root.nka-paused *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+  .nka-root .nka-float,.nka-root .nka-cloud,.nka-root .nka-twinkle,.nka-root .nka-stage-glow,.nka-root .ka-water-streak{animation:none!important}
+  .nka-root .nka-art,.nka-root .nka-stage-art,.nka-root .nka-progress-track>i{transition:none!important}
+  .nka-root .nka-art{transform:translateZ(var(--depth,0px))}
+  .nka-root .nka-node.is-selected .nka-art{transform:translateZ(var(--depth,0px))}
+}
+@media(max-width:350px){
+  .nka-chip{gap:3px;padding:3px 6px;font-size:11px}.nka-node-icon{width:18px;height:18px;flex-basis:18px}
+  .nka-detail{font-size:9px}.nka-progress{font-size:11px;left:8px;right:8px}
+  .nka-stage>.nka-chip{padding:3px 4px;gap:2px}
+}
+
+/* A tiny selected guide moves independently of its supporting island. */
+.nka-node.is-selected .ka-mascot-body,.nka-world .ka-mascot-body {
+  transform-box:fill-box;transform-origin:center;animation:nka-guide-hop 3.8s ease-in-out infinite;
+}
+@keyframes nka-guide-hop{0%,44%,60%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){.nka-root .ka-mascot-body{animation:none!important}}
+
+/* Child app dark theme: keep the atlas readable on the warm dark canvas. */
+[data-theme="dark"] .nka-root {
+  --nka-sky-top: #0a1a1a;
+  --nka-sky-bottom: #132c2c;
+  --nka-chip-bg: linear-gradient(180deg, #24403d 0%, #183230 100%);
+  --nka-chip-border: #4a6a63;
+  --nka-chip-ink: #f0ece0;
+  --nka-locked-bg: #1a2b2b;
+  --nka-locked-ink: #b8b4a8;
+  background: var(--color-canvas, #0a1a1a);
+}
+[data-theme="dark"] .nka-chip {
+  background: var(--nka-chip-bg);
+  border-color: var(--nka-chip-border);
+  color: var(--nka-chip-ink);
+  box-shadow: 0 3px 10px #00000066, 0 1px 0 #ffffff0d inset;
+}
+[data-theme="dark"] .nka-node.is-locked .nka-chip {
+  background: var(--nka-locked-bg);
+  color: var(--nka-locked-ink);
+}
+[data-theme="dark"] .nka-root .is-selected .nka-chip {
+  background: linear-gradient(180deg, #2d5750, #1f4740);
+  border-color: #8de4d6;
+  color: #eafff8;
+}
+[data-theme="dark"] .nka-node-icon { color: #f7f2df; }
+[data-theme="dark"] .nka-message, [data-theme="dark"] .nka-retry {
+  background: #152828;
+  color: var(--color-ink, #f0ece0);
+}

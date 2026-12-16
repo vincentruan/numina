@@ -113,15 +113,13 @@ export function useScrambleText(options: ScrambleOptions = {}): UseScrambleTextR
       return
     }
 
-    // Seed an initial fully-scrambled frame so the first paint isn't empty.
-    let out = ''
-    for (let i = 0; i < next.length; i++) {
-      out += next[i] === ' ' ? ' ' : pickGlyph(glyphs, 0, i)
-    }
-    display.value = out
+    // Readable text is the baseline. Scramble is an optional enhancement:
+    // rAF can be paused in a hidden/background tab, so glyphs must never be
+    // the only thing the child sees.
+    display.value = next
 
-    // Use setTimeout-based cadence via rAF loop. rAF pauses on tab hidden,
-    // which is the desired behavior (no wasted cycles).
+    // Keep the readable phrase visible until rAF actually starts decoding.
+    // If rAF is paused (hidden/background tab), the child never sees glyph noise.
     rafId = requestAnimationFrame(tick)
   }
 

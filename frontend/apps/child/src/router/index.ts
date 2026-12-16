@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore, useChildAuthStore, setUser } from '@numina/auth'
 import { toChildUser } from '@/utils/childSession'
+import { useLocale } from '@/utils/locale'
 import { getMainBaseUrl } from '@/utils/mainApp'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
@@ -10,6 +11,22 @@ NProgress.configure({ showSpinner: true, parent: '#app' })
 
 // Child routes — all require authentication, redirect to unified login if not authenticated
 const GUEST_ROUTES: string[] = []
+
+/**
+ * Normalise legacy castle-3d deep links into the unified atlas query.
+ * `new=<topicId>` was the old C-level entry; the atlas reads `topic`.
+ */
+function atlasRedirectQuery(query: Record<string, unknown>): Record<string, string> {
+  const next: Record<string, string> = { view: 'atlas' }
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) next[key] = String(value)
+  }
+  if (!next.topic && next.new) {
+    next.topic = next.new
+    delete next.new
+  }
+  return next
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -142,22 +159,32 @@ const router = createRouter({
           meta: { hasSkeleton: true },
         },
         {
+          // Legacy 2D castle. Keep the URL alive but land on the unified
+          // learning shell, so old links and saved bookmarks share one entry.
           path: 'learning/castle',
-          name: 'KnowledgeCastle',
-          component: () => import('@/pages/learning/LearningCastlePage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
         },
         {
+          // Legacy Atlas / castle-3d and universe URLs. The unified shell owns
+          // the atlas view now; keep the query so A/B/C deep links still work.
+          // `new=<topicId>` was the castle-3d deep-link parameter; map it to the
+          // atlas's `topic` so old notifications and bookmarks still land on C.
           path: 'learning/castle-3d',
-          name: 'KnowledgeCastle3D',
-          component: () => import('@/pages/learning/LearningCastle3DPage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({
+            path: '/learning',
+            query: atlasRedirectQuery(to.query),
+          }),
         },
         {
+          path: 'learning/universe',
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
+        },
+        {
+          // The standalone 3D ocean page is retired in favour of the shell's
+          // ocean view, which uses the same taxonomy and interaction rules as
+          // the list and graph views.
           path: 'learning/ocean-3d',
-          name: 'KnowledgeOcean3D',
-          component: () => import('@/pages/learning/LearningOcean3DPage.vue'),
-          meta: { hasSkeleton: true },
+          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'ocean' } }),
         },
         {
           path: 'manifesto/sign',
@@ -213,7 +240,7 @@ async function verifyChildSession(): Promise<boolean> {
     const user = await authStore.fetchChildMe()
     if (user?.role === 'child') {
       // Populate childAuthStore so child components can access childUser
-      childAuthStore.childUser = toChildUser(user)
+      childAuthStore.childUser = toChildUser(user, useLocale().currentLocale.value)
       // Cache user in child app's localStorage for subsequent checks
       setUser(user)
       childSessionVerified = true
@@ -273,7 +300,12 @@ router.beforeEach(async (to, _from, next) => {
   // If we already have a cached child user, proceed without API call
   if (cachedUser?.role === 'child') {
     // Cached user is the only profile source on a refresh: hydrate the UI store.
-    useChildAuthStore().childUser = toChildUser(cachedUser)
+    // The persisted UI locale is authoritative for the active session; a stale
+    // cached profile language would keep taxonomy lookups on the old locale.
+    const language = useLocale().currentLocale.value
+    cachedUser.language = language
+    setUser(cachedUser)
+    useChildAuthStore().childUser = toChildUser(cachedUser, language)
     next()
     return
   }

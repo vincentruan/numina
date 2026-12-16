@@ -28,6 +28,7 @@
         name="arrow-down"
         size="14"
         class="group-arrow"
+        aria-hidden="true"
         :class="{ 'group-arrow--collapsed': collapsed }"
       />
     </div>

@@ -31,7 +31,7 @@
       v-else-if="treasures.length === 0"
       :illustration="noTreasuresSvg"
       :text="t('empty.noTreasures')"
-      :action-text="t('nav.wishes')"
+      :action-text="t('empty.noTreasuresAction')"
       action-to="/wishes"
     />
 

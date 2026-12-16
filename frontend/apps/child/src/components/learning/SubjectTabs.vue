@@ -1,11 +1,10 @@
 <template>
   <div class="subject-tabs">
     <van-tabs
-      :active="modelValue"
+      v-model:active="activeTab"
       shrink
       :ellipsis="false"
       class="subject-tabs__van"
-      @update:active="$emit('update:modelValue', String($event))"
     >
       <van-tab
         v-for="tab in tabs"
@@ -27,6 +26,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'SubjectTabs' })
 
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getContinentTheme } from '@/data/continentThemes'
 
@@ -35,16 +35,21 @@ export interface SubjectTab {
   count: number
 }
 
-defineProps<{
+const { t } = useI18n()
+
+const props = defineProps<{
   modelValue: string
   tabs: SubjectTab[]
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const { t } = useI18n()
+const activeTab = computed({
+  get: () => props.modelValue,
+  set: (value: string | number) => emit('update:modelValue', String(value)),
+})
 
 function subjectLabel(subject: string): string {
   const key = `learning.subject.${subject}`
@@ -80,7 +85,7 @@ function subjectIcon(subject: string): string {
 }
 
 .subject-tabs__van :deep(.van-tab) {
-  flex: none;
+  flex: 0 0 auto;
   padding: 0;
 }
 
@@ -101,7 +106,7 @@ function subjectIcon(subject: string): string {
   font-weight: 500;
   color: var(--color-body);
   white-space: nowrap;
-  min-height: 36px;
+  min-height: 44px;
 }
 
 .subject-tabs__van :deep(.van-tab--active) .subject-tab {

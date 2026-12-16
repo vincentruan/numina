@@ -165,31 +165,28 @@ class TestSseGatewayR1:
     """Verify R1 allowlist includes learning-topic-generator."""
 
     def test_r1_allowlist_includes_learning_topic_generator(self):
-        gateway_path = (
+        module_path = (
             Path(__file__).resolve().parents[3]
-            / "apps"
-            / "agent"
-            / "services"
-            / "runtime"
-            / "sse_gateway.py"
+            / "packages"
+            / "security"
+            / "direct_dispatch.py"
         )
-        content = gateway_path.read_text(encoding="utf-8")
-        assert 'app == "learning-topic-generator"' in content
+        content = module_path.read_text(encoding="utf-8")
+        assert '"learning-topic-generator"' in content
         assert "课题方案生成须经由后端触发端点" in content
 
     def test_r1_unknown_app_check_includes_learning_topic_generator(self):
-        """The unknown-app 400 check must also accept learning-topic-generator."""
-        gateway_path = (
+        """The shared allowlist must also accept learning-topic-generator."""
+        module_path = (
             Path(__file__).resolve().parents[3]
-            / "apps"
-            / "agent"
-            / "services"
-            / "runtime"
-            / "sse_gateway.py"
+            / "packages"
+            / "security"
+            / "direct_dispatch.py"
         )
-        content = gateway_path.read_text(encoding="utf-8")
-        # The app allowlist in the final check must include learning-topic-generator
-        assert 'and app != "learning-topic-generator"' in content
+        content = module_path.read_text(encoding="utf-8")
+        # The shared app allowlist must include learning-topic-generator.
+        assert '"learning-topic-generator"' in content
+        assert "_ALLOWED_DISPATCH_APPS" in content
 
 
 class TestAgentGateway:

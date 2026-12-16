@@ -50,7 +50,8 @@ describe('PracticeResultSummary — castle CTA (U9, R5, F1)', () => {
     )
   })
 
-  it('navigates to the castle with ?new=<topicId>', async () => {
+  it('navigates to the unified atlas with the practiced topic', async () => {
+    mockRouter.push.mockClear()
     const wrapper = mountSummary({
       result: makeResult(),
       topicId: '123456789012345678',
@@ -59,8 +60,52 @@ describe('PracticeResultSummary — castle CTA (U9, R5, F1)', () => {
 
     await wrapper.find('[data-test="castle-cta"]').trigger('click')
     expect(mockRouter.push).toHaveBeenCalledWith(
-      '/learning/castle-3d?new=123456789012345678',
+      {
+        path: '/learning',
+        query: {
+          view: 'atlas',
+          topic: '123456789012345678',
+        },
+      },
     )
+  })
+
+  it('uses the real non-math subject for the unified entry CTA', async () => {
+    mockRouter.push.mockClear()
+    const wrapper = mountSummary({
+      result: makeResult(),
+      topicId: '123456789012345678',
+      topicSubject: 'chinese',
+      isFirstMastery: true,
+    })
+
+    await wrapper.find('[data-test="castle-cta"]').trigger('click')
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      path: '/learning',
+      query: {
+        view: 'atlas',
+        subject: 'chinese',
+        topic: '123456789012345678',
+      },
+    })
+  })
+
+  it('omits the subject query when the practice result has no subject', async () => {
+    mockRouter.push.mockClear()
+    const wrapper = mountSummary({
+      result: makeResult(),
+      topicId: '123456789012345678',
+      isFirstMastery: true,
+    })
+
+    await wrapper.find('[data-test="castle-cta"]').trigger('click')
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      path: '/learning',
+      query: {
+        view: 'atlas',
+        topic: '123456789012345678',
+      },
+    })
   })
 
   it('keeps XP in the secondary rewards row, not the primary slot', () => {

@@ -165,34 +165,6 @@ onUnmounted(() => {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Multi-color gradient sweep across the greeting text —
-     mirrors the main app 数鸣智能体 shimmer effect (background-clip: text). */
-  background: linear-gradient(
-    90deg,
-    var(--color-brand-pink) 0%,
-    var(--color-brand-lavender) 25%,
-    var(--color-brand-peach) 50%,
-    var(--color-brand-mint) 75%,
-    var(--color-brand-pink) 100%
-  );
-  background-size: 200% auto;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: hg-shimmer 4s ease-in-out infinite;
-}
-/* While scrambling, freeze the gradient so the glyph noise reads cleanly. */
-.hacker-greeting.is-scrambling .hg-text {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hg-text { animation: none; }
-  .hacker-greeting.is-scrambling .hg-text { animation: none; }
-}
-@keyframes hg-shimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  color: var(--color-ink);
 }
 </style>
