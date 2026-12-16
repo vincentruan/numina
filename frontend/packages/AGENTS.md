@@ -90,8 +90,10 @@ Import from `@numina/shared`:
 
 ### Shared Key Invariants
 
-- **Pure functions only** — no Vue/Pinia/axios/localStorage
-- **No framework imports** — `package.json` has no `peerDependencies`
+- **Root exports stay framework-free** — no Vue/Pinia/axios/localStorage in the `@numina/shared` root barrel
+- **The `liquid-tabbar` submodule is the Vue carve-out** — its composable imports Vue as a peer dependency declared in `package.json`; no other module may import Vue without amending this rule
+- **No Vant dependency** — the package never imports Vant or declares it in `package.json`
+- **Explicit subpaths** — consumers import the composable from `@numina/shared/liquid-tabbar` and the plain stylesheet from `@numina/shared/liquid-tabbar/liquid-tabbar.css`; only the CSS file is a browser asset
 
 ## Links
 

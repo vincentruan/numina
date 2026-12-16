@@ -33,7 +33,6 @@ def _run_body(
     return body
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("assistant_id", "metadata"),
     [
@@ -41,41 +40,14 @@ def _run_body(
         (None, {"assistant_id": "asset-report"}),
     ],
 )
-async def test_direct_asset_report_assistant_id_rejected_with_409(
+def test_direct_asset_report_assistant_id_rejected_with_409(
     assistant_id: str | None, metadata: dict[str, Any] | None
 ) -> None:
-    from apps.agent.services.runtime.sse_gateway import start_run
+    from packages.security.direct_dispatch import resolve_direct_dispatch_app
 
-    run_mgr = MagicMock()
-    run_mgr.create_or_reject = AsyncMock(return_value=MagicMock())
-
-    with (
-        patch(
-            "apps.agent.services.runtime.sse_gateway.get_stream_bridge",
-            return_value=AsyncMock(),
-        ),
-        patch(
-            "apps.agent.services.runtime.sse_gateway.get_run_manager",
-            return_value=run_mgr,
-        ),
-        patch(
-            "apps.agent.services.session_store.AiSessionRepository.get_session",
-            new_callable=AsyncMock,
-            return_value=MagicMock(),
-        ),
-        patch("apps.agent.services.runtime.sse_gateway._check_family_rate_limit"),
-        patch(
-            "apps.agent.services.runtime.sse_gateway.run_agent",
-            new_callable=AsyncMock,
-        ),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await start_run(
-            _run_body(assistant_id=assistant_id, metadata=metadata),
-            "thread-1",
-            MagicMock(),
-            "family-1",
-            "user-1",
+    with pytest.raises(HTTPException) as exc_info:
+        resolve_direct_dispatch_app(
+            _run_body(assistant_id=assistant_id, metadata=metadata)
         )
 
     assert exc_info.value.status_code == 409

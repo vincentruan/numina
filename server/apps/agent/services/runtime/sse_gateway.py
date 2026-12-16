@@ -27,6 +27,7 @@ from deerflow.runtime import (
 from fastapi import HTTPException, Request
 
 from packages.core.logging import get_logger
+from packages.security.direct_dispatch import resolve_direct_dispatch_app
 from packages.stream_bridge import StreamGap
 
 from .lifespan import get_run_manager, get_stream_bridge
@@ -268,35 +269,6 @@ async def _orphan_recovery_observed_after_heartbeat(record: RunRecord) -> bool:
     return False
 
 
-# [Integrated with Numina Multi-Tenant] — family_id in metadata
-# Apps that have a dedicated backend trigger endpoint. Frontend callers must
-# use that endpoint instead of dispatching these apps directly.
-_BACKEND_ONLY_APPS = frozenset(
-    {
-        "asset-report",
-        "import-parse",
-        "finance-coach",
-        "wish-advice",
-        "dashboard-narrative",
-        "literacy-weekly-report",
-        "learning-tutor",
-        "learning-smart-tutor",
-        "learning-topic-generator",
-    }
-)
-
-
-def _app_rejected_error(*, status_code: int, app: str, reason: str) -> HTTPException:
-    """Build an HTTPException rejecting a disallowed ``app`` dispatch value.
-
-    Used by ``start_run`` to enforce the R1 allowlist before the run is created.
-    """
-    return HTTPException(
-        status_code=status_code,
-        detail=f"app='{app}' 不允许直连：{reason}",
-    )
-
-
 async def start_run(
     body: Any,
     thread_id: str,
@@ -329,116 +301,8 @@ async def start_run(
     bridge = await get_stream_bridge(request)
     run_mgr = get_run_manager(request)
 
-    # R1 security gate (P0): the ``app`` field in body.metadata controls which
-    # worker dispatch branch fires (numina / asset-report / import-parse /
-    # finance-coach / wish-advice). It originates from the client, so the server
-    # must validate it. allowlist is intentionally narrow here and widened only
-    # as each app's auth is wired:
-    #   - "numina" (default): always allowed (the /ai/chat path).
-    #   - "asset-report": REJECTED direct — the report pipeline must be entered
-    #     via the backend trigger_generate_events endpoint, which enforces
-    #     require_owner + require_ai_enabled + per-family concurrency gating.
-    #     Accepting it here would bypass that gating (R1 Finding 1).
-    #     SKIPPED for internal callers (backend trigger via X-Agent-Token) —
-    #     those have already passed the backend's owner/concurrency gate.
-    #   - "import-parse": REJECTED direct (U8) — the parse pipeline must be
-    #     entered via the backend /import/parse-pdf endpoint, which enforces
-    #     require_adult (owner/member) gating. SKIPPED for internal callers
-    #     (backend trigger via X-Agent-Token gateway) — those have already
-    #     passed the backend's auth gate (lockstep with allowlist, no window).
-    #   - "finance-coach": REJECTED direct (Plan A) — the advice pipeline must
-    #     be entered via the backend /ai/finance-coach/generate endpoint, which
-    #     enforces require_ai_enabled + require_adult + per-family concurrency
-    #     gating. SKIPPED for internal callers (backend trigger via X-Agent-Token
-    #     gateway) — those have already passed the backend's auth gate.
-    #   - "wish-advice": REJECTED direct (Plan B T7) — the W4 advice pipeline
-    #     must be entered via the backend /ai/wish-advice/generate endpoint,
-    #     which enforces require_ai_enabled + require_adult + require_owner
-    #     gating. SKIPPED for internal callers (backend trigger via X-Agent-Token
-    #     gateway) — those have already passed the backend's auth gate.
-    #   - any other value: 400.
-    body_meta = getattr(body, "metadata", None) or {}
-    app = body_meta.get("app", "numina") if isinstance(body_meta, dict) else "numina"
-    # LangGraph Platform clients may name the target with ``assistant_id``
-    # instead of ``metadata.app`` (or mirror it into metadata). Validate both
-    # fields so a browser caller cannot select a backend-only app just by
-    # using the SDK's wire field. Internal service-to-service calls bypass.
-    assistant_id = getattr(body, "assistant_id", None)
-    if isinstance(body_meta, dict):
-        assistant_id = body_meta.get("assistant_id") or assistant_id
-    if not internal and assistant_id in _BACKEND_ONLY_APPS:
-        raise _app_rejected_error(
-            status_code=409,
-            app=assistant_id,
-            reason="须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "asset-report":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="报告生成须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "import-parse":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="导入解析须经由后端 /import/parse-pdf 端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "finance-coach":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="财务教练建议须经由后端 /ai/finance-coach/generate 端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "wish-advice":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="心愿储蓄建议须经由后端 /ai/wish-advice/generate 端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "dashboard-narrative":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="财务叙事须经由后端 /dashboard/narrative 端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "literacy-weekly-report":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="启蒙周报须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "learning-tutor":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="AI导师须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "learning-smart-tutor":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="智能解题教师须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if not internal and app == "learning-topic-generator":
-        raise _app_rejected_error(
-            status_code=409,
-            app=app,
-            reason="课题方案生成须经由后端触发端点，请勿直连 /runs/stream",
-        )
-    if (
-        app != "numina"
-        and app != "asset-report"
-        and app != "import-parse"
-        and app != "finance-coach"
-        and app != "wish-advice"
-        and app != "dashboard-narrative"
-        and app != "literacy-weekly-report"
-        and app != "learning-tutor"
-        and app != "learning-smart-tutor"
-        and app != "learning-topic-generator"
-    ):
-        raise _app_rejected_error(status_code=400, app=app, reason="未知的 app 值")
+    # [Integrated with Numina Multi-Tenant] — family_id in metadata
+    app = resolve_direct_dispatch_app(body, internal=internal)
 
     # T1: Cross-tenant isolation — verify the thread belongs to the requesting
     # family before creating a run. Defense-in-depth: the backend session table

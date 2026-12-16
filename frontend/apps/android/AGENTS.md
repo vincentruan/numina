@@ -60,3 +60,40 @@ android/app/src/main/java/app/numina/mobile/
 ## Touch Targets
 
 All interactive elements must be ≥ 44×44px per WCAG/mobile H5 guidelines. Check `min-height: 44px` or equivalent padding when adding new buttons/links.
+
+## Floating Tabbar Device Verification
+
+The floating glass tabbar is H5-only: the shell loads the remote Main/Child
+H5, and no native tabbar is rendered. `MainActivity`, back handling, network
+security, and WebView navigation must not be changed without device evidence
+that the H5-only path is insufficient.
+
+Run this checklist against the device's configured remote H5 after a frontend
+release (not against a desktop Chromium emulator):
+
+1. Record device model, Android version, System WebView major version,
+   edge-to-edge state, gesture vs three-key navigation, and the H5 URL.
+2. Gesture navigation: the capsule clears the system gesture bar and the
+   home indicator; drag-select on the tabbar does not trigger a system back
+   gesture.
+3. Three-key navigation: the capsule clears the three-key bar.
+4. Landscape and rotate: the capsule stays inset and the lens remeasures.
+5. Keyboard show/hide on a form page: the tabbar stays above the keyboard,
+   and the focused input is not covered.
+6. System back, double-back exit, and a deep link (`numina://...`): routes,
+   lens selection, and history behave as on a normal page load.
+7. Adult → child switch (and back): the tab count changes (4/5 Main, 5 Child)
+   and the lens follows the real route.
+8. Reload/relaunch: the bar renders on the first frame without a slide-in
+   from a zero-width lens.
+9. Backdrop fallback: on a WebView without `backdrop-filter` the capsule is
+   opaque and readable; taps, drags, and vertical page scroll all still work.
+10. Inset path: confirm the effective bottom inset is applied once. Capacitor
+    8.6 injects `--safe-area-inset-bottom` below WebView 140 and passes
+    `env(safe-area-inset-bottom)` through with `viewport-fit=cover` at 140+;
+    the shared CSS reads the injected value first and never adds both.
+
+If CSS insets prove insufficient, stop and open a separate native follow-up
+recording the exact reproduction, the System WebView version, and a minimal
+inset bridge proposal with rollback; do not modify `MainActivity` back
+handling, network security, or WebView navigation as part of a tabbar change.

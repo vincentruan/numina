@@ -1128,7 +1128,7 @@ onUnmounted(() => {
 
 .input-box {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: calc(var(--liquid-nav-occupied) + var(--liquid-nav-gap));
   left: 0;
   right: 0;
   width: 100%;
@@ -1223,7 +1223,7 @@ onUnmounted(() => {
 }
 
 .input-box.is-expanded .chat-textarea {
-  height: calc(66vh - 120px - env(safe-area-inset-bottom));
+  height: calc(66vh - 120px - var(--liquid-nav-gap) - var(--liquid-nav-safe-area));
   min-height: 150px;
 }
 
@@ -1711,7 +1711,7 @@ onUnmounted(() => {
 /* ── Responsive (375px) ── */
 @media (max-width: 375px) {
   .input-box {
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom)) 12px;
+    padding: 8px 12px;
   }
 
   .input-box.welcome-mode {

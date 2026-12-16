@@ -56,7 +56,7 @@ onMounted(() => {
 <style scoped>
 .main-layout {
   min-height: 100vh;
-  padding-bottom: calc(50px + env(safe-area-inset-bottom));
+  padding-bottom: var(--liquid-nav-reserve);
   background-color: var(--bg-secondary);
 }
 
@@ -74,7 +74,7 @@ onMounted(() => {
 
 .install-prompt {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   left: 0;
   right: 0;
   z-index: 2000;

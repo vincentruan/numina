@@ -1,16 +1,39 @@
 <template>
-  <van-tabbar :model-value="activeTab" class="app-tabbar" :z-index="1000" @change="onTabChange">
-    <van-tabbar-item name="dashboard" data-tab="dashboard" icon="chart-trending-o">{{ t('nav.dashboard') }}</van-tabbar-item>
-    <van-tabbar-item name="finance" data-tab="finance" icon="balance-o">{{ t('nav.finance') }}</van-tabbar-item>
-    <van-tabbar-item name="ai" data-tab="ai" :aria-label="t('settings.aiAssistant')">
-      <template #icon="{ active: isActive }">
-        <AIBrainIcon :active="isActive" />
-      </template>
-      {{ t('nav.ai') }}
-    </van-tabbar-item>
-    <van-tabbar-item v-if="isAdult" name="baby" data-tab="baby" icon="friends-o">{{ t('nav.baby') }}</van-tabbar-item>
-    <van-tabbar-item name="settings" data-tab="settings" icon="setting-o">{{ t('nav.settings') }}</van-tabbar-item>
-  </van-tabbar>
+  <div
+    ref="shellRef"
+    class="liquid-tabbar-shell app-tabbar"
+    :class="{ 'is-pressed': isPressed, 'is-compact': isCompact }"
+  >
+    <div
+      class="liquid-tabbar-lens"
+      :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
+      aria-hidden="true"
+      :style="lensStyle"
+    />
+    <van-tabbar
+      :model-value="activeTab"
+      :fixed="false"
+      :border="false"
+      :placeholder="false"
+      :safe-area-inset-bottom="false"
+      @change="onTabChange"
+    >
+      <van-tabbar-item
+        v-for="tab in visibleTabs"
+        :key="tab.name"
+        :ref="(el) => setItemRef(tab.name, el)"
+        :name="tab.name"
+        :data-tab="tab.name"
+        :icon="tab.icon"
+        :aria-label="tab.ariaLabel"
+      >
+        <template v-if="tab.name === 'ai'" #icon="{ active: isActive }">
+          <AIBrainIcon :active="isActive" />
+        </template>
+        {{ t(tab.label) }}
+      </van-tabbar-item>
+    </van-tabbar>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -18,6 +41,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useLiquidTabbar } from '@numina/shared/liquid-tabbar'
 import AIBrainIcon from './AIBrainIcon.vue'
 
 const { t } = useI18n()
@@ -35,7 +59,7 @@ const activeTab = computed(() => {
   if (path === '/baby' || path.startsWith('/baby/')) return 'baby'
   if (path.startsWith('/blind-box/')) return 'baby'
   if (path === '/chore-approvals') return 'baby'
-  // KTD-2: finance hub covers assets/liabilities/wishes groups (path-prefix match,
+  // finance hub covers assets/liabilities/wishes groups (path-prefix match,
   // covers all sub-routes incl. params). All three list paths now live under finance.
   if (path.startsWith('/assets') || path.startsWith('/liabilities')) return 'finance'
   if (path.startsWith('/finance')) return 'finance'
@@ -45,6 +69,30 @@ const activeTab = computed(() => {
   return 'dashboard'
 })
 
+const TABS = [
+  { name: 'dashboard', icon: 'chart-trending-o', label: 'nav.dashboard' },
+  { name: 'finance', icon: 'balance-o', label: 'nav.finance' },
+  { name: 'ai', icon: '', label: 'nav.ai' },
+  { name: 'baby', icon: 'friends-o', label: 'nav.baby', adultOnly: true },
+  { name: 'settings', icon: 'setting-o', label: 'nav.settings' },
+] as const
+
+interface MainTab {
+  name: string
+  icon: string
+  label: string
+  ariaLabel?: string
+}
+
+const visibleNames = computed(() => visibleTabs.value.map((tab) => tab.name))
+
+const visibleTabs = computed<MainTab[]>(() =>
+  TABS.filter((tab) => !('adultOnly' in tab && tab.adultOnly) || isAdult.value).map((tab) => ({
+    ...tab,
+    ariaLabel: tab.name === 'ai' ? t('settings.aiAssistant') : undefined,
+  })),
+)
+
 const tabToRoute: Record<string, string> = {
   dashboard: '/',
   finance: '/finance',
@@ -53,37 +101,41 @@ const tabToRoute: Record<string, string> = {
   ai: '/ai',
 }
 
-function onTabChange(name: string | number) {
-  if (typeof name !== 'string') return
+function navigateToTab(name: string) {
   const target = tabToRoute[name]
   if (target && route.path !== target) {
-    router.push(target)
+    // Guard redirects/aborts reject; the route stays the source of truth, so
+    // swallow the rejection instead of raising an unhandled navigation error.
+    void router.push(target).catch(() => {})
   }
+}
+
+// Scroll minimize is enabled only on first-level long-list pages whose real
+// scroll owner (document) was verified; complex pages stay excluded.
+const SCROLL_MINIMIZE_ROUTES = new Set(['/', '/finance'])
+
+const routeKey = computed(() => route.fullPath)
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
+  useLiquidTabbar({
+    activeName: activeTab,
+    visibleNames,
+    onSelect: navigateToTab,
+    allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
+    routeKey,
+    watchOverlays: true,
+  })
+
+function onTabChange(name: string | number) {
+  if (typeof name !== 'string') return
+  navigateToTab(name)
 }
 </script>
 
 <style scoped>
-/* Force all tab items to share width equally regardless of count.
-   Also pin position:fixed/bottom:0 to override Vant's .van-hairline--top-bottom
-   which sets position:relative (same specificity, loses CSS cascade battle when
-   Vant CSS loads after scoped styles). See hairline root-cause analysis. */
-.app-tabbar :deep(.van-tabbar),
-.app-tabbar {
-  display: flex;
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  z-index: 1000 !important;
-}
 .app-tabbar :deep(.van-tabbar-item) {
   flex: 1;
   min-width: 0;
   padding: 0 2px;
-}
-.app-tabbar :deep(.van-tabbar-item__text) {
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 </style>

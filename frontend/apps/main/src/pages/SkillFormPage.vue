@@ -290,7 +290,7 @@ onMounted(async () => {
 
 .bottom-bar {
   position: fixed;
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  bottom: var(--liquid-nav-occupied);
   left: 0;
   right: 0;
   padding: 12px 16px;

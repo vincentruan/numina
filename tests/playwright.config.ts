@@ -22,5 +22,15 @@ export default defineConfig({
         viewport: { width: 390, height: 844 },
       },
     },
+    {
+      // WebKit runs only the standalone tabbar spec (no backend needed).
+      // The remaining specs stay Chromium-only; see tests/AGENTS.md.
+      name: 'webkit',
+      testMatch: /floating-tabbar\.spec\.ts/,
+      use: {
+        ...devices['Desktop Safari'],
+        viewport: { width: 390, height: 844 },
+      },
+    },
   ],
 })

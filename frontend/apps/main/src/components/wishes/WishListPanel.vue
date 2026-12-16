@@ -951,7 +951,7 @@ defineExpose({
 .fab {
   position: fixed;
   right: 16px;
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: calc(var(--liquid-nav-occupied) + 4px);
   width: 52px;
   height: 52px;
   border-radius: 50%;

@@ -35,6 +35,8 @@ pnpm exec playwright test --config=tests/visual/visual.config.ts
 
 - New E2E specs go in `tests/e2e/`, shell scripts in `tests/e2e/scripts/`
 - Screenshot outputs (`.png`) are `.gitignore`-excluded — do not commit
+- Playwright projects: `chromium` (all specs) and `webkit` (only the standalone `floating-tabbar.spec.ts`, which needs no backend). Run `--project=webkit`; if the WebKit browser binary is not installed, report those cases as **unverified** — never as passed.
+- Shared spec helpers live in `tests/lib/` (e.g. `tabbar-harness.ts` for the floating-tabbar specs).
 - Backend tests live in `server/tests/` (see [`server/AGENTS.md`](../server/AGENTS.md) §Quality Commands)
 
 ## Solutions (Test/Seed Lessons Learned)

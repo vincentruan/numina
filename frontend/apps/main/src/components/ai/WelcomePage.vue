@@ -206,7 +206,7 @@ function cardAriaLabel(q: ResolvedWelcomeQuestion): string {
   /* Leave room for the fixed-bottom InputBox (~160px) + safe area.
      Hero sits roughly in the upper-middle third of the viewport. */
   justify-content: flex-start;
-  padding: max(48px, 10vh) 20px 180px;
+  padding: max(48px, 10vh) 20px calc(180px + var(--liquid-nav-gap));
   min-height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
@@ -579,7 +579,7 @@ function cardAriaLabel(q: ResolvedWelcomeQuestion): string {
 /* ── Responsive (375px) ── */
 @media (max-width: 375px) {
   .welcome-page {
-    padding: 36px 16px 160px;
+    padding: 36px 16px calc(160px + var(--liquid-nav-gap));
   }
   .logo-wrap {
     width: 60px;

@@ -11,3 +11,4 @@ Auth utilities for the Numina server monorepo. Provides JWT revocation (database
 | `cleanup_expired_revoked_tokens` | function | Deletes expired revocation records — called by the scheduler worker |
 | `frontend_auth` | subpackage | FastAPI auth dependencies for user-facing endpoints |
 | `service_auth` | subpackage | Agent JWT auth via `agent_jwt.py` for service-to-service calls |
+| `direct_dispatch` | module | Dependency-free R1 guard for frontend direct dispatch of backend-only apps |

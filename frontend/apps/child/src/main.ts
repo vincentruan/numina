@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import 'vant/lib/index.css'
 import '@vant/touch-emulator'
 import 'virtual:svg-icons-register'
+import '@numina/shared/liquid-tabbar/liquid-tabbar.css'
 import './assets/clay.css'
 // SW registration — PWA service worker
 import './register-sw'
