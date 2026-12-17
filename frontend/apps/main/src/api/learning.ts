@@ -324,7 +324,7 @@ export async function getAiReviewStatus(childId: string): Promise<AiReviewStatus
 // --- Cluster Map types (parent view of child's cluster territories) ---
 
 export interface ClusterResponse {
-  id: string
+  id: string | null
   subject: string
   domain: string
   age_range_start: number | null

@@ -1000,7 +1000,7 @@ export default {
       chemistry: 'Chemistry',
       biology: 'Biology',
       physics: 'Physics',
-      politics: 'Ethics',
+      politics: 'Politics',
       life_skills: 'Life Skills',
       history: 'History',
       geography: 'Geography',

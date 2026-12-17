@@ -212,6 +212,7 @@ import {
   getTopicIndex,
   refreshTopicIndex,
   getSubjectDependencies,
+  sourceTaxonomyForLocale,
   type TopicResponse,
   type TopicIndexRow,
   type DependencyEdge,
@@ -232,6 +233,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { noRecordsSvg } from '@numina/assets/empty-states'
 import { getContinentTheme } from '@/data/continentThemes'
 import { domainLabel } from '@/utils/domainLabel'
+import { useLocale } from '@/utils/locale'
 
 const { t, locale } = useI18n()
 const { topicDisplayName, topicDescription } = useLocalizedTopic()
@@ -601,7 +603,14 @@ function loadSubjectTopics(subject: string): Promise<void> {
   const ids = progressList.value
     .filter((p) => p.subject === subject)
     .map((p) => p.topic_id)
-  const task = getTopicsBatch(ids)
+  // Pin the taxonomy the map is rendering (UI locale) — the same one the
+  // subject tabs and clusters come from. Without it the batch defaults to the
+  // child's stored language and returns nothing for a subject that only exists
+  // in the other taxonomy.
+  const task = getTopicsBatch(
+    ids,
+    sourceTaxonomyForLocale(useLocale().currentLocale.value),
+  )
     .then((topics) => {
       const next = new Map(topicMap.value)
       for (const topic of topics) next.set(topic.id, topic)
@@ -697,7 +706,10 @@ const edgesBySubject = ref<Map<string, DependencyEdge[]>>(new Map())
 async function loadDependenciesFor(subject: string) {
   if (!subject || edgesBySubject.value.has(subject)) return
   try {
-    const edges = await getSubjectDependencies(subject)
+    const edges = await getSubjectDependencies(
+      subject,
+      sourceTaxonomyForLocale(useLocale().currentLocale.value),
+    )
     const next = new Map(edgesBySubject.value)
     next.set(subject, edges)
     edgesBySubject.value = next

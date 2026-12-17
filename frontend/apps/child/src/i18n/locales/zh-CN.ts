@@ -1200,7 +1200,7 @@ export default {
       chemistry: '化学',
       biology: '生物',
       physics: '物理',
-      politics: '道法',
+      politics: '政治',
       life_skills: '生活技能',
       history: '历史',
       geography: '地理',

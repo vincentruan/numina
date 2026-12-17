@@ -206,7 +206,12 @@ export async function getMyLearningMapIndex(): Promise<
     age_group?: string | null
   }>
 > {
-  const res = await http.get('/child/learning/map/index')
+  // Pin the taxonomy the map is rendering (UI locale), matching getTopicIndex
+  // and getClusters. Deriving it from the stored child.language instead would
+  // drop every progress row of a subject that only exists in the other taxonomy.
+  const res = await http.get('/child/learning/map/index', {
+    params: { source_taxonomy: sourceTaxonomyForLocale(useLocale().currentLocale.value) },
+  })
   return res.data
 }
 
@@ -440,7 +445,7 @@ export async function getMyPath(pathId: string): Promise<PathResponse> {
 // --- Cluster Map types (U2) ---
 
 export interface ClusterResponse {
-  id: string
+  id: string | null
   subject: string
   domain: string
   age_range_start: number | null
@@ -459,16 +464,32 @@ export interface BridgeResponse {
   max_confidence: number
 }
 
-export async function getClusters(subject?: string): Promise<ClusterResponse[]> {
+/** Clusters for the taxonomy the map is rendering.
+ *
+ *  The subject tabs come from `getTopicIndex`, which resolves the taxonomy from
+ *  the UI locale. Clusters must resolve the same way: the child's stored
+ *  `language` can differ from the locale they are browsing in, and every
+ *  subject that exists only in the other taxonomy would read as empty. */
+export async function getClusters(
+  subject?: string,
+  sourceTaxonomy?: 'beijing' | 'os-taxonomy',
+): Promise<ClusterResponse[]> {
+  const taxonomy =
+    sourceTaxonomy ?? sourceTaxonomyForLocale(useLocale().currentLocale.value)
   const res = await http.get('/child/learning/clusters', {
-    params: subject ? { subject } : {},
+    params: { ...(subject ? { subject } : {}), source_taxonomy: taxonomy },
   })
   return res.data
 }
 
-export async function getBridges(subject?: string): Promise<BridgeResponse[]> {
+export async function getBridges(
+  subject?: string,
+  sourceTaxonomy?: 'beijing' | 'os-taxonomy',
+): Promise<BridgeResponse[]> {
+  const taxonomy =
+    sourceTaxonomy ?? sourceTaxonomyForLocale(useLocale().currentLocale.value)
   const res = await http.get('/child/learning/bridges', {
-    params: subject ? { subject } : {},
+    params: { ...(subject ? { subject } : {}), source_taxonomy: taxonomy },
   })
   return res.data
 }

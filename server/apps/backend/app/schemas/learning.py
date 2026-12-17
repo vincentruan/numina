@@ -115,7 +115,8 @@ class DependencyEdgeResponse(SnowflakeBase):
 
 
 class ClusterResponse(SnowflakeBase):
-    id: int
+    # None for a territory derived from topics that has no authored cluster row.
+    id: int | None
     subject: str
     domain: str
     age_range_start: int | None

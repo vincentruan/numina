@@ -364,11 +364,32 @@ def list_clusters_with_topic_counts(
         topic_count_q = topic_count_q.filter(
             LearningTopic.source_taxonomy == effective_taxonomy
         )
+    if subject:
+        topic_count_q = topic_count_q.filter(LearningTopic.subject == subject)
     topic_count_q = topic_count_q.group_by(
         LearningTopic.subject, LearningTopic.domain, LearningTopic.age_group
     )
     counts = {
         (r.subject, r.domain, r.age_group): r.topic_count for r in topic_count_q.all()
+    }
+    age_q = (
+        db.query(
+            LearningTopic.subject,
+            LearningTopic.domain,
+            LearningTopic.age_group,
+            sa_func.min(LearningTopic.age_range_start).label("first_age"),
+        )
+        .filter(LearningTopic.deprecated.is_(False))
+    )
+    if effective_taxonomy:
+        age_q = age_q.filter(LearningTopic.source_taxonomy == effective_taxonomy)
+    if subject:
+        age_q = age_q.filter(LearningTopic.subject == subject)
+    first_age = {
+        (r.subject, r.domain, r.age_group): r.first_age
+        for r in age_q.group_by(
+            LearningTopic.subject, LearningTopic.domain, LearningTopic.age_group
+        ).all()
     }
 
     clusters = list_clusters(db, subject=subject, source_taxonomy=effective_taxonomy)
@@ -408,7 +429,25 @@ def list_clusters_with_topic_counts(
         elif not existing["summary"] and c.summary:
             existing["summary"] = c.summary
 
-    return list(collapsed.values())
+    # clusters.json covers only five subjects (and not every domain in
+    # them), while the Beijing taxonomy has twenty-one. Every territory the
+    # authors never described would otherwise be missing, and a subject made
+    # only of such territories reads as empty in the list and ocean views.
+    # Derive a row for each topic territory that has no authored cluster.
+    synthesized = [
+        {
+            "id": None,
+            "subject": subject,
+            "domain": domain,
+            "age_range_start": first_age.get((subject, domain, age_group)),
+            "age_group": age_group,
+            "summary": "",
+            "topic_count": count,
+        }
+        for (subject, domain, age_group), count in counts.items()
+        if (subject, domain, age_group) not in collapsed
+    ]
+    return list(collapsed.values()) + synthesized
 
 
 def list_subjects(

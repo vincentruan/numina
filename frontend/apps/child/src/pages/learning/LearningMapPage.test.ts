@@ -362,8 +362,9 @@ describe('LearningMapPage — ocean preview and exploration wiring (R6, R8, R11)
     // Descended: the ocean now receives the selected subject
     const props = ocean.props() as unknown as { selectedSubject: string }
     expect(props.selectedSubject).toBe('science')
-    // Dependencies were loaded for the subject (R9)
-    expect(mockGetSubjectDependencies).toHaveBeenCalledWith('science')
+    // Dependencies were loaded for the subject (R9), pinned to the taxonomy
+    // the map is rendering (UI locale — zh-CN in tests → beijing).
+    expect(mockGetSubjectDependencies).toHaveBeenCalledWith('science', 'beijing')
   })
 
   it('double-tap descend passes dependency edges down for the constellation (R9)', async () => {

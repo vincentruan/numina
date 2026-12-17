@@ -54,6 +54,7 @@ from apps.backend.app.services.learning.recommendation_service import (
     generate_recommendation_path,
 )
 from apps.backend.app.services.learning.topic_service import (
+    SourceTaxonomy,
     get_cross_subject_bridges,
     get_effective_source_taxonomy,
     list_clusters_with_topic_counts,
@@ -127,6 +128,7 @@ def my_knowledge_map(
 
 @router.get("/map/index", response_model=list[MapIndexItem])
 def my_knowledge_map_index(
+    source_taxonomy: SourceTaxonomy | None = Query(None),
     db: Session = Depends(get_db),
     child: User = Depends(get_current_child_user),
 ):
@@ -138,8 +140,11 @@ def my_knowledge_map_index(
     heavy ``ProgressResponse`` fields (evidence, standards,
     assessment_prompt, ability_dimensions_score, …) that drive the
     original ``/map`` payload well above 3G budgets.
+
+    ``source_taxonomy`` lets the client pin the taxonomy the map is rendering;
+    it defaults to the child's stored language.
     """
-    taxonomy = get_effective_source_taxonomy(db, child.language)
+    taxonomy = source_taxonomy or get_effective_source_taxonomy(db, child.language)
     rows = (
         db.query(
             LearningTopic.id,
@@ -173,11 +178,19 @@ def my_knowledge_map_index(
 @router.get("/clusters", response_model=list[ClusterResponse])
 def list_my_clusters(
     subject: str | None = Query(None),
+    source_taxonomy: SourceTaxonomy | None = Query(None),
     db: Session = Depends(get_db),
     child: User = Depends(get_current_child_user),
 ):
-    """List clusters enriched with topic counts for the child's taxonomy."""
-    taxonomy = get_effective_source_taxonomy(db, child.language)
+    """List clusters enriched with topic counts for the child's taxonomy.
+
+    ``source_taxonomy`` lets the client pin the taxonomy it is rendering. The
+    child app's subject tabs come from ``/learning/topics/index``, which the
+    client resolves from the *UI locale*; deriving clusters from the stored
+    ``child.language`` instead would leave every subject that only exists in
+    the other taxonomy (e.g. Beijing art/biology) empty.
+    """
+    taxonomy = source_taxonomy or get_effective_source_taxonomy(db, child.language)
     return list_clusters_with_topic_counts(
         db, subject=subject, source_taxonomy=taxonomy
     )
@@ -208,11 +221,16 @@ def my_castle_index(
 @router.get("/bridges", response_model=list[BridgeResponse])
 def list_my_bridges(
     subject: str | None = Query(None),
+    source_taxonomy: SourceTaxonomy | None = Query(None),
     db: Session = Depends(get_db),
     child: User = Depends(get_current_child_user),
 ):
-    """List cross-subject bridge edges between cluster domains."""
-    taxonomy = get_effective_source_taxonomy(db, child.language)
+    """List cross-subject bridge edges between cluster domains.
+
+    ``source_taxonomy`` mirrors ``/clusters`` so both views stay on the
+    taxonomy the client is actually rendering.
+    """
+    taxonomy = source_taxonomy or get_effective_source_taxonomy(db, child.language)
     return get_cross_subject_bridges(db, source_taxonomy=taxonomy, subject=subject)
 
 

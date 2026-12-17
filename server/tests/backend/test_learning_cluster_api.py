@@ -171,6 +171,32 @@ class TestListClusters:
         data = resp.json()["data"]
         assert data == []
 
+    def test_explicit_taxonomy_overrides_stored_language(
+        self, client, child_auth_headers, seed_data
+    ):
+        """The map renders the taxonomy its tabs came from, so the client can pin it.
+
+        The child's stored ``language`` decides the default, but the subject
+        tabs come from ``/learning/topics/index``, which the client resolves
+        from the UI locale. Without the override, a subject that exists only in
+        the other taxonomy reads as empty.
+        """
+        # seed_data creates Beijing clusters; the test child's language is
+        # zh-CN, so ask explicitly for the taxonomy with no clusters.
+        resp = client.get(
+            "/api/v1/child/learning/clusters?subject=mathematics&source_taxonomy=os-taxonomy",
+            headers=child_auth_headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["data"] == []
+
+        resp = client.get(
+            "/api/v1/child/learning/clusters?subject=mathematics&source_taxonomy=beijing",
+            headers=child_auth_headers,
+        )
+        domains = [c["domain"] for c in resp.json()["data"]]
+        assert "Addition" in domains
+
     def test_taxonomy_filtering(self, client, child_auth_headers, seed_data, db):
         """Clusters from a different taxonomy should not appear."""
         _make_cluster(db, subject="mathematics", domain="Alien", source_taxonomy="os-taxonomy")
@@ -183,6 +209,58 @@ class TestListClusters:
         assert "Alien" not in domains
         # beijing clusters from seed_data should appear
         assert "Addition" in domains
+
+    def test_synthesizes_clusters_for_subjects_without_authored_rows(
+        self, client, child_auth_headers, seed_data, db
+    ):
+        """A Beijing subject with topics but no clusters.json rows must not read as empty.
+
+        clusters.json only covers five subjects; the other sixteen Beijing
+        subjects have topics and no cluster rows, so the list/ocean views
+        showed an empty state for them.
+        """
+        _make_topic(
+            db, key="bio-cells", subject="biology", domain="Cell Biology",
+            source_taxonomy="beijing",
+        )
+        _make_topic(
+            db, key="bio-cells-2", subject="biology", domain="Cell Biology",
+            source_taxonomy="beijing", age_group="high",
+        )
+        db.commit()
+
+        resp = client.get(
+            "/api/v1/child/learning/clusters?subject=biology",
+            headers=child_auth_headers,
+        )
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert [(c["domain"], c["age_group"], c["topic_count"]) for c in data] == [
+            ("Cell Biology", "high", 1),
+            ("Cell Biology", "mid", 1),
+        ]
+        assert all(c["id"] is None for c in data)
+
+    def test_synthesized_clusters_fill_missing_domain_in_authored_subject(
+        self, client, child_auth_headers, seed_data, db
+    ):
+        """Authored subjects get gaps filled too; authored rows keep id and summary."""
+        _make_topic(
+            db, key="math-algebra", subject="mathematics", domain="Algebra",
+            source_taxonomy="beijing",
+        )
+        db.commit()
+
+        resp = client.get(
+            "/api/v1/child/learning/clusters?subject=mathematics",
+            headers=child_auth_headers,
+        )
+        data = resp.json()["data"]
+        by_domain = {c["domain"]: c for c in data}
+        assert by_domain["Algebra"]["id"] is None
+        assert by_domain["Algebra"]["topic_count"] == 1
+        assert by_domain["Addition"]["id"] is not None
+        assert by_domain["Addition"]["summary"] == "Addition cluster"
 
 
 # ---------------------------------------------------------------------------

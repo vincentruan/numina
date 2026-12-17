@@ -19,7 +19,7 @@ interface ProgressLike {
 }
 
 interface ClusterLike {
-  id: string
+  id: string | null
   subject: string
   domain: string
   age_range_start: number | null
