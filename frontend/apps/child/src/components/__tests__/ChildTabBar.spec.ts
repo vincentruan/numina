@@ -151,8 +151,9 @@ describe('ChildTabBar', () => {
       routeState.path = '/tasks'
       const wrapper = mount(ChildTabBar, { global: { stubs } })
       const style = await settle(wrapper)
-      // tasks is the third tab: 5 + 2*72 minus the shell's 5px padding = 144.
-      expect(style).toContain('translateX(144px)')
+      // tasks is the third tab: 5px padding + 2*72 = 149, measured from the
+      // shell's padding box (the box the lens is positioned from).
+      expect(style).toContain('translateX(149px)')
       expect(style).toContain('width: 72px')
     })
 
@@ -160,10 +161,10 @@ describe('ChildTabBar', () => {
       stubItemRects()
       const wrapper = mount(ChildTabBar, { global: { stubs } })
       await settle(wrapper)
-      expect(await settle(wrapper)).toContain('translateX(0px)')
+      expect(await settle(wrapper)).toContain('translateX(5px)')
 
       routeState.path = '/ledger'
-      expect(await settle(wrapper)).toContain('translateX(288px)')
+      expect(await settle(wrapper)).toContain('translateX(293px)')
     })
 
     it('falls back to the home tab on an unknown route', async () => {
@@ -174,7 +175,7 @@ describe('ChildTabBar', () => {
       // The router catch-all sends unknown paths to home, and the tabbar
       // maps any unrecognised prefix to home as well.
       routeState.path = '/something-unknown'
-      expect(await settle(wrapper)).toContain('translateX(0px)')
+      expect(await settle(wrapper)).toContain('translateX(5px)')
       expect(wrapper.findComponent({ name: 'VanTabbar' }).props('modelValue')).toBe('home')
     })
   })

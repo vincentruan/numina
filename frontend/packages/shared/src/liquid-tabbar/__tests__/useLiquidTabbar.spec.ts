@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import { useLiquidTabbar } from '../useLiquidTabbar'
 
 // happy-dom reports zero-size rects, so geometry is stubbed per item width.
+const originalGetComputedStyle = globalThis.getComputedStyle
 function stubRects(unit: number) {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement,
@@ -97,6 +98,83 @@ describe('useLiquidTabbar', () => {
     const lens = wrapper.find('.liquid-tabbar-lens')
     expect(lens.attributes('style')).toContain('translateX(200px)')
     expect(lens.attributes('style')).toContain('width: 100px')
+    wrapper.unmount()
+  })
+
+  it('aligns the lens with the item through shell border and padding', async () => {
+    const border = 1
+    const padding = 5
+    const unit = 80
+    const itemsLeft = border + padding
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const isShell = this.classList.contains('liquid-tabbar-shell')
+      const left = isShell ? 0 : itemsLeft + Number(this.dataset.x ?? 0) * unit
+      const rect = {
+        top: 0,
+        bottom: 64,
+        left,
+        width: isShell ? 3 * unit + border * 2 + padding * 2 : unit,
+        height: 64,
+      }
+      return { ...rect, right: left + rect.width, toJSON: () => rect } as DOMRect
+    })
+    vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((el: Element) => {
+      if (el instanceof HTMLElement && el.classList.contains('liquid-tabbar-shell')) {
+        return { borderLeftWidth: `${border}px`, paddingLeft: `${padding}px` } as CSSStyleDeclaration
+      }
+      return originalGetComputedStyle(el)
+    })
+
+    const wrapper = mountHarness({ names: ['a', 'b', 'c'], active: 'b' })
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    // Item b starts at 86px; the lens starts at the shell's padding edge (1px).
+    expect(wrapper.find('.liquid-tabbar-lens').attributes('style')).toContain('translateX(85px)')
+    wrapper.unmount()
+  })
+
+  it('lets a caller override the lens geometry for a hero tab', async () => {
+    stubRects(80)
+    const getLensShape = vi.fn((name: string) =>
+      name === 'b'
+        ? { width: 54, offsetX: 13, height: 54, top: '5px', round: true }
+        : null,
+    )
+    const HeroHarness = defineComponent({
+      setup() {
+        const activeName = computed(() => 'b')
+        const visibleNames = computed<readonly string[]>(() => ['a', 'b', 'c'])
+        const liquid = useLiquidTabbar({ activeName, visibleNames, getLensShape })
+        return () =>
+          h('div', { ref: liquid.shellRef, class: 'liquid-tabbar-shell' }, [
+            h('div', {
+              class: ['liquid-tabbar-lens', { 'is-visible': liquid.isLensVisible.value, 'is-round': liquid.isLensRound.value }],
+              style: liquid.lensStyle.value,
+            }),
+            h('div', { class: 'van-tabbar' }, ['a', 'b', 'c'].map((name) =>
+              h('div', {
+                ref: (el: unknown) => liquid.setItemRef(name, el),
+                class: 'van-tabbar-item',
+                'data-x': name === 'b' ? '1' : '0',
+              }),
+            )),
+          ])
+      },
+    })
+    const wrapper = mount(HeroHarness)
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    const lens = wrapper.find('.liquid-tabbar-lens')
+    expect(getLensShape).toHaveBeenCalledWith('b', expect.anything(), expect.anything())
+    expect(lens.attributes('style')).toContain('translateX(93px)')
+    expect(lens.attributes('style')).toContain('width: 54px')
+    expect(lens.attributes('style')).toContain('height: 54px')
+    expect(lens.attributes('style')).toContain('top: 5px')
+    expect(lens.classes()).toContain('is-round')
     wrapper.unmount()
   })
 

@@ -41,6 +41,7 @@ export interface LiquidTabListState {
   lensStyle: Ref<Record<string, string>>
   isLensVisible: Ref<boolean>
   isLensSettled: Ref<boolean>
+  isLensRound: Ref<boolean>
   phase: Ref<LiquidTabbarPhase>
   isPressed: Ref<boolean>
   isCompact: Ref<boolean>
@@ -49,23 +50,47 @@ export interface LiquidTabListState {
 
 interface Bounds { left: number; width: number }
 
+export interface LiquidLensShape {
+  /** Lens width override for the selected tab. */
+  width: number
+  /** Horizontal inset from the item's own left edge. */
+  offsetX: number
+  /** Optional absolute lens height; ordinary tabs keep the shared CSS box. */
+  height?: number
+  /** Optional absolute top override; ordinary tabs keep the shared CSS box. */
+  top?: string
+  /** Marks the selected lens as circular; only the hero AI tab uses this. */
+  round?: boolean
+}
+
+export interface LiquidLensOptions {
+  /** Overrides the measured item width for a selected tab (e.g. the hero AI entry). */
+  getLensShape?: (name: string, item: HTMLElement, shell: HTMLElement) => LiquidLensShape | null
+}
+
 function getBounds(container: HTMLElement, item: HTMLElement): Bounds | null {
   const containerRect = container.getBoundingClientRect()
   const itemRect = item.getBoundingClientRect()
   if (!containerRect.width || !itemRect.width || !itemRect.height) return null
+  // An absolutely positioned lens is laid out from the shell's padding edge
+  // (inside its border), so the transform must use that as its origin. Items
+  // start inside the padding, giving the first item a reliable 5px offset.
+  const borderLeft = Number.parseFloat(getComputedStyle(container).borderLeftWidth) || 0
+  const paddingBoxLeft = containerRect.left + borderLeft
   return {
-    left: itemRect.left - containerRect.left,
+    left: itemRect.left - paddingBoxLeft,
     width: itemRect.width,
   }
 }
 
-export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListState {
+export function useLiquidTabbar(options: LiquidTabListOptions & LiquidLensOptions): LiquidTabListState {
   const shellRef = ref<HTMLElement | null>(null)
   const itemRefs = ref<Record<string, HTMLElement>>({})
   const lensStyle = ref<Record<string, string>>({})
   const isLensVisible = ref(false)
   // True once a real position has been measured; the lens only animates after this.
   const isLensSettled = ref(false)
+  const isLensRound = ref(false)
   const phase = ref<LiquidTabbarPhase>('idle')
   const isPressed = ref(false)
   const isCompact = ref(false)
@@ -135,22 +160,30 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     })
   }
 
+  function resetLensStyle() {
+    lensStyle.value = { transform: 'translateX(0)', width: '0px', height: '0px' }
+  }
+
   function hideLens() {
     isLensVisible.value = false
     isLensSettled.value = false
-    lensStyle.value = { transform: 'translateX(0)', width: '0px' }
+    isLensRound.value = false
+    resetLensStyle()
   }
 
-  function placeLens(bounds: Bounds, padding: number) {
+  function placeLens(bounds: Bounds, shape: LiquidLensShape | null) {
     lensStyle.value = {
-      transform: `translateX(${Math.max(0, bounds.left - padding)}px)`,
-      width: `${bounds.width}px`,
+      transform: `translateX(${Math.max(0, bounds.left + (shape?.offsetX ?? 0))}px)`,
+      width: shape ? `${shape.width}px` : `${bounds.width}px`,
+      height: shape?.height === undefined ? '' : `${shape.height}px`,
+      top: shape?.top ?? 'var(--liquid-nav-padding)',
     }
+    isLensRound.value = shape?.round ?? false
     isLensVisible.value = true
     if (isLensSettled.value) return
     // The first placement jumps straight into place. Animation switches on
-    // one frame later, so the browser never sees this placement as a transition
-    // from width 0. The frame is tracked so cleanup can cancel it.
+    // one frame later, so the browser never sees this as a transition from
+    // width 0.
     scheduleSettle()
   }
 
@@ -166,14 +199,15 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
       hideLens()
       return
     }
-    const nav = shell.querySelector<HTMLElement>('.van-tabbar') ?? shell
-    const bounds = getBounds(nav, item)
+    // Measure against the shell's padding edge, the origin used by the
+    // absolutely positioned lens. The nav lives inside that padding box.
+    const bounds = getBounds(shell, item)
     if (!bounds) {
       hideLens()
       return
     }
-    const padding = Number.parseFloat(getComputedStyle(shell).paddingLeft) || 0
-    placeLens(bounds, padding)
+    const shape = options.getLensShape?.(selected, item, shell) ?? null
+    placeLens(bounds, shape)
   }
 
   function scheduleLens() {
@@ -399,6 +433,7 @@ export function useLiquidTabbar(options: LiquidTabListOptions): LiquidTabListSta
     lensStyle,
     isLensVisible,
     isLensSettled,
+    isLensRound,
     phase,
     isPressed,
     isCompact,

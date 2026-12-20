@@ -27,29 +27,50 @@
   isolation: isolate;
   pointer-events: auto;
   color: var(--liquid-nav-text, var(--text-primary, #0a0a0a));
-  background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.92));
-  border: 1px solid var(--liquid-nav-border, rgba(255, 255, 255, 0.78));
-  box-shadow: 0 18px 42px var(--liquid-nav-shadow, rgba(12, 16, 32, 0.18)), inset 0 1px 0 var(--liquid-nav-highlight, rgba(255, 255, 255, 0.9)), inset 0 -1px 0 var(--liquid-nav-inner-shadow, rgba(1, 1, 32, 0.06));
+  /* One translucent sheet only. The tint lives in ::before, so the shell itself
+     stays transparent and never stacks a second layer of white on top of it —
+     stacked fills were what made the capsule read as opaque plastic. */
+  background: transparent;
+  border: 0;
+  box-shadow: 0 12px 34px var(--liquid-nav-shadow, rgba(1, 1, 32, 0.20));
   overflow: hidden;
 }
 
+/* The glass body: a faint tint with the specular sheen laid over it. Two
+   gradients in one layer, so the tint is never doubled. */
 .liquid-tabbar-shell::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--liquid-nav-fill, rgba(255, 255, 255, 0.58));
+  /* The tint is a colour and the sheen is an image: they cannot share one
+     `background` layer list (a colour there is dropped), so keep them apart. */
+  background-color: var(--liquid-nav-fill, rgba(255, 255, 255, 0.50));
+  background-image: var(--liquid-nav-sheen, linear-gradient(155deg, rgba(255, 255, 255, 0.22), transparent 46%, rgba(255, 255, 255, 0.06)));
   pointer-events: none;
 }
 
+/* The edge highlight that sells the thickness: a 1px gradient ring, brightest
+   where the light hits the top-left, fading through the middle and picking up
+   again at the bottom-right. A flat 1px border cannot do this. */
 .liquid-tabbar-shell::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--liquid-nav-sheen, linear-gradient(135deg, rgba(255, 255, 255, 0.42), transparent 46%, rgba(255, 255, 255, 0.16)));
+  padding: 1px;
+  background: var(--liquid-nav-rim, linear-gradient(160deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.45) 20%,
+    rgba(255, 255, 255, 0.10) 46%,
+    rgba(255, 255, 255, 0.06) 62%,
+    rgba(255, 255, 255, 0.55) 100%));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
   pointer-events: none;
 }
 
@@ -117,14 +138,42 @@
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-tabbar-shell {
-    background: var(--liquid-nav-fill, rgba(255, 255, 255, 0.58));
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
+    /* Blur alone greys the backdrop, so lift saturation and brightness the way
+       a real pane of glass does and let the colour come through. The tint stays
+       in ::before, which is why the shell background is left transparent here. */
+    background: transparent;
+    -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.08);
+    backdrop-filter: blur(28px) saturate(190%) brightness(1.08);
+  }
+}
+
+/* Without a blur there is no backdrop to show, so fall back to an opaque sheet
+   and drop the rim that would otherwise outline nothing. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-tabbar-shell {
+    background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.94));
+  }
+  .liquid-tabbar-shell::before {
+    background: none;
+  }
+  .liquid-tabbar-shell::after {
+    background: none;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .liquid-tabbar-shell {
+    background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.96));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .liquid-tabbar-shell::before {
+    background: none;
+  }
+  .liquid-tabbar-shell::after {
+    background: none;
+  }
+  .liquid-tabbar-lens {
     background: var(--liquid-nav-fallback, rgba(255, 255, 255, 0.96));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -142,15 +191,51 @@
    pointer input, so taps always reach the Vant item underneath. */
 .liquid-tabbar-lens {
   position: absolute;
+  left: 0;
   top: var(--liquid-nav-padding);
   bottom: var(--liquid-nav-padding);
-  left: 0;
   width: 0;
   border-radius: 9999px;
-  background: var(--liquid-nav-lens, rgba(1, 1, 32, 0.08));
-  box-shadow: inset 0 1px 0 var(--liquid-nav-highlight, rgba(255, 255, 255, 0.9));
+  /* A second, thinner sheet of glass sitting on the bar: faint tint, its own
+     blur, and a top highlight so it reads as raised rather than painted on. */
+  background: var(--liquid-nav-lens, rgba(255, 255, 255, 0.30));
+  box-shadow:
+    inset 0 0.5px 0 var(--liquid-nav-highlight, rgba(255, 255, 255, 0.95)),
+    inset 0 -0.5px 0 var(--liquid-nav-inner-shadow, rgba(1, 1, 32, 0.05)),
+    0 2px 8px var(--liquid-nav-lens-shadow, rgba(1, 1, 32, 0.10)),
+    0 6px 16px var(--liquid-nav-lens-shadow, rgba(1, 1, 32, 0.08));
   opacity: 0;
   pointer-events: none;
+}
+
+/* Top specular falloff inside the lens. */
+.liquid-tabbar-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--liquid-nav-lens-sheen, rgba(255, 255, 255, 0.34)), transparent 52%);
+  pointer-events: none;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-tabbar-lens {
+    -webkit-backdrop-filter: blur(10px) saturate(200%) brightness(1.10);
+    backdrop-filter: blur(10px) saturate(200%) brightness(1.10);
+  }
+}
+
+/* A selected hero tab can use a tighter, rounded lens (the AI entry turns
+   the pill into a circle around its logo). The shell itself stays put. */
+.liquid-tabbar-shell:has(.app-tabbar__item--icon-only) {
+  overflow: visible;
+}
+
+.liquid-tabbar-shell:has(.app-tabbar__item--icon-only)::before,
+.liquid-tabbar-shell:has(.app-tabbar__item--icon-only)::after {
+  inset: 0;
+  overflow: hidden;
+  clip-path: inset(0 round 9999px);
 }
 
 /* Scroll minimize only shrinks the capsule visually; the layout keeps the
@@ -171,9 +256,19 @@
   opacity: 1;
 }
 
+/* Only the hero AI entry uses a circular lens. Ordinary tabs keep the shared
+   pill geometry above. */
+.liquid-tabbar-lens.is-round {
+  border-radius: 50%;
+}
+
 .liquid-tabbar-lens.is-settled {
-  transition: transform 360ms cubic-bezier(0.2, 0.85, 0.3, 1.12), width 360ms cubic-bezier(0.2, 0.85, 0.3, 1.12);
-  will-change: transform, width;
+  transition:
+    transform 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    width 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    top 420ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, width, height, top;
 }
 
 /* While pressed or dragging, the lens follows the pointer directly; no settle transition. */

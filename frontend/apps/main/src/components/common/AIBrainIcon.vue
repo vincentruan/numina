@@ -53,10 +53,11 @@ defineProps<{
   
   /* 3D flat design effect (Neumorphism / Raised style) */
   background: linear-gradient(135deg, #ffffff 0%, #e8ecf2 100%);
-  box-shadow: 
-    0 4px 10px rgba(0, 0, 0, 0.08),
-    inset 0 4px 6px rgba(255, 255, 255, 1),
-    inset 0 -2px 5px rgba(200, 205, 215, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(1, 1, 32, 0.05),
+    0 2px 8px rgba(1, 1, 32, 0.10),
+    0 6px 16px rgba(1, 1, 32, 0.08);
   border: 1px solid rgba(0, 0, 0, 0.02);
   
   color: #7d7e80;
@@ -88,9 +89,10 @@ defineProps<{
 .ai-button-wrapper.active .ai-button-3d {
   background: linear-gradient(135deg, #fff5f3 0%, #ffe8e3 100%);
   box-shadow:
-    0 4px 12px rgba(255, 119, 89, 0.2),
-    inset 0 4px 6px rgba(255, 255, 255, 1),
-    inset 0 -2px 5px rgba(255, 119, 89, 0.08);
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 119, 89, 0.08),
+    0 2px 8px rgba(255, 119, 89, 0.10),
+    0 6px 16px rgba(255, 119, 89, 0.08);
   color: var(--color-coral);
   transform: translateY(-2px) scale(1.05);
   border: 1px solid rgba(255, 119, 89, 0.15);

@@ -6,7 +6,7 @@
   >
     <div
       class="liquid-tabbar-lens"
-      :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled }"
+      :class="{ 'is-visible': isLensVisible, 'is-settled': isLensSettled, 'is-round': isLensRound }"
       aria-hidden="true"
       :style="lensStyle"
     />
@@ -26,11 +26,12 @@
         :data-tab="tab.name"
         :icon="tab.icon"
         :aria-label="tab.ariaLabel"
+        :class="{ 'app-tabbar__item--icon-only': tab.name === 'ai' }"
       >
         <template v-if="tab.name === 'ai'" #icon="{ active: isActive }">
           <AIBrainIcon :active="isActive" />
         </template>
-        {{ t(tab.label) }}
+        <template v-if="tab.name !== 'ai'">{{ t(tab.label) }}</template>
       </van-tabbar-item>
     </van-tabbar>
   </div>
@@ -116,7 +117,32 @@ const SCROLL_MINIMIZE_ROUTES = new Set(['/', '/finance'])
 
 const routeKey = computed(() => route.fullPath)
 
-const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact, setItemRef } =
+const AI_LENS_SIZE = 70
+
+function getAILensShape(name: string, item: HTMLElement, shell: HTMLElement) {
+  if (name !== 'ai') return null
+  // bounds.left is already relative to the shell padding edge. Measure the
+  // glyph centre in the same coordinate system, then remove bounds.left from
+  // the final offset so placeLens does not count it twice.
+  const glyph = item.querySelector<HTMLElement>('.ai-button-3d') ?? item
+  const glyphRect = glyph.getBoundingClientRect()
+  const itemRect = item.getBoundingClientRect()
+  const shellRect = shell.getBoundingClientRect()
+  const borderLeft = Number.parseFloat(getComputedStyle(shell).borderLeftWidth) || 0
+  const boundsLeft = itemRect.left - (shellRect.left + borderLeft)
+  const target = glyphRect.left + glyphRect.width / 2 - (shellRect.left + borderLeft) - AI_LENS_SIZE / 2
+  return {
+    width: AI_LENS_SIZE,
+    offsetX: target - boundsLeft,
+    height: AI_LENS_SIZE,
+    // Grow the 70px circle around the glyph centre. The glyph is smaller than
+    // the lens, so move the lens top up by half the size difference.
+    top: `${glyphRect.top - shellRect.top - (AI_LENS_SIZE - glyphRect.height) / 2}px`,
+    round: true,
+  }
+}
+
+const { shellRef, lensStyle, isLensVisible, isLensSettled, isLensRound, isPressed, isCompact, setItemRef } =
   useLiquidTabbar({
     activeName: activeTab,
     visibleNames,
@@ -124,6 +150,7 @@ const { shellRef, lensStyle, isLensVisible, isLensSettled, isPressed, isCompact,
     allowScrollMinimize: () => SCROLL_MINIMIZE_ROUTES.has(route.path),
     routeKey,
     watchOverlays: true,
+    getLensShape: getAILensShape,
   })
 
 function onTabChange(name: string | number) {
@@ -137,5 +164,37 @@ function onTabChange(name: string | number) {
   flex: 1;
   min-width: 0;
   padding: 0 2px;
+}
+
+/* The AI entry is the primary action: its glyph spans the capsule's full
+   height and rises slightly above it, while the glass capsule and its page
+   clearance stay at the shared 64px geometry. */
+.app-tabbar :deep(.app-tabbar__item--icon-only .van-tabbar-item__icon) {
+  margin-bottom: 0;
+  overflow: visible;
+}
+.app-tabbar :deep(.app-tabbar__item--icon-only .van-tabbar-item__text) {
+  display: none;
+}
+.app-tabbar :deep(.app-tabbar__item--icon-only .van-tabbar-item__icon > *) {
+  margin-top: -6px;
+}
+.app-tabbar :deep(.ai-button-wrapper) {
+  transform: none;
+}
+.app-tabbar :deep(.ai-button-3d) {
+  width: var(--liquid-nav-height);
+  height: var(--liquid-nav-height);
+  padding: 9px;
+}
+.app-tabbar :deep(.ai-icon-svg.fg-icon) {
+  width: calc(var(--liquid-nav-height) - 22px);
+  height: calc(var(--liquid-nav-height) - 22px);
+}
+.app-tabbar :deep(.ai-button-wrapper.active .ai-button-3d) {
+  transform: none;
+}
+.app-tabbar :deep(.ai-button-wrapper.active .fg-icon) {
+  transform: translate(-50%, -50%);
 }
 </style>
