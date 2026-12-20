@@ -15,7 +15,7 @@ const BACKGROUNDS = {
 
 /** The visual spec renders the lens already placed on the second tab. */
 function open(page: Parameters<typeof openHarness>[0], harness: Omit<Parameters<typeof openHarness>[1], 'withPlacedLens'>) {
-  return openHarness(page, { ...harness, withPlacedLens: true }, 250)
+  return openHarness(page, { ...harness, withPlacedLens: true, heroAI: true }, 250)
 }
 
 test.describe('floating tabbar visuals', () => {

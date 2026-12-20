@@ -162,17 +162,28 @@
   --color-action-primary-active: #0d0d10;
 
   /* Floating liquid-glass tabbar material tokens */
-  --liquid-nav-fill: rgba(255, 255, 255, 0.58);
+  /* Faint tint only: the backdrop supplies the colour, so anything heavier
+     turns the capsule into opaque plastic. */
+  --liquid-nav-fill: rgba(255, 255, 255, 0.50);
   --liquid-nav-fallback: rgba(255, 255, 255, 0.94);
-  --liquid-nav-border: rgba(255, 255, 255, 0.72);
-  --liquid-nav-highlight: rgba(255, 255, 255, 0.9);
-  --liquid-nav-inner-shadow: rgba(1, 1, 32, 0.08);
-  --liquid-nav-shadow: rgba(1, 1, 32, 0.18);
-  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 46%, rgba(189, 187, 255, 0.18));
+  --liquid-nav-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.22), transparent 46%, rgba(189, 187, 255, 0.06));
+  /* The rim is a gradient: bright top-left, fading through the sides, catching
+     light again at the bottom-right. */
+  --liquid-nav-rim: linear-gradient(160deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.45) 20%,
+    rgba(255, 255, 255, 0.10) 46%,
+    rgba(255, 255, 255, 0.06) 62%,
+    rgba(255, 255, 255, 0.55) 100%);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.95);
+  --liquid-nav-inner-shadow: rgba(1, 1, 32, 0.05);
+  --liquid-nav-shadow: rgba(1, 1, 32, 0.20);
   --liquid-nav-text: #0a0a0a;
-  --liquid-nav-inactive: #616161;
+  --liquid-nav-inactive: #5f5f66;
   --liquid-nav-active: var(--van-primary-color);
-  --liquid-nav-lens: rgba(1, 1, 32, 0.08);
+  --liquid-nav-lens: rgba(255, 255, 255, 0.30);
+  --liquid-nav-lens-sheen: rgba(255, 255, 255, 0.34);
+  --liquid-nav-lens-shadow: rgba(1, 1, 32, 0.10);
 }
 
 [data-theme='dark'] {
@@ -239,17 +250,24 @@
   --ceremony-shadow: rgba(0, 0, 0, 0.4);
   --ceremony-doc-bg: #1a1a2e;
 
-  --liquid-nav-fill: rgba(18, 18, 42, 0.62);
+  --liquid-nav-fill: rgba(16, 16, 38, 0.46);
   --liquid-nav-fallback: rgba(18, 18, 42, 0.96);
-  --liquid-nav-border: rgba(255, 255, 255, 0.16);
-  --liquid-nav-highlight: rgba(255, 255, 255, 0.18);
-  --liquid-nav-inner-shadow: rgba(0, 0, 0, 0.32);
-  --liquid-nav-shadow: rgba(0, 0, 0, 0.42);
-  --liquid-nav-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.12), transparent 48%, rgba(189, 187, 255, 0.12));
+  --liquid-nav-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.12), transparent 46%, rgba(189, 187, 255, 0.05));
+  --liquid-nav-rim: linear-gradient(160deg,
+    rgba(255, 255, 255, 0.40) 0%,
+    rgba(255, 255, 255, 0.16) 20%,
+    rgba(255, 255, 255, 0.05) 46%,
+    rgba(255, 255, 255, 0.03) 62%,
+    rgba(255, 255, 255, 0.20) 100%);
+  --liquid-nav-highlight: rgba(255, 255, 255, 0.26);
+  --liquid-nav-inner-shadow: rgba(0, 0, 0, 0.30);
+  --liquid-nav-shadow: rgba(0, 0, 0, 0.44);
   --liquid-nav-text: #f5f5f5;
   --liquid-nav-inactive: #c8c8d0;
   --liquid-nav-active: var(--van-primary-color);
-  --liquid-nav-lens: rgba(255, 255, 255, 0.12);
+  --liquid-nav-lens: rgba(255, 255, 255, 0.13);
+  --liquid-nav-lens-sheen: rgba(255, 255, 255, 0.10);
+  --liquid-nav-lens-shadow: rgba(0, 0, 0, 0.28);
 }
 
 /* ── Vant Toast / Notify theme ── */

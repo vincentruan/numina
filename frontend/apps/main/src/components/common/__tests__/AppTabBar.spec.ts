@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick, reactive } from 'vue'
@@ -113,6 +115,43 @@ describe('AppTabBar (U6)', () => {
     }
   })
 
+  it('renders no label text for the AI item, whose SVG already reads AI', () => {
+    userRef.user = { role: 'owner' }
+    const wrapper = mount(AppTabBar, { global: { stubs } })
+    const item = (name: string) => wrapper.findAll('.van-tabbar-item').find((n) => n.attributes('data-name') === name)
+    // Every other tab keeps its translated label...
+    expect(item('dashboard')?.text()).toContain('nav.dashboard')
+    expect(item('settings')?.text()).toContain('nav.settings')
+    // ...while the AI item renders the icon only, so the 52px content box
+    // cannot clip a label the glyph already carries.
+    expect(item('ai')?.text()).toBe('')
+    expect(item('ai')?.classes()).toContain('app-tabbar__item--icon-only')
+  })
+
+  it('keeps the selected lens transition active for normal tab changes', () => {
+    const cssSource = readFileSync(resolve(__dirname, '../../../../../../packages/shared/src/liquid-tabbar/liquid-tabbar.css'), 'utf8')
+    expect(cssSource).toMatch(/\.liquid-tabbar-lens\.is-settled\s*\{[^}]*transition:\s*transform\s+420ms/s)
+    // The only transition:none for a settled lens must be scoped to an
+    // active press/drag; the unconditional rule was what killed the flow.
+    const noneRules = cssSource.match(/[^}]*\.liquid-tabbar-lens\.is-settled\s*\{[^}]*transition:\s*none[^}]*\}/gs) ?? []
+    expect(noneRules).toHaveLength(1)
+    expect(noneRules[0]).toContain('.liquid-tabbar-shell.is-pressed')
+  })
+
+  it('renders the AI logo as a capsule-height hero and shrinks the lens to a circle', () => {
+    // happy-dom has no layout, so assert the contract in the component source:
+    // the AI glyph fills the 64px capsule, rises 6px above it, and the selected
+    // lens becomes a circle around the glyph rather than a wide tab pill.
+    const vueSource = readFileSync(resolve(__dirname, '../AppTabBar.vue'), 'utf8')
+    // Rules are written as `:deep(...)`, so allow the closing paren.
+    expect(vueSource).toMatch(/\.ai-button-3d\)?\s*\{[^}]*width:\s*var\(--liquid-nav-height\);[^}]*height:\s*var\(--liquid-nav-height\);/s)
+    expect(vueSource).toMatch(/\.app-tabbar__item--icon-only \.van-tabbar-item__icon > \*\)?\s*\{[^}]*margin-top:\s*-6px;/s)
+    expect(vueSource).toMatch(/\.app-tabbar__item--icon-only \.van-tabbar-item__text\)?\s*\{[^}]*display:\s*none;/s)
+    expect(vueSource).toMatch(/AI_LENS_SIZE\s*=\s*70/)
+    expect(vueSource).toMatch(/round:\s*true/)
+    expect(vueSource).toMatch(/getLensShape:\s*getAILensShape/)
+  })
+
   it('highlights dashboard on / and ai on /ai/*', () => {
     userRef.user = { role: 'member' }
     routeState.path = '/'
@@ -151,15 +190,16 @@ describe('AppTabBar (U6)', () => {
       await nextTick()
       await Promise.resolve()
       expect(lensStyle(wrapper)).toContain('translateX(')
-      // finance is the second tab: offset 5 + 80 minus the shell padding 5 = 80.
-      expect(lensStyle(wrapper)).toContain('translateX(80px)')
+      // finance is the second tab: the lens origin is the shell's padding
+      // box (1px inside its border), and item 2 starts 85px further in.
+      expect(lensStyle(wrapper)).toContain('translateX(85px)')
 
       for (const path of ['/assets/123', '/wishes/7', '/liabilities/9', '/travel/5']) {
         routeState.path = path
         await nextTick()
         await Promise.resolve()
         expect(wrapper.findComponent({ name: 'VanTabbar' }).props('modelValue')).toBe('finance')
-        expect(lensStyle(wrapper)).toContain('translateX(80px)')
+        expect(lensStyle(wrapper)).toContain('translateX(85px)')
       }
       rects.mockRestore()
     })
@@ -171,13 +211,18 @@ describe('AppTabBar (U6)', () => {
       const wrapper = mount(AppTabBar, { global: { stubs } })
       await nextTick()
       await Promise.resolve()
-      // settings is the fifth of five tabs: 5 + 4*80 - 5 = 320.
-      expect(lensStyle(wrapper)).toContain('translateX(320px)')
+      // settings is the fifth of five tabs: padding box + 4*80.
+      expect(lensStyle(wrapper)).toContain('translateX(325px)')
 
       routeState.path = '/ai/chat'
       await nextTick()
       await Promise.resolve()
-      expect(lensStyle(wrapper)).toContain('translateX(160px)')
+      // The AI entry keeps the lens centred on its item but tightens it from
+      // the 80px tab pill into the single 70px circular selected lens.
+      expect(lensStyle(wrapper)).toContain('translateX(170px)')
+      expect(lensStyle(wrapper)).toContain('width: 70px')
+      expect(lensStyle(wrapper)).toContain('height: 70px')
+      expect(lensStyle(wrapper)).toContain('top: -9px')
     })
 
     it('hides the lens when the module is rendered without a matching tab', async () => {
@@ -199,15 +244,15 @@ describe('AppTabBar (U6)', () => {
       routeState.path = '/settings'
       await nextTick()
       await Promise.resolve()
-      expect(lensStyle(wrapper)).toContain('translateX(320px)')
+      expect(lensStyle(wrapper)).toContain('translateX(325px)')
 
       userRef.user = { role: 'child' }
       await nextTick()
       await Promise.resolve()
-      // With baby hidden, settings is the fourth of four tabs: 5 + 3*80 - 5 = 240.
+      // With baby hidden, settings is the fourth of four tabs.
       expect(wrapper.findAll('.van-tabbar-item').map((n) => n.attributes('data-name')))
         .toEqual(['dashboard', 'finance', 'ai', 'settings'])
-      expect(lensStyle(wrapper)).toContain('translateX(240px)')
+      expect(lensStyle(wrapper)).toContain('translateX(245px)')
     })
 
     it('keeps the lens on the real route when navigation is rejected', async () => {
@@ -218,7 +263,7 @@ describe('AppTabBar (U6)', () => {
       const wrapper = mount(AppTabBar, { global: { stubs } })
       await nextTick()
       await Promise.resolve()
-      expect(lensStyle(wrapper)).toContain('translateX(0px)')
+      expect(lensStyle(wrapper)).toContain('translateX(5px)')
 
       // The user taps finance, but the router rejects the navigation, so the
       // route never changes. The lens must not move to the tapped tab.
@@ -228,7 +273,7 @@ describe('AppTabBar (U6)', () => {
       await Promise.resolve()
       expect(pushMock).toHaveBeenCalledWith('/finance')
       expect(routeState.path).toBe('/')
-      expect(lensStyle(wrapper)).toContain('translateX(0px)')
+      expect(lensStyle(wrapper)).toContain('translateX(5px)')
     })
   })
 

@@ -74,13 +74,99 @@ test.describe('floating tabbar theme and material', () => {
             lensPointer: getComputedStyle(lens).pointerEvents,
           }
         })
-        expect(out.backdrop).toContain('blur(20px)')
+        expect(out.backdrop).toContain('blur(28px)')
         expect(out.activeBg).toBe('rgba(0, 0, 0, 0)')
         expect(out.lensPointer).toBe('none')
         expect(out.lensBg).not.toBe('rgba(0, 0, 0, 0)')
       })
     }
   }
+})
+
+test.describe('floating tabbar fallback and lens geometry', () => {
+  test('uses an opaque fallback when backdrop-filter is unsupported', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await open(page, { app: 'main', dark: false, disableBackdropFilter: true })
+    const out = await page.evaluate(() => {
+      const shell = document.querySelector('.liquid-tabbar-shell') as HTMLElement
+      const before = getComputedStyle(shell, '::before')
+      const after = getComputedStyle(shell, '::after')
+      return {
+        backdrop: getComputedStyle(shell).backdropFilter,
+        shellBg: getComputedStyle(shell).backgroundColor,
+        tint: before.backgroundColor,
+        rim: after.backgroundImage,
+      }
+    })
+    expect(out.backdrop).toBe('none')
+    expect(out.shellBg).toBe('rgba(255, 255, 255, 0.94)')
+    expect(out.tint).toBe('rgba(0, 0, 0, 0)')
+    expect(out.rim).toBe('none')
+  })
+
+  test('aligns the lens within the shell border and padding', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await open(page, { app: 'main', dark: false, withPlacedLens: true })
+    const lens = await page.evaluate(() => {
+      const shell = document.querySelector('.liquid-tabbar-shell') as HTMLElement
+      const items = shell.querySelectorAll<HTMLElement>('.van-tabbar-item')
+      const target = items[1].getBoundingClientRect()
+      const placed = shell.querySelector<HTMLElement>('.liquid-tabbar-lens')!.getBoundingClientRect()
+      return { delta: Math.round(placed.left - target.left), widthDelta: Math.round(placed.width - target.width) }
+    })
+    // Math.round can yield -0, and Object.is(-0, 0) is false; compare magnitude.
+    expect(Math.abs(lens.delta)).toBe(0)
+    // Visual regression snapshots use the same 72px lens width; live geometry
+    // can differ by a fraction because real items flex to the capsule width.
+    expect(lens.widthDelta).toBeLessThanOrEqual(2)
+  })
+})
+
+test.describe('floating tabbar lens transition', () => {
+  test('settles the lens through a transition on a normal tab change', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await open(page, { app: 'main', dark: false, interactiveLens: true })
+
+    const before = await page.evaluate(() => {
+      const lens = document.querySelector('.liquid-tabbar-lens') as HTMLElement
+      const cs = getComputedStyle(lens)
+      return { transition: cs.transitionProperty, duration: cs.transitionDuration }
+    })
+    expect(before.transition).toContain('transform')
+    expect(before.duration).toContain('0.42s')
+
+    await page.locator('.van-tabbar-item').nth(1).click()
+    // The 420ms settle is the point: assert the route-final position only
+    // after the droplet has had time to land.
+    await page.waitForTimeout(500)
+    const after = await page.evaluate(() => {
+      const shell = document.querySelector('.liquid-tabbar-shell') as HTMLElement
+      const lens = shell.querySelector('.liquid-tabbar-lens') as HTMLElement
+      const targetTab = shell.querySelectorAll<HTMLElement>('.van-tabbar-item')[1]
+      const rect = lens.getBoundingClientRect()
+      return {
+        transition: getComputedStyle(lens).transitionDuration,
+        active: targetTab.classList.contains('van-tabbar-item--active'),
+        delta: Math.round(rect.left - targetTab.getBoundingClientRect().left),
+      }
+    })
+    expect(after.transition).toContain('0.42s')
+    expect(after.active).toBe(true)
+    expect(Math.abs(after.delta)).toBeLessThanOrEqual(2)
+  })
+
+  test('keeps the lens transition disabled while pressed for direct drag tracking', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await open(page, { app: 'main', dark: false })
+    const transition = await page.evaluate(() => {
+      const shell = document.querySelector('.liquid-tabbar-shell') as HTMLElement
+      shell.classList.add('is-pressed')
+      const lens = shell.querySelector('.liquid-tabbar-lens') as HTMLElement
+      lens.classList.add('is-settled')
+      return getComputedStyle(lens).transitionDuration
+    })
+    expect(transition).toBe('0s')
+  })
 })
 
 test.describe('floating tabbar insets and compact state', () => {
