@@ -493,22 +493,6 @@ def internal_half_open_result(
     return adapter.record_half_open_result(body.success, db)
 
 
-@router.get("/ai/enabled-families")
-def internal_get_enabled_families(
-    db: Session = Depends(get_db),
-    _family_id: str = Depends(verify_agent_token),
-):
-    """返回所有已开启 AI 功能的家庭 ID 列表（定时任务使用）。
-
-    注意：verify_agent_token 要求 X-Family-Id header，定时任务调用时传入任意有效 family_id 即可。
-    实际返回所有 Family.ai_enabled=true 的家庭，不受 family_id 过滤。
-    """
-    from apps.backend.app.models.family import Family
-
-    rows = db.query(Family.id).filter(Family.ai_enabled.is_(True)).all()
-    return [r.id for r in rows]
-
-
 @router.get("/skill-registry/{family_id}")
 def get_skill_registry(
     family_id: str,
@@ -979,6 +963,24 @@ def verify_system_token(
         raise AppError(ErrorCode.AUTH_INVALID_CREDENTIALS, details="Invalid token type")
 
     return True
+
+
+@router.get("/ai/enabled-families")
+def internal_get_enabled_families(
+    db: Session = Depends(get_db),
+    _auth: bool = Depends(verify_system_token),
+):
+    """返回所有已开启 AI 功能的家庭 ID 列表（定时任务使用）。
+
+    系统级端点，不使用 verify_agent_token：跨家庭枚举没有单一租户上下文，
+    与 scheduler_worker 的系统级调用一致，使用 system token 鉴权。
+    """
+    from apps.backend.app.models.family import Family
+
+    rows = db.query(Family.id).filter(Family.ai_enabled.is_(True)).all()
+    # EnvelopeResponse cannot infer key names for bare int list items; serialize
+    # Snowflake IDs explicitly so the agent never receives numeric IDs.
+    return [str(r.id) for r in rows]
 
 
 @router.post("/ai/auto-generate-reports")

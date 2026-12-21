@@ -111,3 +111,71 @@ async def test_generate_weekly_literacy_reports_skips_empty_child_id():
         await generate_weekly_literacy_reports()
 
     assert mock_gen.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_weekly_cron_enumerates_families_through_real_client():
+    """The cron enumerates families via the real client (mocked HTTP layer).
+
+    Regression: the job previously hit /internal/ai/enabled-families with an
+    agent token for family "0" and no X-Family-Id, failing every Sunday with
+    422. The enumeration must use the system token and no family header while
+    per-family calls keep their tenant-bound agent headers.
+    """
+    from unittest.mock import AsyncMock, MagicMock
+
+    from apps.agent.app.scheduler import generate_weekly_literacy_reports
+
+    families_resp = MagicMock()
+    families_resp.json.return_value = {"code": "OK", "message": "", "data": ["1001"]}
+    families_resp.raise_for_status.return_value = None
+
+    children_resp = MagicMock()
+    children_resp.json.return_value = {
+        "code": "OK",
+        "message": "",
+        "data": [{"child_id": "2001", "display_name": "小宝"}],
+    }
+    children_resp.raise_for_status.return_value = None
+
+    report_resp = MagicMock()
+    report_resp.json.return_value = {"code": "OK", "message": "", "data": {"status": "ready"}}
+    report_resp.raise_for_status.return_value = None
+
+    calls: list[tuple[str, str, dict]] = []
+
+    def _make_client(method: str, response: MagicMock):
+        async def _call(url: str, **kwargs):
+            calls.append((method, url, kwargs.get("headers", {})))
+            return response
+
+        client = AsyncMock()
+        setattr(client, method, AsyncMock(side_effect=_call))
+        client.__aenter__ = AsyncMock(return_value=client)
+        client.__aexit__ = AsyncMock(return_value=False)
+        return client
+
+    clients = [
+        _make_client("get", families_resp),
+        _make_client("get", children_resp),
+        _make_client("post", report_resp),
+    ]
+
+    with patch(
+        "apps.agent.core.backend_client.httpx.AsyncClient", side_effect=clients
+    ), patch(
+        "apps.agent.app.scheduler.asyncio.sleep",
+        new_callable=AsyncMock,
+    ):
+        await generate_weekly_literacy_reports()
+
+    assert len(calls) == 3
+    method, url, headers = calls[0]
+    assert method == "get"
+    assert url == "/api/v1/internal/ai/enabled-families"
+    assert "X-Family-Id" not in headers
+    assert headers["Authorization"].startswith("Bearer ")
+
+    # Per-family calls stay tenant-scoped with the enumerated family's ID.
+    for _method, _url, family_headers in calls[1:]:
+        assert family_headers["X-Family-Id"] == "1001"
