@@ -116,6 +116,39 @@ class TestGenerateTempConfig:
         with pytest.raises(FileNotFoundError):
             _generate_temp_config("/nonexistent/path", ai_config)
 
+    def test_temp_config_not_created_in_system_temp_dir(
+        self, base_config_dir, ai_config, tmp_path, monkeypatch
+    ):
+        """Temp config must live under durable DATA_ROOT, not the OS temp dir.
+
+        Regression: configs created via tempfile.mkdtemp() in the system temp
+        dir were purged by macOS periodic cleanup after 3 days while the cached
+        DeerFlowClient kept referencing the now-deleted path, causing
+        ``FileNotFoundError: Config file specified by param `config_path` not
+        found`` on later runs.
+        """
+        from apps.agent.app.config import settings
+
+        system_tmp = tmp_path / "system-tmp"
+        system_tmp.mkdir()
+        data_root = tmp_path / "data-root"
+        data_root.mkdir()
+        workspaces_root = tmp_path / "workspaces"
+        workspaces_root.mkdir()
+
+        monkeypatch.setattr(settings, "DATA_ROOT", str(data_root))
+        monkeypatch.setattr(settings, "AGENT_DATA_DIR", str(workspaces_root))
+        monkeypatch.setattr(tempfile, "tempdir", str(system_tmp))
+
+        temp_config = _generate_temp_config(base_config_dir, ai_config, family_id="family_1")
+
+        # Simulate OS periodic temp cleanup deleting the system temp tree.
+        shutil.rmtree(system_tmp, ignore_errors=True)
+        system_tmp.mkdir()
+
+        assert temp_config.exists(), "config file was deleted with OS temp cleanup"
+        assert temp_config.is_relative_to(data_root)
+
 
 class TestCheckpointerInjection:
     """Tests that DeerFlowClient receives an explicit checkpointer for multi-turn memory."""

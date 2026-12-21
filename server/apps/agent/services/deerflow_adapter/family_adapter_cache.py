@@ -881,8 +881,15 @@ def _generate_temp_config(
     web_search_mcp = ai_config.get("web_search_mcp_servers", [])
     _inject_web_search(config, ai_config, mcp_servers, web_search_mcp)
 
-    # Write temp YAML config
-    temp_dir = Path(tempfile.mkdtemp(prefix="deerflow_config_"))
+    # Write temp YAML config under DATA_ROOT (durable) instead of the OS
+    # temp dir: the client keeps reading this path on every stream, but OS
+    # temp cleanup (e.g. macOS dirhelper, 3-day age) can delete it while the
+    # adapter is still cached -> "config_path not found" on later runs.
+    from apps.agent.app.config import settings
+
+    temp_root = Path(settings.DATA_ROOT) / "runtime" / "deerflow-configs"
+    temp_root.mkdir(parents=True, exist_ok=True)
+    temp_dir = Path(tempfile.mkdtemp(prefix="deerflow_config_", dir=temp_root))
     temp_config_path = temp_dir / "config.yaml"
     with open(temp_config_path, "w", encoding="utf-8") as f:
         yaml.dump(

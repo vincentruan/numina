@@ -460,7 +460,7 @@ def list_practice_sessions(
             SessionListItem(
                 id=s.id,
                 topic_id=s.topic_id,
-                topic_name=topic.name if topic else "",
+                topic_name=(topic.name or "") if topic else "",
                 topic_name_zh=topic.name_zh if topic else None,
                 session_mode=s.session_mode,
                 total_score=s.total_score,

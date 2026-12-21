@@ -287,7 +287,7 @@ def get_weak_topics(
         results.append(
             {
                 "topic_id": row.topic_id,
-                "topic_name": topic.name if topic else "",
+                "topic_name": (topic.name or "") if topic else "",
                 "topic_name_zh": topic.name_zh if topic else None,
                 "total_attempts": row.total,
                 "correct_attempts": correct,
@@ -362,7 +362,7 @@ def get_session_detail(db: Session, session_id: int, child_id: int) -> dict | No
     return {
         "id": session.id,
         "topic_id": session.topic_id,
-        "topic_name": topic.name if topic else "",
+        "topic_name": (topic.name or "") if topic else "",
         "topic_name_zh": topic.name_zh if topic else None,
         "session_mode": session.session_mode,
         "total_score": session.total_score,

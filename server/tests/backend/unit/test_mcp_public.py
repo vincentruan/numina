@@ -181,6 +181,47 @@ class TestPublicMCPMessagesEndpoint:
         )
         assert resp.status_code == 401
 
+    def test_messages_after_session_closed_returns_404(self, client, db):
+        """POST to a session whose SSE stream already closed → 404, not 500."""
+        from uuid import uuid4
+
+        import anyio
+
+        from apps.backend.app.routers import mcp_public
+
+        family, plaintext, _, _ = _create_family_with_token(db, allow_external=True)
+        db.commit()
+
+        session_id = uuid4()
+        transport = mcp_public._get_public_transport()
+        send_stream, receive_stream = anyio.create_memory_object_stream(0)
+        send_stream.close()
+        transport._read_stream_writers[session_id] = send_stream
+        try:
+            resp = client.post(
+                f"/api/v1/mcp/public/messages?session_id={session_id.hex}",
+                headers={"Authorization": f"Bearer {plaintext}"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            )
+        finally:
+            transport._read_stream_writers.pop(session_id, None)
+            receive_stream.close()
+
+        assert resp.status_code == 404
+        assert resp.text == "Could not find session"
+
+    def test_messages_without_session_id_still_returns_400(self, client, db):
+        """Missing session_id keeps the transport's own 400 contract."""
+        family, plaintext, _, _ = _create_family_with_token(db, allow_external=True)
+        db.commit()
+
+        resp = client.post(
+            "/api/v1/mcp/public/messages",
+            headers={"Authorization": f"Bearer {plaintext}"},
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        )
+        assert resp.status_code == 400
+
 
 class TestToolGating:
     """AE2, AE4 — two-level tool gating for external_token callers."""

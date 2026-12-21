@@ -767,24 +767,23 @@ async def get_family_ai_config(family_id: str) -> dict:
 async def get_ai_enabled_families() -> list[str]:
     """获取所有已开启 AI 功能的家庭 ID 列表（定时任务使用）。
 
-    设计说明：此函数通过 admin endpoint 获取已开启 AI 的家庭 ID 列表，
-    供 scheduler_worker 定时任务使用。当前 admin endpoint 不需要 X-Family-Id，
-    因此不违反租户隔离。
+    系统级查询没有单一租户上下文，因此与 scheduler_worker 一致使用
+    ``create_system_token()`` 调用 ``/internal/ai/enabled-families``，
+    不发送 ``X-Family-Id``。该端点本身不做家庭过滤，返回全量已开启 AI 的家庭。
 
-    未来演进：当 scheduler_worker 需要按家庭维度分别启动独立调度任务时，
-    应为每个家庭创建独立的 BackendClient（注入对应 family_id 的 X-Family-Id），
-    使每个定时任务在正确的租户上下文中运行。
+    后续按家庭操作（如生成识字周报）仍通过 ``_make_headers(family_id)``
+    注入该家庭的 agent token + ``X-Family-Id``，租户隔离不受影响。
     """
-    # 使用独立 client 以应用快速超时（admin endpoint 无需共享池）
+    # 使用独立 client 以应用快速超时（系统级配置查询无需共享池）
     async with httpx.AsyncClient(
         timeout=_CONFIG_TIMEOUT, base_url=settings.BACKEND_BASE_URL, trust_env=False
     ) as client:
-        from packages.security.service_auth.agent_jwt import create_agent_token
+        from packages.security.service_auth.agent_jwt import create_system_token
 
         resp = await client.get(
             "/api/v1/internal/ai/enabled-families",
             headers={
-                "Authorization": f"Bearer {create_agent_token('0')}",
+                "Authorization": f"Bearer {create_system_token()}",
                 "Content-Type": "application/json",
             },
         )

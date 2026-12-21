@@ -117,7 +117,14 @@ def verify_agent_token(
 
 
 def _validate_family_exists(db: Session, family_id: str) -> None:
-    family = db.query(Family).filter(Family.id == int(family_id)).first()
+    try:
+        family_id_int = int(family_id)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Family not found",
+        ) from None
+    family = db.query(Family).filter(Family.id == family_id_int).first()
     if not family:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

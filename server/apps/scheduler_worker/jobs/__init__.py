@@ -788,6 +788,7 @@ async def scheduled_task_poll_job() -> None:
 
     import httpx
 
+    from packages.db.models.family import Family
     from packages.db.models.scheduled_task import ScheduledTask, ScheduledTaskStatus
     from packages.security.service_auth.agent_jwt import create_system_token
 
@@ -810,12 +811,19 @@ async def scheduled_task_poll_job() -> None:
             logger.info("重置 %d 个卡死的运行中任务", stale_count)
 
         now = datetime.now(UTC)
+        # Only families with AI enabled can run these tasks: the backend rejects
+        # every dispatch for a family whose master switch is off with
+        # AI_NOT_ENABLED (403). Dispatching anyway marks the task failed and
+        # reschedules it for the next slot, so the same row is rejected again
+        # every day/week forever. Filtering here skips the doomed call entirely.
         due_tasks = (
             db.query(ScheduledTask)
+            .join(Family, Family.id == ScheduledTask.family_id)
             .filter(
                 ScheduledTask.is_enabled.is_(True),
                 ScheduledTask.next_run_at <= now,
                 ScheduledTask.status != ScheduledTaskStatus.RUNNING,
+                Family.ai_enabled.is_(True),
             )
             .all()
         )

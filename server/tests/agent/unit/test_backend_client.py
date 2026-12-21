@@ -134,3 +134,51 @@ class TestExtractLlmErrorInfo:
         code, _ = _extract_llm_error_info(exc)
         assert code == 403
 
+
+
+class TestGetAiEnabledFamilies:
+    """The weekly cron must enumerate families through the system-level endpoint."""
+
+    @pytest.mark.asyncio
+    async def test_uses_system_token_without_family_header(self):
+        """Uses create_system_token(), not a fabricated agent family_id.
+
+        A fake agent token for family "0" previously caused a 422 (missing
+        X-Family-Id) and would have 404'd even with the header, because no
+        family "0" exists.
+        """
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        import jwt
+
+        from apps.agent.core import backend_client
+        from packages.core.settings import settings
+
+        response = MagicMock()
+        response.json.return_value = {
+            "code": "OK",
+            "message": "",
+            "data": ["1001", "1002"],
+        }
+        response.raise_for_status.return_value = None
+
+        client = AsyncMock()
+        client.get = AsyncMock(return_value=response)
+        client.__aenter__ = AsyncMock(return_value=client)
+        client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch(
+            "apps.agent.core.backend_client.httpx.AsyncClient", return_value=client
+        ):
+            families = await backend_client.get_ai_enabled_families()
+
+        assert families == ["1001", "1002"]
+
+        args, kwargs = client.get.call_args
+        assert args[0] == "/api/v1/internal/ai/enabled-families"
+        headers = kwargs["headers"]
+        assert "X-Family-Id" not in headers
+
+        token = headers["Authorization"].removeprefix("Bearer ")
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        assert payload["type"] == "system"
