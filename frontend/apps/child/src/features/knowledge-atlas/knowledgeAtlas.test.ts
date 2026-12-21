@@ -40,9 +40,11 @@ import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas
 import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
 import {
+  buildDomainSnapshot,
   buildStageSnapshot,
   buildSubjectSnapshot,
   buildTopicSnapshot,
+  domainNodeId,
   resolveTopicKey,
   stageDifficulties,
   subjectKey,
@@ -50,7 +52,15 @@ import {
 import type { AtlasSnapshot } from './types'
 
 const t = ((key: string, params?: Record<string, unknown>) =>
-  key === 'knowledgeAtlas.difficulty' ? `difficulty ${params?.level}` : key) as Parameters<typeof buildSubjectSnapshot>[1]
+  key === 'knowledgeAtlas.difficulty'
+    ? `difficulty ${params?.level}`
+    : key === 'knowledgeAtlas.masteredCount'
+      ? `${params?.mastered}/${params?.total}`
+      : key === 'learning.domains.fractions'
+        ? '分数'
+        : key === 'learning.cluster.otherDomain'
+          ? '其他'
+          : key) as Parameters<typeof buildSubjectSnapshot>[1]
 
 function topicRow(i: number, subject = 'mathematics') {
   return { id: `topic-${i}`, subject, domain: 'fractions', name: null, name_zh: `知识点 ${i}`, age_group: '6-12' }
@@ -119,7 +129,74 @@ describe('Knowledge Atlas adapter (pure business mapping)', () => {
     expect(snapshot.nodes.map((node) => node.progress)).toEqual([1, undefined, 0.25])
   })
 
-  it('builds B with real topic IDs, locked/complete states and a true mastery count', () => {
+  it('groups topics into real domains on B, in first-appearance order, with true counts', () => {
+    const snapshot = buildDomainSnapshot(
+      'mathematics',
+      '数学',
+      [
+        { id: '11', displayName: '分数', domain: 'fractions', masteryLevel: 'mastered', topicKey: 'fraction' },
+        { id: '12', displayName: '小数', domain: 'fractions', masteryLevel: 'available', topicKey: null },
+        { id: '13', displayName: '比的化简', domain: null, masteryLevel: 'locked', topicKey: null },
+      ],
+      t,
+    )
+    // A topic without a domain joins the shared __other__ bucket.
+    expect(snapshot.nodes.map((node) => node.id)).toEqual(['domain:fractions', 'domain:__other__'])
+    expect(snapshot.nodes.map((node) => node.label)).toEqual(['分数', '其他'])
+    // Counts come from the real rows; nothing is invented.
+    expect(snapshot.nodes.map((node) => node.detail)).toEqual(['1/2', '0/1'])
+    expect(snapshot.nodes.map((node) => node.progress)).toEqual([0.5, 0])
+    expect(snapshot.nodes.map((node) => node.status)).toEqual(['available', 'available'])
+    // Domain nodes reuse the parent subject's island art.
+    expect(snapshot.nodes.every((node) => node.artwork === 'subject-math')).toBe(true)
+    expect(snapshot.level).toBe('B')
+    expect(snapshot.key).toBe('atlas:B:mathematics')
+    expect(snapshot.subject).toBe('math')
+    expect(snapshot.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
+  })
+
+  it('keeps domain labels and omits artwork for an unrecognised subject', () => {
+    const snapshot = buildDomainSnapshot(
+      'robotics',
+      '机器人',
+      [{ id: 'r1', displayName: '舵机', domain: 'actuators', masteryLevel: 'available', topicKey: null }],
+      t,
+    )
+    expect(snapshot.nodes[0]).toMatchObject({ id: 'domain:actuators', label: 'actuators' })
+    expect(snapshot.nodes[0].artwork).toBeUndefined()
+  })
+
+  it('derives domain edges only between different, present domains', () => {
+    const snapshot = buildDomainSnapshot(
+      'mathematics',
+      '数学',
+      [
+        { id: '11', displayName: '分数', domain: 'fractions', masteryLevel: 'mastered', topicKey: 'fraction' },
+        { id: '14', displayName: '分数应用', domain: 'fractions', masteryLevel: 'available', topicKey: null },
+        { id: '12', displayName: '小数', domain: 'decimals', masteryLevel: 'available', topicKey: null },
+        { id: '13', displayName: '比的化简', domain: null, masteryLevel: 'locked', topicKey: null },
+      ],
+      t,
+      [
+        { source: 'topic:11', target: 'topic:14' }, // same domain — no domain edge
+        { source: 'topic:11', target: 'topic:12' }, // fractions → decimals
+        { source: 'topic:11', target: 'topic:13' }, // fractions → __other__
+        { source: 'topic:12', target: 'topic:11' }, // the same pair again, reversed
+        { source: 'topic:11', target: 'topic:99' }, // endpoint outside this snapshot
+      ],
+    )
+    expect(snapshot.edges).toEqual([
+      { source: 'domain:fractions', target: 'domain:decimals' },
+      { source: 'domain:fractions', target: 'domain:__other__' },
+    ])
+  })
+
+  it('keeps raw domain strings in node ids so they round-trip through the route', () => {
+    expect(domainNodeId('Grammar & Punctuation')).toBe('domain:Grammar & Punctuation')
+    expect(domainNodeId('__other__')).toBe('domain:__other__')
+  })
+
+  it('builds C with real topic IDs, locked/complete states and a true mastery count', () => {
     const snapshot = buildTopicSnapshot(
       'mathematics',
       '数学',
@@ -130,7 +207,11 @@ describe('Knowledge Atlas adapter (pure business mapping)', () => {
       ],
       t,
       [{ source: 'topic:11', target: 'topic:13' }],
+      'fractions',
     )
+    expect(snapshot.level).toBe('C')
+    expect(snapshot.key).toBe('atlas:C:mathematics:fractions')
+    expect(snapshot.domain).toBe('fractions')
     expect(snapshot.nodes.map((node) => node.id)).toEqual(['topic:11', 'topic:12', 'topic:13'])
     expect(snapshot.nodes.map((node) => node.status)).toEqual(['complete', 'locked', 'available'])
     expect(snapshot.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
@@ -149,6 +230,8 @@ describe('Knowledge Atlas adapter (pure business mapping)', () => {
     ]
     expect(stageDifficulties(questions)).toEqual([1, 3])
     const multi = buildStageSnapshot('55', '分数', 'math', 'fraction', questions, 3, 'available', t)
+    expect(multi.level).toBe('D')
+    expect(multi.key).toBe('atlas:D:55')
     expect(multi.nodes.map((node) => [node.id, node.label])).toEqual([
       ['stage:55:1', 'difficulty 1'],
       ['stage:55:3', 'difficulty 3'],

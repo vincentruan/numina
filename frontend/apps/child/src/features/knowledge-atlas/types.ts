@@ -1,5 +1,5 @@
 /** Host business contract; no dependency on a particular API or Pinia store. */
-export type Level = 'A' | 'B' | 'C'
+export type Level = 'A' | 'B' | 'C' | 'D'
 export type SubjectKey = 'chinese'|'english'|'math'|'ethics'|'sports'|'art'|'social'|'science'
 export type TopicKey = 'integer'|'decimal'|'fraction'|'percent'|'ratio'|'geometry'|'measurement'|'probability'|'reading'|'language'|'experiment'|'music'|'map'|'generic'
 export type ArtworkKey = `subject-${SubjectKey}` | `topic-${TopicKey}`
@@ -24,6 +24,8 @@ export interface AtlasSnapshot {
   selectedId?: string
   subject?: SubjectKey
   topic?: TopicKey
+  /** Real taxonomy domain of the current parent; raw so the route round-trips. */
+  domain?: string
   /** Use only real learning data. */
   progress?: {done:number; total:number; label?:string}
   /** Host decides real challenge eligibility; component checks again. */
