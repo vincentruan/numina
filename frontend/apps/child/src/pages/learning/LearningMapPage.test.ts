@@ -18,9 +18,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const mockRouterPush = vi.fn()
 const mockRouterReplace = vi.fn()
+const mockRouterBack = vi.fn()
 const mockRoute = { query: {} as Record<string, string>, path: '/learning' }
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace, back: mockRouterBack }),
   useRoute: () => mockRoute,
   // The page imports `atlasRedirectQuery` from `@/router`, which builds a real
   // router at module load. Provide the factory exports so that module loads
@@ -231,6 +232,68 @@ describe('LearningMapPage — atlas-only shell', () => {
     await nextTick()
     expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
     expect(mockRouterReplace).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+// --- Back navigation across the four levels (Task 7) ---
+
+describe('LearningMapPage — atlas back navigation', () => {
+  beforeEach(() => {
+    rows.push({
+      topic_id: 'topic-2',
+      mastery_level: 'available',
+      next_review_at: null,
+      subject: 'mathematics',
+      domain: 'Addition',
+      age_group: 'mid',
+    })
+    seedAtlasData()
+  })
+
+  function backOf(wrapper: ReturnType<typeof mountPage>) {
+    return (wrapper.vm as unknown as { onAtlasBack: () => void }).onAtlasBack
+  }
+
+  it('D → C keeps subject+domain and drops topic', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics', domain: 'Addition', topic: 'topic-2' })
+    await flushPromises()
+    backOf(wrapper)()
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', domain: 'Addition' },
+    })
+    wrapper.unmount()
+  })
+
+  it('C → B keeps subject and drops domain+topic', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics', domain: 'Addition' })
+    await flushPromises()
+    backOf(wrapper)()
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics' },
+    })
+    wrapper.unmount()
+  })
+
+  it('B → A drops everything', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics' })
+    await flushPromises()
+    backOf(wrapper)()
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas' },
+    })
+    wrapper.unmount()
+  })
+
+  it('A → browser back', async () => {
+    const wrapper = mountPage({ view: 'atlas' })
+    await flushPromises()
+    backOf(wrapper)()
+    expect(mockRouterBack).toHaveBeenCalled()
+    expect(mockRouterPush).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })
