@@ -145,7 +145,7 @@ const coinsExpanded = ref(false)
   color: var(--color-ink);
 }
 .balance-hero.ledger .balance-hero-toggle {
-  color: var(--color-on-dark);
+  color: var(--color-ink);
 }
 [data-theme="dark"] .balance-hero.tasks .balance-hero-toggle,
 [data-theme="dark"] .balance-hero.wishes .balance-hero-toggle,
@@ -169,8 +169,8 @@ const coinsExpanded = ref(false)
   background: var(--color-brand-peach);
 }
 .balance-hero.ledger {
-  background: var(--color-brand-teal);
-  color: var(--color-on-dark);
+  background: linear-gradient(135deg, var(--color-brand-mint), #cfe8df);
+  color: var(--color-ink);
 }
 
 /* ── Dark mode ── */
@@ -211,12 +211,12 @@ const coinsExpanded = ref(false)
 [data-theme="dark"] .balance-hero.ledger .balance-hero-num {
   color: var(--color-on-feature-ochre);
 }
-/* Ledger (teal) needs light text in light mode for contrast */
+/* Ledger mint surface uses ink numerals in light mode for contrast */
 .balance-hero.ledger .balance-hero-num {
-  color: var(--color-on-dark);
+  color: var(--color-ink);
 }
 .balance-hero.ledger .balance-hero-star {
-  color: var(--color-on-dark);
+  color: var(--color-ink);
 }
 
 /* Dark-mode coin text: each variant warms its coin numerals to match the

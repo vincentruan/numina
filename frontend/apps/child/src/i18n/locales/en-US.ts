@@ -175,6 +175,7 @@ export default {
   },
   ledger: {
     giftBtn: '🎁 Gift to Sibling',
+    giftFabLabel: 'Gift to sibling: tap to gift, long press to hide for now',
     empty: 'No records yet, go complete some tasks!',
     sheetTitle: '🎁 Gift Star Coins',
     amountLabel: 'Amount',

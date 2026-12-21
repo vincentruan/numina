@@ -16,7 +16,7 @@
     >
     <!-- Balance hero — shared component -->
     <BalanceHero :amount="balance" variant="ledger" :copper-to-silver="familyStore.coinCopperToSilver" :silver-to-gold="familyStore.coinSilverToGold" />
-    <button v-if="hasSiblings" class="gift-btn" @click="showGiftSheet = true">{{ t('ledger.giftBtn') }}</button>
+    <FloatingGiftButton v-if="hasSiblings" @activate="showGiftSheet = true" />
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
@@ -96,12 +96,13 @@ defineOptions({ name: 'ChildLedger' })
 import { ref, computed, onMounted } from 'vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import ChildLedgerSkeleton from '@/components/skeletons/ChildLedgerSkeleton.vue'
-import { showToast, showSuccessToast } from 'vant'
+import { showToast } from 'vant'
 import { useI18n } from 'vue-i18n'
 import { getCoinLedger, getSiblings, giftCoins, type CoinTransaction, type Sibling } from '@/api/coins'
 import BalanceHero from '@/components/BalanceHero.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ChildInlineError from '@/components/ChildInlineError.vue'
+import FloatingGiftButton from '@/components/FloatingGiftButton.vue'
 import { noRecordsSvg as noRecordsSvgRaw } from '@numina/assets/empty-states'
 
 const noRecordsSvg = noRecordsSvgRaw
@@ -190,26 +191,6 @@ onMounted(async () => {
   background: var(--color-canvas);
   min-height: 100vh;
 }
-
-/* Gift button — secondary action below the hero */
-.gift-btn {
-  margin-top: -8px;
-  margin-bottom: var(--space-lg);
-  margin-left: auto;
-  display: block;
-  background: var(--color-surface-soft);
-  border: 1px solid var(--color-hairline);
-  color: var(--color-ink);
-  border-radius: var(--radius-md);
-  padding: 0 20px;
-  font-family: Inter, sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  height: 40px;
-  transition: opacity 0.15s;
-}
-.gift-btn:active { opacity: 0.8; }
 
 .loading {
   text-align: center;

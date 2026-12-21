@@ -176,6 +176,7 @@ export default {
   },
   ledger: {
     giftBtn: '🎁 送给兄弟姐妹',
+    giftFabLabel: '送给兄弟姐妹：轻点赠送，长按临时关闭',
     empty: '还没有记录，快去完成家务吧！',
     sheetTitle: '🎁 送星星币',
     amountLabel: '数量',
