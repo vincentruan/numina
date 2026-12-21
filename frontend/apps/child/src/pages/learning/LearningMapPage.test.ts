@@ -16,6 +16,60 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 // --- Mocks ---
 
+const mockRouterPush = vi.fn()
+const mockRouterReplace = vi.fn()
+const mockRoute = { query: {} as Record<string, string>, path: '/learning' }
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
+  useRoute: () => mockRoute,
+  // The page imports `atlasRedirectQuery` from `@/router`, which builds a real
+  // router at module load. Provide the factory exports so that module loads
+  // even though no real router is constructed here (the guards never run).
+  createRouter: () => ({ beforeEach: vi.fn(), afterEach: vi.fn() }),
+  createWebHistory: () => ({}),
+}))
+
+vi.mock('@/api/learning', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/learning')>()),
+  getMyLearningMapIndex: vi.fn(),
+  getTopicsBatch: vi.fn(),
+  getTopicIndex: vi.fn().mockResolvedValue([]),
+  getSubjectDependencies: vi.fn().mockResolvedValue([]),
+  getTopicDetail: vi.fn(),
+  recordMapExploration: vi.fn().mockResolvedValue({}),
+}))
+
+vi.mock('@/api/practice', () => ({
+  listPracticeQuestions: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('@/composables/usePageLoading', () => ({
+  usePageLoading: () => ({ increment: vi.fn(), decrement: vi.fn() }),
+  // `@/router` imports these; its guards are never invoked under test.
+  registerRouterTimeout: vi.fn(),
+  markRouterNprogressActive: vi.fn(),
+  globalLoadingCount: { value: 0 },
+  completeGlobalLoading: vi.fn(),
+}))
+
+import {
+  getMyLearningMapIndex,
+  getTopicIndex,
+  getTopicDetail,
+  recordMapExploration,
+  type TopicIndexRow,
+  type TopicResponse,
+} from '@/api/learning'
+import { resetKnowledgeAtlasCache } from '@/features/knowledge-atlas/useKnowledgeAtlas'
+import LearningMapPage from './LearningMapPage.vue'
+
+const mockIndex = vi.mocked(getMyLearningMapIndex)
+const mockGetTopicIndex = vi.mocked(getTopicIndex)
+const mockDetail = vi.mocked(getTopicDetail)
+const mockRecord = vi.mocked(recordMapExploration)
+
+// --- Fixtures ---
+
 type IndexRow = {
   topic_id: string
   mastery_level: string
@@ -27,53 +81,7 @@ type IndexRow = {
 
 const rows: IndexRow[] = []
 
-vi.mock('@/api/learning', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/learning')>()),
-  getMyLearningMapIndex: vi.fn(),
-  getTopicsBatch: vi.fn(),
-  getClusters: vi.fn().mockResolvedValue([]),
-  getBridges: vi.fn().mockResolvedValue([]),
-  getTopicIndex: vi.fn().mockResolvedValue([]),
-  getSubjectDependencies: vi.fn().mockResolvedValue([]),
-  recordMapExploration: vi.fn().mockResolvedValue({}),
-}))
-
-const mockRouterPush = vi.fn()
-const mockRouterReplace = vi.fn()
-const mockRoute = { query: { view: 'ocean' } as Record<string, string>, path: '/learning' }
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
-  useRoute: () => mockRoute,
-}))
-
-vi.mock('@/composables/usePageLoading', () => ({
-  usePageLoading: () => ({ increment: vi.fn(), decrement: vi.fn() }),
-}))
-
-const showToastMock = vi.fn()
-vi.mock('vant', () => ({
-  showToast: (...args: unknown[]) => showToastMock(...args),
-  showFailToast: (...args: unknown[]) => showToastMock(...args),
-  showSuccessToast: (...args: unknown[]) => showToastMock(...args),
-}))
-
-import {
-  getMyLearningMapIndex,
-  getTopicsBatch,
-  getTopicIndex,
-  getSubjectDependencies,
-} from '@/api/learning'
-import { resetKnowledgeAtlasCache } from '@/features/knowledge-atlas/useKnowledgeAtlas'
-import LearningMapPage from './LearningMapPage.vue'
-
-const mockIndex = vi.mocked(getMyLearningMapIndex)
-const mockBatch = vi.mocked(getTopicsBatch)
-const mockGetTopicIndex = vi.mocked(getTopicIndex)
-const mockGetSubjectDependencies = vi.mocked(getSubjectDependencies)
-
-// --- Fixtures ---
-
-function batchTopic(id: string, subject: string, domain: string) {
+function batchTopic(id: string, subject: string, domain: string): TopicResponse {
   return {
     id,
     topic_key: `key-${id}`,
@@ -100,7 +108,12 @@ function batchTopic(id: string, subject: string, domain: string) {
   }
 }
 
-function mountPage() {
+function indexTopic(id: string, subject: string, domain: string): TopicIndexRow {
+  return { id, subject, domain, name: `Topic ${id}`, name_zh: `主题 ${id}`, age_group: 'mid' }
+}
+
+function mountPage(query: Record<string, string> = {}) {
+  mockRoute.query = query
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
@@ -109,406 +122,309 @@ function mountPage() {
   return mount(LearningMapPage, { global: { plugins: [i18n] } })
 }
 
-/** Click the "list" view toggle so ClusterMap renders (default is continent view). */
-async function switchToListView(wrapper: ReturnType<typeof mountPage>) {
-  const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
-  viewTabs.vm.$emit('update:active', 'list')
-  await flushPromises()
+/** Seed the slim progress index + taxonomy index the atlas loads on entry. */
+function seedAtlasData() {
+  mockIndex.mockImplementation(async () => rows.map((r) => ({ ...r })))
+  mockGetTopicIndex.mockImplementation(async () =>
+    rows.map((r) => indexTopic(r.topic_id, r.subject ?? 'mathematics', r.domain ?? 'Addition')),
+  )
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   rows.length = 0
-  mockIndex.mockImplementation(async () => rows.map((r) => ({ ...r })))
-  mockBatch.mockImplementation(async (ids: string[]) =>
-    ids.map((id) => {
-      const row = rows.find((r) => r.topic_id === id)!
-      return batchTopic(id, row.subject ?? 'mathematics', row.domain ?? 'Addition')
-    }),
-  )
+  mockRoute.query = {}
+  resetKnowledgeAtlasCache()
+  mockDetail.mockResolvedValue({ ...batchTopic('topic-2', 'mathematics', 'Addition') })
 })
 
-// --- Tests ---
+// --- Atlas-only shell (Task 7) ---
 
-describe('LearningMapPage — cluster map integration', () => {
-  it('renders subject tabs from the slim index before any topic detail loads', async () => {
-    rows.push(
-      { topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Units', age_group: 'mid' },
-    )
-    const wrapper = mountPage()
+describe('LearningMapPage — atlas-only shell', () => {
+  it('renders no view tabs or retired views and always shows the atlas body', async () => {
+    seedAtlasData()
+    const wrapper = mountPage({ view: 'ocean' })
     await flushPromises()
-    await switchToListView(wrapper)
+    await nextTick()
 
-    // Tabs come from the index alone — getClusters is not what builds them.
-    const tabs = wrapper.findAll('.subject-tab')
-    expect(tabs.length).toBe(2)
-    expect(wrapper.findAll('.cluster-territory').length).toBeGreaterThan(0)
-  })
-
-  it('loads topic detail only for the selected subject (R10)', async () => {
-    rows.push(
-      { topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Units', age_group: 'mid' },
-    )
-    mountPage()
-    await flushPromises()
-
-    expect(mockBatch).toHaveBeenCalledTimes(1)
-    const firstCallIds = mockBatch.mock.calls[0][0]
-    // "mathematics" sorts before "science", so it is the default tab.
-    expect(firstCallIds).toEqual(['t1'])
-  })
-
-  it('fetches the newly selected subject when the tab changes', async () => {
-    rows.push(
-      { topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Units', age_group: 'mid' },
-    )
-    const wrapper = mountPage()
-    await flushPromises()
-
-    const tabs = wrapper.findAll('.subject-tab')
-    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', tabs[1].text().includes('生物') ? 'biology' : 'science')
-    await flushPromises()
-
-    expect(mockBatch).toHaveBeenCalledTimes(2)
-    expect(mockBatch.mock.calls[1][0]).toEqual(['t2'])
-  })
-
-  it('does not refetch a subject already loaded', async () => {
-    rows.push(
-      { topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Units', age_group: 'mid' },
-    )
-    const wrapper = mountPage()
-    await flushPromises()
-    expect(mockBatch).toHaveBeenCalledTimes(1)
-
-    const tabs = wrapper.findAll('.subject-tab')
-    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', tabs[1].text().includes('生物') ? 'biology' : 'science')
-    await flushPromises()
-    wrapper.findComponent({ name: 'SubjectTabs' }).vm.$emit('update:modelValue', 'mathematics')
-    await flushPromises()
-
-    // Back to mathematics — cached, so still only the two initial fetches.
-    expect(mockBatch).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not fire a duplicate batch request for the initially selected subject', async () => {
-    rows.push({
-      topic_id: 't1',
-      mastery_level: 'available',
-      next_review_at: null,
-      subject: 'mathematics',
-      domain: 'Addition',
-      age_group: 'mid',
-    })
-    // Hold the batch open so the selectedSubject watcher runs while the first
-    // fetch is still in flight — that interleaving is what produced the
-    // duplicate request on a real (slow) network.
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    mockBatch.mockImplementationOnce(async (ids: string[]) => {
-      await gate
-      return ids.map((id) => batchTopic(id, 'mathematics', 'Addition'))
-    })
-
-    const wrapper = mountPage()
-    await flushPromises()
-    // Both load() and the watcher have now had a chance to start a fetch.
-    expect(mockBatch).toHaveBeenCalledTimes(1)
-
-    release()
-    await flushPromises()
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'VanTabs' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'VanTab' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'ClusterMap' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'GraphMap' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'SubjectTabs' }).exists()).toBe(false)
+    expect(wrapper.find('.ocean-preview').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('keeps an active subject tab when a bridge targets a subject with no progress', async () => {
+  it('asserts the retired views and preview popups are gone from source', () => {
+    expect(pageSource).not.toContain('van-tabs')
+    expect(pageSource).not.toContain('van-tab ')
+    expect(pageSource).not.toContain('KnowledgeOcean')
+    expect(pageSource).not.toContain('ClusterMap')
+    expect(pageSource).not.toContain('GraphMap')
+    expect(pageSource).not.toContain('SubjectTabs')
+    expect(pageSource).not.toContain('ocean-preview')
+    expect(pageSource).not.toContain('van-popup')
+  })
+
+  it('renders the atlas for every legacy view value (ocean, list, graph, empty, undefined)', async () => {
+    seedAtlasData()
+    const queries: Array<Record<string, string>> = [
+      { view: 'ocean' },
+      { view: 'list' },
+      { view: 'graph' },
+      { view: '' },
+      {},
+    ]
+    for (const query of queries) {
+      const wrapper = mountPage(query)
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+      wrapper.unmount()
+    }
+  })
+
+  it('normalises ?new=<topic> into the atlas topic query', async () => {
+    seedAtlasData()
+    const wrapper = mountPage({ new: 'topic-9' })
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    // The page rewrites the URL to the atlas form (view=atlas&topic=…).
+    const rewrite = mockRouterReplace.mock.calls.find(
+      (args) => args?.[0]?.query?.topic === 'topic-9',
+    )
+    expect(rewrite).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('does not rewrite the URL and lands on D for a complete deep link', async () => {
     rows.push({
-      topic_id: 't1',
+      topic_id: 'topic-2',
       mastery_level: 'available',
       next_review_at: null,
       subject: 'mathematics',
       domain: 'Addition',
       age_group: 'mid',
     })
-    const wrapper = mountPage()
+    seedAtlasData()
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics', domain: 'Addition', topic: 'topic-2' })
     await flushPromises()
-    await switchToListView(wrapper)
+    await nextTick()
 
-    // A bridge to a subject the child has no progress in — no tab exists for it.
-    wrapper.findAllComponents({ name: 'ClusterMap' })[0]?.vm.$emit('switchSubject', 'personal_social')
-    await flushPromises()
-
-    expect(wrapper.findComponent({ name: 'SubjectTabs' }).props('modelValue')).toBe('mathematics')
-    expect(showToastMock).toHaveBeenCalled()
+    expect(mockRouterPush).not.toHaveBeenCalled()
+    expect(mockRouterReplace).not.toHaveBeenCalled()
+    const atlas = wrapper.findComponent({ name: 'KnowledgeAtlas' })
+    expect(atlas.exists()).toBe(true)
+    expect((atlas.props('snapshot') as { level: string }).level).toBe('D')
+    wrapper.unmount()
   })
 
-  it('shows the empty state when the child has no progress at all', async () => {
-    const wrapper = mountPage()
+  it('renders the atlas for any /learning view value without rewriting atlas deep links', async () => {
+    seedAtlasData()
+    const wrapper = mountPage({ view: 'atlas' })
     await flushPromises()
-
-    expect(wrapper.find('.learning-map-page').exists()).toBe(true)
-    expect(wrapper.find('.empty-state').exists()).toBe(true)
-    expect(wrapper.findAll('.subject-tab')).toHaveLength(0)
-    expect(mockBatch).not.toHaveBeenCalled()
-  })
-
-  it('surfaces an error message when the index request fails', async () => {
-    mockIndex.mockRejectedValue(new Error('boom'))
-    const wrapper = mountPage()
-    await flushPromises()
-
-    expect(wrapper.find('.error-msg').exists()).toBe(true)
+    await nextTick()
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    expect(mockRouterReplace).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })
 
-// --- Knowledge ocean (#208) ---
+// --- Search + telemetry wiring (Task 7) ---
 
-describe('LearningMapPage — knowledge ocean default view (R1)', () => {
+describe('LearningMapPage — search and exploration wiring', () => {
   beforeEach(() => {
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 't1', subject: 'mathematics', domain: 'Addition', name: 'Add', name_zh: '加', age_group: 'mid' },
-      { id: 't2', subject: 'mathematics', domain: 'Addition', name: 'Add more', name_zh: '再加', age_group: 'mid' },
-      { id: 't3', subject: 'science', domain: 'Forces', name: 'Push', name_zh: '推', age_group: 'mid' },
-    ])
-    mockGetSubjectDependencies.mockImplementation(async () => [
-      { topic_id: 't2', prerequisite_id: 't1', strength: 'hard' },
-    ])
-  })
-
-  it('renders the knowledge ocean as the default view (R1)', async () => {
     rows.push(
-      { topic_id: 't1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't3', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Forces', age_group: 'mid' },
+      { topic_id: 'topic-2', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
+      { topic_id: 'topic-7', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
     )
-    const wrapper = mountPage()
-    await flushPromises()
-
-    expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(true)
-    // The shell's first tab group owns the active view.
-    expect(wrapper.findComponent({ name: 'VanTabs' }).props('active')).toBe('ocean')
+    seedAtlasData()
   })
 
-  it('shows ocean islands for subjects the child has zero progress in (R2, AE1)', async () => {
-    // Zero progress rows — only the topic index exists.
-    const wrapper = mountPage()
+  it('pushes the atlas query when a search result is picked', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics' })
     await flushPromises()
+    await nextTick()
 
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    expect(ocean.exists()).toBe(true)
-    const props = ocean.props() as unknown as { subjects: Array<{ id: string; masteryRatio: number }> }
-    // Islands from the topic index, not progress
-    expect(props.subjects.map((s) => s.id).sort()).toEqual(['mathematics', 'science'])
-    // All heavily veiled (AE1)
-    for (const s of props.subjects) {
-      expect(s.masteryRatio).toBe(0)
-    }
-  })
-
-  it('renders no empty state when progress is empty but topics exist (R2)', async () => {
-    const wrapper = mountPage()
-    await flushPromises()
-    expect(wrapper.find('.empty-state').exists()).toBe(false)
-    expect(wrapper.find('.ocean-sea').exists()).toBe(true)
-  })
-})
-
-describe('LearningMapPage — ocean preview and exploration wiring (R6, R8, R11)', () => {
-  beforeEach(() => {
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 't1', subject: 'mathematics', domain: 'Addition', name: 'Add', name_zh: '加', age_group: 'mid' },
-      { id: 't2', subject: 'mathematics', domain: 'Addition', name: 'Add more', name_zh: '再加', age_group: 'mid' },
-      { id: 't3', subject: 'science', domain: 'Forces', name: 'Push', name_zh: '推', age_group: 'mid' },
+    const search = wrapper.findComponent({ name: 'AtlasSearch' })
+    expect(search.exists()).toBe(true)
+    // The panel is fed the loaded topic index (not the progress rows).
+    expect(search.props('rows')).toEqual([
+      indexTopic('topic-2', 'mathematics', 'Addition'),
+      indexTopic('topic-7', 'mathematics', 'Addition'),
     ])
-    mockGetSubjectDependencies.mockImplementation(async () => [
-      { topic_id: 't2', prerequisite_id: 't1', strength: 'hard' },
-    ])
-    rows.push(
-      { topic_id: 't1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't3', mastery_level: 'available', next_review_at: null, subject: 'science', domain: 'Forces', age_group: 'mid' },
-    )
+    search.vm.$emit('pick', indexTopic('topic-7', 'mathematics', 'Addition'))
+    await flushPromises()
+
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', domain: 'Addition', topic: 'topic-7' },
+    })
+    wrapper.unmount()
   })
 
-  it('shows a preview popup when an island is tapped (R6, AE2)', async () => {
-    const wrapper = mountPage()
+  it('pushes a raw domain string (with ampersand) for a picked row', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics' })
+    await flushPromises()
+    await nextTick()
+
+    const search = wrapper.findComponent({ name: 'AtlasSearch' })
+    search.vm.$emit('pick', indexTopic('topic-7', 'mathematics', 'Grammar & Punctuation'))
     await flushPromises()
 
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    ocean.vm.$emit('previewSubject', 'science')
-    await flushPromises()
-
-    expect(wrapper.find('.ocean-preview').exists()).toBe(true)
-    // Page mounts with locale zh-CN — display names follow the app language
-    expect(wrapper.find('.ocean-preview__title').text()).toBe('科学')
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', domain: 'Grammar & Punctuation', topic: 'topic-7' },
+    })
+    wrapper.unmount()
   })
 
-  it('preview continue button descends into the subject (AE2)', async () => {
-    const wrapper = mountPage()
+  it('uses the __other__ domain bucket for a row with no domain', async () => {
+    const wrapper = mountPage({ view: 'atlas', subject: 'mathematics' })
+    await flushPromises()
+    await nextTick()
+
+    const search = wrapper.findComponent({ name: 'AtlasSearch' })
+    search.vm.$emit('pick', indexTopic('topic-7', 'mathematics', ''))
     await flushPromises()
 
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    ocean.vm.$emit('previewSubject', 'science')
-    await flushPromises()
-
-    await wrapper.find('.ocean-preview__btn').trigger('click')
-    await flushPromises()
-
-    // Descended: the ocean now receives the selected subject
-    const props = ocean.props() as unknown as { selectedSubject: string }
-    expect(props.selectedSubject).toBe('science')
-    // Dependencies were loaded for the subject (R9), pinned to the taxonomy
-    // the map is rendering (UI locale — zh-CN in tests → beijing).
-    expect(mockGetSubjectDependencies).toHaveBeenCalledWith('science', 'beijing')
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', domain: '__other__', topic: 'topic-7' },
+    })
+    wrapper.unmount()
   })
 
-  it('double-tap descend passes dependency edges down for the constellation (R9)', async () => {
-    const wrapper = mountPage()
+  it('records zoom level 2 when the atlas zooms in', async () => {
+    const wrapper = mountPage({ view: 'atlas' })
     await flushPromises()
+    await nextTick()
 
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    ocean.vm.$emit('selectSubject', 'mathematics')
+    const atlas = wrapper.findComponent({ name: 'KnowledgeAtlas' })
+    atlas.vm.$emit('zoom', 2)
+    atlas.vm.$emit('interact')
     await flushPromises()
-    ocean.vm.$emit('selectDomain', { subject: 'mathematics', domain: 'Addition' })
-    await flushPromises()
-
-    const props = ocean.props() as unknown as {
-      topics: Array<{ id: string }>
-      edges: Array<{ topic_id: string }>
-    }
-    expect(props.topics.map((t) => t.id).sort()).toEqual(['t1', 't2'])
-    expect(props.edges).toHaveLength(1)
-  })
-
-  it('topic selection navigates to the topic page (F2)', async () => {
-    const wrapper = mountPage()
-    await flushPromises()
-
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    ocean.vm.$emit('selectTopic', { id: 't2' })
-    await flushPromises()
-
-    expect(mockRouterPush).toHaveBeenCalledWith('/learning/topic/t2')
-  })
-
-  it('flushes exploration telemetry on unmount, even with no selection (R11, R12, AE4)', async () => {
-    const { recordMapExploration } = await import('@/api/learning')
-    const mockRecord = vi.mocked(recordMapExploration)
-    mockRecord.mockClear()
-    mockRecord.mockResolvedValue({} as never)
-
-    const wrapper = mountPage()
-    await flushPromises()
-    oceanZoomViaEvents(wrapper, 1)
     wrapper.unmount()
     await flushPromises()
 
     expect(mockRecord).toHaveBeenCalledTimes(1)
-    const payload = mockRecord.mock.calls[0][0]
+    const payload = mockRecord.mock.calls[0][0] as { max_zoom_level: number; topic_selected: boolean }
+    expect(payload.max_zoom_level).toBe(2)
     expect(payload.topic_selected).toBe(false)
-    expect(payload.max_zoom_level).toBe(1)
   })
 
-  function oceanZoomViaEvents(
-    wrapper: ReturnType<typeof mountPage>,
-    level: number,
-  ) {
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    ocean.vm.$emit('zoomed', level)
-    ocean.vm.$emit('interacted')
-  }
-})
-
-describe('LearningMapPage — topic index fetch failure surfaces (M-1)', () => {
-  beforeEach(() => {
-    rows.push({ topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' })
-    mockGetTopicIndex.mockRejectedValue(new Error('network down'))
-  })
-
-  it('shows the error state when the topic index fetch fails', async () => {
-    const wrapper = mountPage()
+  it('records a topic selection, stripping the topic: prefix', async () => {
+    const wrapper = mountPage({ view: 'atlas' })
     await flushPromises()
-    expect(wrapper.find('.error-msg').exists()).toBe(true)
-  })
+    await nextTick()
 
-  it('does NOT render the ocean when the topic index fails (R2 must not be silently unfulfilled)', async () => {
-    const wrapper = mountPage()
+    const atlas = wrapper.findComponent({ name: 'KnowledgeAtlas' })
+    atlas.vm.$emit('topic', 'topic:topic-7')
     await flushPromises()
-    expect(wrapper.findComponent({ name: 'KnowledgeOcean' }).exists()).toBe(false)
+    wrapper.unmount()
+    await flushPromises()
+
+    expect(mockRecord).toHaveBeenCalledTimes(1)
+    const payload = mockRecord.mock.calls[0][0] as { topic_selected: boolean; selected_topic_id: string }
+    expect(payload.topic_selected).toBe(true)
+    expect(payload.selected_topic_id).toBe('topic-7')
   })
 })
 
-// --- Subject tab counts (#246 A / KTD2) ---
+// --- Atlas listeners / KeepAlive (Task 4 shell, kept) ---
 
-describe('LearningMapPage — subject tab counts match the islands (#246)', () => {
+describe('LearningMap unified shell', () => {
   beforeEach(() => {
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 't1', subject: 'mathematics', domain: 'Addition', name: 'Add', name_zh: '加', age_group: 'mid' },
-      { id: 't2', subject: 'mathematics', domain: 'Addition', name: 'Add more', name_zh: '再加', age_group: 'mid' },
-      { id: 't3', subject: 'mathematics', domain: 'Addition', name: 'Add again', name_zh: '又加', age_group: 'mid' },
-      { id: 't4', subject: 'science', domain: 'Forces', name: 'Push', name_zh: '推', age_group: 'mid' },
-      { id: 't5', subject: 'biology', domain: 'Cells', name: 'Cell', name_zh: '细胞', age_group: 'mid' },
-    ])
+    mockRouterPush.mockClear()
+    mockRouterReplace.mockClear()
+    vi.clearAllMocks()
+    resetKnowledgeAtlasCache()
   })
 
-  it('shows the topic-index total, not the progress-row count, and renders zero', async () => {
-    // mathematics: 3 progress rows of 3 index rows; biology: 0 progress of 1.
-    rows.push(
-      { topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't2', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-      { topic_id: 't3', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' },
-    )
-    const wrapper = mountPage()
-    await flushPromises()
-
-    const tabs = wrapper.findAll('.subject-tab')
-    const badgeFor = (subjectLabelFragment: string) => {
-      const tab = tabs.find((t) => t.find('.subject-tab__label').text().includes(subjectLabelFragment))
-      return tab?.find('.subject-tab__badge')
-    }
-    // tab count == topicCount passed to the ocean for the same subject
-    const ocean = wrapper.findComponent({ name: 'KnowledgeOcean' })
-    const props = ocean.props() as unknown as { subjects: Array<{ id: string; topicCount: number }> }
-    const mathIsland = props.subjects.find((s) => s.id === 'mathematics')!
-    expect(mathIsland.topicCount).toBe(3)
-    expect(badgeFor('数学')?.text()).toBe('3')
-    // A subject with index rows but no progress still gets a tab, showing 1.
-    expect(badgeFor('生物')?.text()).toBe('1')
-  })
-
-  it('skips index rows with an empty subject', async () => {
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 't1', subject: 'mathematics', domain: 'Addition', name: 'Add', name_zh: '加', age_group: 'mid' },
-      { id: 't9', subject: '', domain: 'Orphan', name: 'Orphan', name_zh: '孤儿', age_group: 'mid' },
-    ])
-    rows.push({
-      topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid',
+  it('registers atlas listeners after initial direct atlas mount', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const add = vi.spyOn(window, 'addEventListener')
+    const docAdd = vi.spyOn(document, 'addEventListener')
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
     })
-    const wrapper = mountPage()
     await flushPromises()
+    await nextTick()
+    expect(add).toHaveBeenCalledWith('resize', expect.any(Function))
+    expect(docAdd).toHaveBeenCalledWith('keydown', expect.any(Function))
+    wrapper.unmount()
+    add.mockRestore()
+    docAdd.mockRestore()
+  })
 
-    const labels = wrapper.findAll('.subject-tab__label').map((l) => l.text())
-    expect(labels).toHaveLength(1)
+  it('re-registers atlas listeners after KeepAlive deactivate/activate', async () => {
+    const source = readFileSync(resolve(__dirname, './LearningMapPage.vue'), 'utf8')
+    expect(source).toContain('onActivated(async () => {')
+    expect(source).toContain('startAtlasListeners()')
+    expect(source).toContain('stopAtlasListeners()')
+  })
+
+  it('has no view switch to clear deep-link keys — the atlas owns every query', async () => {
+    const source = readFileSync(resolve(__dirname, './LearningMapPage.vue'), 'utf8')
+    expect(source).not.toContain('onShellViewChange')
+    expect(source).not.toContain('van-tabs')
+    expect(source).not.toContain('viewMode')
+  })
+
+  it('renders the atlas in the unified shell for a direct atlas deep link', async () => {
+    mockRoute.query = { view: 'atlas' }
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('loads atlas data on first entry without subject/topic query', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 500 : 0
+      })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('nka-root') ? 700 : 0
+      })
+    mockRoute.query = { view: 'atlas' }
+    mockGetTopicIndex.mockImplementation(async () => [
+      indexTopic('topic-1', 'mathematics', 'Addition'),
+    ])
+    rows.push({ topic_id: 'topic-1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' })
+    mockIndex.mockImplementation(async () => rows.map((r) => ({ ...r })))
+    const wrapper = mount(LearningMapPage, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
+      },
+    })
+    await flushPromises()
+    await nextTick()
+
+    expect(mockIndex).toHaveBeenCalled()
+    expect(mockGetTopicIndex).toHaveBeenCalled()
+    expect(wrapper.find('button[data-id="subject:mathematics"]').exists()).toBe(true)
+    expect(wrapper.find('.nka-message').exists()).toBe(false)
+    wrapper.unmount()
   })
 })
 
-// --- Layout contract (#246 B / C / D) ---
+// --- Layout contract (#246) — kept ---
 
 describe('LearningMapPage — layout contract (#246)', () => {
-  beforeEach(() => {
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 't1', subject: 'mathematics', domain: 'Addition', name: 'Add', name_zh: '加', age_group: 'mid' },
-    ])
-    rows.push({
-      topic_id: 't1', mastery_level: 'available', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid',
-    })
-  })
-
   it('reserves TabBar clearance with --child-tabbar-height, not Vant\'s private variable', () => {
     // R6: page uses 100dvh, not 100vh
     expect(pageSource).toContain('100dvh')
@@ -540,130 +456,9 @@ describe('LearningMapPage — layout contract (#246)', () => {
     expect(clayNoComment).not.toContain('--van-tabbar-height')
   })
 
-  it('uses Vant tabs and a view-mode Vant tab change for map switching', async () => {
-    const wrapper = mountPage()
-    await flushPromises()
-
-    const viewTabs = wrapper.findComponent({ name: 'VanTabs' })
-    expect(wrapper.findAllComponents({ name: 'VanTabs' }).length).toBeGreaterThanOrEqual(1)
-    expect(viewTabs.props('active')).toBe('ocean')
-
-    viewTabs.vm.$emit('update:active', 'list')
-    await flushPromises()
-    expect(wrapper.findComponent({ name: 'ClusterMap' }).exists()).toBe(true)
-  })
-
-  it('centers bottom preview popups and keeps them above the TabBar', () => {
-    expect(pageSource).not.toMatch(/maxWidth:\s*['"]400px/)
-    expect(pageSource).not.toMatch(/margin:\s*['"]0 auto/)
-    const popups = pageSource.match(/<van-popup[\s\S]*?<\/van-popup>/g) ?? []
-    expect(popups).toHaveLength(2)
-    for (const popup of popups) {
-      expect(popup).toContain('position="bottom"')
-      expect(popup).toContain('class="ocean-preview-popup"')
-      expect(popup).toContain('safe-area-inset-bottom')
-    }
-    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?max-width:\s*400px/)
-    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?margin-inline:\s*auto/)
-    expect(pageSource).toMatch(/\.ocean-preview-popup\s*\{[\s\S]*?padding-bottom:\s*calc\(/)
-  })
-})
-
-describe('LearningMap unified shell', () => {
-  beforeEach(() => {
-    mockRouterPush.mockClear()
-    mockRouterReplace.mockClear()
-    mockRoute.query = { view: 'ocean' }
-    vi.clearAllMocks()
-    resetKnowledgeAtlasCache()
-  })
-
-  it('registers atlas listeners after initial direct atlas mount', async () => {
-    mockRoute.query = { view: 'atlas' }
-    const add = vi.spyOn(window, 'addEventListener')
-    const docAdd = vi.spyOn(document, 'addEventListener')
-    const wrapper = mount(LearningMapPage, {
-      global: {
-        mocks: { $route: mockRoute },
-        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
-      },
-    })
-    await flushPromises()
-    await nextTick()
-    expect(add).toHaveBeenCalledWith('resize', expect.any(Function))
-    expect(docAdd).toHaveBeenCalledWith('keydown', expect.any(Function))
-    wrapper.unmount()
-    add.mockRestore()
-    docAdd.mockRestore()
-  })
-
-  it('re-registers atlas listeners after KeepAlive deactivate/activate', async () => {
-    const source = readFileSync(resolve(__dirname, './LearningMapPage.vue'), 'utf8')
-    expect(source).toContain('onActivated(async () => {')
-    expect(source).toContain('startAtlasListeners()')
-    expect(source).toContain('stopAtlasListeners()')
-  })
-
-  it('clears atlas deep-link keys when switching to a map view', async () => {
-    mockRoute.query = { view: 'atlas', subject: 'mathematics', topic: 'topic-2' }
-    const wrapper = mount(LearningMapPage, {
-      global: {
-        mocks: { $route: mockRoute },
-        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
-      },
-    })
-    await flushPromises()
-    await nextTick()
-    mockRouterReplace.mockClear()
-    ;(wrapper.vm as unknown as { onShellViewChange: (view: string) => void }).onShellViewChange('ocean')
-    expect(mockRouterReplace).toHaveBeenCalledWith({
-      path: '/learning',
-      query: { view: 'ocean' },
-    })
-    wrapper.unmount()
-  })
-
-  it('renders the atlas in the unified shell when view=atlas', async () => {
-    mockRoute.query = { view: 'atlas' }
-    const wrapper = mount(LearningMapPage, {
-      global: {
-        mocks: { $route: mockRoute },
-        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
-      },
-    })
-    await flushPromises()
-    await nextTick()
-    expect(wrapper.find('[data-test="knowledge-atlas-page"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('loads atlas data on first entry without subject/topic query', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('nka-root') ? 500 : 0
-      })
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('nka-root') ? 700 : 0
-      })
-    mockRoute.query = { view: 'atlas' }
-    mockGetTopicIndex.mockImplementation(async () => [
-      { id: 'topic-1', subject: 'mathematics', domain: 'Addition', name: 'Addition', name_zh: '加法', age_group: 'mid' },
-    ])
-    rows.push({ topic_id: 'topic-1', mastery_level: 'mastered', next_review_at: null, subject: 'mathematics', domain: 'Addition', age_group: 'mid' })
-    const wrapper = mount(LearningMapPage, {
-      global: {
-        mocks: { $route: mockRoute },
-        plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN, 'en-US': enUS } })],
-      },
-    })
-    await flushPromises()
-    await nextTick()
-
-    expect(mockIndex).toHaveBeenCalled()
-    expect(mockGetTopicIndex).toHaveBeenCalled()
-    expect(wrapper.find('button[data-id="subject:mathematics"]').exists()).toBe(true)
-    expect(wrapper.find('.nka-message').exists()).toBe(false)
-    wrapper.unmount()
+  it('keeps the atlas body flexed and searchable without map-switching tabs', () => {
+    expect(pageSource).toMatch(/unified-atlas-body/)
+    expect(pageSource).toContain('AtlasSearch')
+    expect(pageSource).not.toContain('learning-shell-tabs')
   })
 })

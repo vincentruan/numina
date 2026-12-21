@@ -26,7 +26,9 @@ describe('child legacy learning redirects', () => {
     }
     expect(source).toContain("path: 'learning/universe'")
     expect(source).toContain("path: '/learning', query: { ...to.query, view: 'atlas' }")
-    expect(source).toContain("path: '/learning', query: { ...to.query, view: 'ocean' }")
+    // The retired ocean page is absorbed into the atlas view, so it reuses the
+    // atlas query normalisation instead of redirecting to a map view.
+    expect(source).toContain("path: '/learning', query: atlasRedirectQuery(to.query)")
   })
 })
 
@@ -52,6 +54,11 @@ describe('child legacy deep-link normalisation', () => {
     expect(redirectOf('/learning/castle-3d')?.({ query: { new: 'topic-42', subject: 'math' } })).toEqual({
       path: '/learning',
       query: { view: 'atlas', subject: 'math', topic: 'topic-42' },
+    })
+    // The retired ocean page now lands on the atlas at the same depth.
+    expect(redirectOf('/learning/ocean-3d')?.({ query: { new: 'topic-42' } })).toEqual({
+      path: '/learning',
+      query: { view: 'atlas', topic: 'topic-42' },
     })
   })
 })

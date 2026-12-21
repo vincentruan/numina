@@ -16,7 +16,7 @@ const GUEST_ROUTES: string[] = []
  * Normalise legacy castle-3d deep links into the unified atlas query.
  * `new=<topicId>` was the old C-level entry; the atlas reads `topic`.
  */
-function atlasRedirectQuery(query: Record<string, unknown>): Record<string, string> {
+export function atlasRedirectQuery(query: Record<string, unknown>): Record<string, string> {
   const next: Record<string, string> = { view: 'atlas' }
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined) next[key] = String(value)
@@ -180,11 +180,12 @@ const router = createRouter({
           redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'atlas' } }),
         },
         {
-          // The standalone 3D ocean page is retired in favour of the shell's
-          // ocean view, which uses the same taxonomy and interaction rules as
-          // the list and graph views.
+          // The standalone 3D ocean page is retired in favour of the unified
+          // atlas view, which uses the same taxonomy and interaction rules.
+          // Reuse the atlas query normalisation so old ocean bookmarks land
+          // on the universe at the same depth.
           path: 'learning/ocean-3d',
-          redirect: (to) => ({ path: '/learning', query: { ...to.query, view: 'ocean' } }),
+          redirect: (to) => ({ path: '/learning', query: atlasRedirectQuery(to.query) }),
         },
         {
           path: 'manifesto/sign',
