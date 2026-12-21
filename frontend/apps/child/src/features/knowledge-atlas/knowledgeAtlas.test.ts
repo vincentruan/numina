@@ -40,10 +40,12 @@ import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas
 import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 // Source assertion: vitest's CSS pipeline returns '' for a `.css?raw` import, so
-// read the stylesheet directly to assert the transition declarations.
-const atlasCssSource = readFileSync(resolve(process.cwd(), 'src/features/knowledge-atlas/atlas.css'), 'utf8')
+// read the stylesheet directly (relative to this module) to assert the entry
+// animation declarations.
+const atlasCssSource = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'atlas.css'), 'utf8')
 import { clampScale, zoomAt } from './layout.mjs'
 import {
   buildDomainSnapshot,
@@ -986,18 +988,52 @@ describe('Knowledge Atlas DOM runtime', () => {
     host.remove()
   })
 
-  it('eases the camera into the next level and skips that easing under reduced motion', () => {
-    // A level change replaces .nka-camera's transform; the transition turns that
-    // into a smooth descent instead of a hard cut.
-    expect(atlasCssSource).toMatch(/\.nka-camera\{[^}]*transition:transform 280ms ease-out/)
-    // A live pan/zoom gesture must not lag behind the finger, so the easing is
-    // suspended while a pointer is down.
-    expect(atlasCssSource).toMatch(/\.nka-camera\.nka-camera-live\{transition:none/)
+  it('declares the level-entry animation and disables it under reduced motion', () => {
+    // A level change rebuilds .nka-camera, so the fresh element carries an entry
+    // keyframe — a persistent transform transition would instead lag pan/zoom
+    // gestures and would animate zoomBy()/resetCamera().
+    expect(atlasCssSource).toMatch(/@keyframes nka-level-in\{from\{transform:scale\(\.96\);opacity:\.6\}to\{transform:scale\(1\);opacity:1\}\}/)
+    expect(atlasCssSource).toMatch(/\.nka-camera\.nka-level-in\{animation:nka-level-in 280ms ease-out\}/)
+    // Regression guard: neither the persistent transition nor its gesture
+    // suspension toggle may come back, both would lag a live gesture.
+    expect(atlasCssSource).not.toMatch(/\.nka-camera\{[^}]*transition:transform/)
+    expect(atlasCssSource).not.toContain('nka-camera-live')
     // Users who opt out of motion get an instant cut, matching the runtime's own
     // `prefers-reduced-motion` guard which disables animation but not interaction.
     expect(atlasCssSource).toMatch(
-      /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*?\.nka-root \.nka-camera\{transition:none/,
+      /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*?\.nka-root \.nka-camera\.nka-level-in\{animation:none/,
     )
+  })
+
+  it('marks the rebuilt camera for a level-entry animation only on a level change', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:entry', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲', status: 'available' }, { id: 'topic:2', label: '乙', status: 'available' }] },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    const initial = host.querySelector<HTMLElement>('.nka-camera')!
+    expect(initial.classList.contains('nka-level-in')).toBe(false)
+    controller.update({
+      key: 'B:entry',
+      level: 'B',
+      title: 't',
+      nodes: [{ id: 'domain:fractions', label: '分数', status: 'available' }],
+    })
+    const descended = host.querySelector<HTMLElement>('.nka-camera')!
+    expect(descended).not.toBe(initial)
+    expect(descended.classList.contains('nka-level-in')).toBe(true)
+    // A status-only update keeps the same camera element, so the entry animation
+    // is not re-triggered on every progress refresh.
+    controller.update({
+      key: 'B:entry',
+      level: 'B',
+      title: 't',
+      nodes: [{ id: 'domain:fractions', label: '分数', status: 'complete' }],
+    })
+    expect(host.querySelector('.nka-camera')).toBe(descended)
+    controller.destroy()
+    host.remove()
   })
 
   it('emits activate, onInteract and onZoom(1) on a domain node tap', () => {

@@ -166,6 +166,9 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   // matching KnowledgeOcean's pinch-out threshold. The pointer pinch still zooms;
   // firing ascend discards that zoom when the host re-renders the new level.
   let pinchOut=null;
+  // Set on a level change so draw() marks the freshly built camera for an entry
+  // animation (a fresh element has no prior transform to transition from).
+  let levelEntering=false;
   function cameraEnabled(){
     return !destroyed&&s.level!=='D'&&!l?.compact&&!s.loading&&!s.error&&nodes.length>0;
   }
@@ -186,12 +189,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   }
   function applyCamera(){
     const el=content.querySelector('.nka-camera');
-    if(!el)return;
-    // The 280ms level-change easing must not lag a live pan/zoom gesture (each
-    // pointermove re-animates), so the transition is suspended while a pointer
-    // is down and re-enabled on release. Level changes have no active pointers.
-    el.classList.toggle('nka-camera-live',pointers.size>0||!!drag);
-    el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
   }
   function zoomLevel(){return s.level==='A'?0:s.level==='B'?1:2}
   // The camera lives inside the host, so gesture anchors must be host-local, not
@@ -270,8 +268,6 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(drag&&drag.id===e.pointerId)drag=null;
     pointers.delete(e.pointerId);
     if(pointers.size<2)pinch=null;
-    // Re-apply so the easing class returns once no pointer is down.
-    applyCamera();
     if(wasDrag)handlers.onInteract?.();
   }
   function touchDistanceFrom(touches){
@@ -357,6 +353,10 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     content.innerHTML=progressMarkup(s)+camBody+(!s.loading&&!s.error?controls(s,l,nodes):'');
     clampCamera();
     applyCamera();
+    if(levelEntering){
+      content.querySelector('.nka-camera')?.classList.add('nka-level-in');
+      levelEntering=false;
+    }
     restoreFocus(focus);
   }
   function onClick(e){
@@ -417,7 +417,9 @@ export function mountKnowledgeAtlas(host, initial, handlers){
       // A new level must start at the identity camera so the previous level's
       // pan/zoom never leaks into the freshly drawn world.
       if(previous.key!==s.key||levelChanged){page=0;camera={x:0,y:0,scale:1};live.textContent=s.title??''}
+      if(levelChanged)levelEntering=true;
       draw();
+      levelEntering=false;
       if(levelChanged)handlers.onZoom?.(zoomLevel());
     },
     zoomBy,
