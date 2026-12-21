@@ -115,7 +115,7 @@ function progressMarkup(s,L=s.labels??DEFAULT_LABELS) {
 function controls(s,l,nodes){
   const L=s.labels??DEFAULT_LABELS;
   const pages=l.pages>1?`<nav class="nka-pages" aria-label="${esc(L.pages)}"><button type="button" data-action="prev" ${l.page===0||s.loading?'disabled':''} aria-label="${esc(L.previous)}">${icon('left')}</button><span aria-live="polite">${l.page+1} / ${l.pages}</span><button type="button" data-action="next" ${l.page+1>=l.pages||s.loading?'disabled':''} aria-label="${esc(L.next)}">${icon('right')}</button></nav>`:'';
-  const cta=s.level==='C'&&nodes.length?`<button type="button" class="nka-cta" data-action="challenge" ${!canLaunch(s,nodes.map(n=>n.id))||s.loading||s.error?'disabled':''}>${icon('play')}<span>${esc(s.challengeLabel??L.challenge)}</span></button>`:'';
+  const cta=s.level==='D'&&nodes.length?`<button type="button" class="nka-cta" data-action="challenge" ${!canLaunch(s,nodes.map(n=>n.id))||s.loading||s.error?'disabled':''}>${icon('play')}<span>${esc(s.challengeLabel??L.challenge)}</span></button>`:'';
   return `<div class="nka-controls">${pages}${cta}</div>`;
 }
 function listMarkup(s,nodes,l){
@@ -125,7 +125,7 @@ function listMarkup(s,nodes,l){
   </div>`;
 }
 function normalize(s){
-  if(!s || !['A','B','C'].includes(s.level) || !Array.isArray(s.nodes))throw new TypeError('Invalid AtlasSnapshot');
+  if(!s || !['A','B','C','D'].includes(s.level) || !Array.isArray(s.nodes))throw new TypeError('Invalid AtlasSnapshot');
   // Reject duplicate/malformed IDs deterministically rather than creating ambiguous click targets.
   const seen=new Set();
   const nodes=s.nodes.filter(n=>n && typeof n.id==='string' && n.id.length>0 && typeof n.label==='string' && !seen.has(n.id) && (seen.add(n.id),true));
@@ -196,7 +196,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     else if(s.error)body=`<div class="nka-message"><span class="nka-loading-star">✦</span><p>${esc(s.error)}</p><button type="button" data-action="retry" class="nka-retry">${esc(L.retry)}</button></div>`;
     else if(!nodes.length)body=`<div class="nka-message"><span class="nka-loading-star">✦</span><p>${esc(L.empty)}</p></div>`;
     else if(compact)body=listMarkup(s,nodes,l);
-    else if(s.level==='C')body=stageMarkup(s,l,nodes,scope);
+    else if(s.level==='D')body=stageMarkup(s,l,nodes,scope);
     else body=edgeMarkup(s,l,nodes)+nodes.map((n,i)=>nodeButton(n,s,l.slots[i],scope+'-'+i)).join('');
     content.innerHTML=progressMarkup(s)+body+(!s.loading&&!s.error?controls(s,l,nodes):'');
     restoreFocus(focus);

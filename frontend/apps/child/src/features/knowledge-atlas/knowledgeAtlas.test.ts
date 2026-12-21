@@ -610,8 +610,8 @@ describe('Knowledge Atlas DOM runtime', () => {
   it('renders labels as text, never as HTML, and reuses the illustrated DOM on status-only updates', () => {
     const host = sizedHost()
     const base: AtlasSnapshot = {
-      key: 'C:1',
-      level: 'C',
+      key: 'D:1',
+      level: 'D',
       title: '分数',
       subject: 'math',
       topic: 'fraction',
@@ -641,8 +641,8 @@ describe('Knowledge Atlas DOM runtime', () => {
     const controller = mountKnowledgeAtlas(
       host,
       {
-        key: 'C:1',
-        level: 'C',
+        key: 'D:1',
+        level: 'D',
         title: '分数',
         nodes: [
           { id: 's1', label: '基础', status: 'complete' },
@@ -669,13 +669,66 @@ describe('Knowledge Atlas DOM runtime', () => {
     const retry = vi.fn()
     const controller = mountKnowledgeAtlas(
       host,
-      { key: 'C:1', level: 'C', title: '分数', nodes: [{ id: 's1', label: 'x', status: 'available' }], selectedId: 's1', canChallenge: true, loading: true },
+      { key: 'D:1', level: 'D', title: '分数', nodes: [{ id: 's1', label: 'x', status: 'available' }], selectedId: 's1', canChallenge: true, loading: true },
       { activate: vi.fn(), challenge, retry },
     )
     expect(host.querySelector('[data-action="challenge"]')).toBeNull()
-    controller.update({ key: 'C:1', level: 'C', title: '分数', nodes: [], error: 'boom' })
+    controller.update({ key: 'D:1', level: 'D', title: '分数', nodes: [], error: 'boom' })
     host.querySelector<HTMLElement>('[data-action="retry"]')?.click()
     expect(retry).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('paginates a 4+ stage level three per page and keeps the real stage ids', () => {
+    const host = sizedHost()
+    const activate = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'atlas:D:topic-1',
+        level: 'D',
+        title: '分数',
+        subject: 'math',
+        topic: 'fraction',
+        nodes: [1, 2, 3, 4, 5].map((i) => ({ id: `stage:topic-1:${i}`, label: `难度 ${i}`, status: 'available' })),
+        selectedId: 'stage:topic-1:1',
+        canChallenge: true,
+      },
+      { activate, challenge: vi.fn() },
+    )
+    const ids = () => Array.from(host.querySelectorAll<HTMLElement>('[data-action="node"]')).map((b) => b.dataset.id)
+    expect(ids()).toEqual(['stage:topic-1:1', 'stage:topic-1:2', 'stage:topic-1:3'])
+    expect(host.querySelector('.nka-pages')).not.toBeNull()
+    host.querySelector<HTMLElement>('[data-action="next"]')?.click()
+    expect(ids()).toEqual(['stage:topic-1:4', 'stage:topic-1:5'])
+    expect(activate).not.toHaveBeenCalled()
+    host.querySelector<HTMLElement>('[data-id="stage:topic-1:4"]')?.click()
+    expect(activate).toHaveBeenCalledWith('stage:topic-1:4')
+    controller.destroy()
+    host.remove()
+  })
+
+  it('renders three or fewer stages on a single page with no pager', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'atlas:D:topic-2',
+        level: 'D',
+        title: '小数',
+        nodes: [1, 2, 3].map((i) => ({ id: `stage:topic-2:${i}`, label: `难度 ${i}`, status: 'available' })),
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(
+      Array.from(host.querySelectorAll<HTMLElement>('[data-action="node"]')).map((b) => b.dataset.id),
+    ).toEqual([
+      'stage:topic-2:1',
+      'stage:topic-2:2',
+      'stage:topic-2:3',
+    ])
+    expect(host.querySelector('.nka-pages')).toBeNull()
     controller.destroy()
     host.remove()
   })

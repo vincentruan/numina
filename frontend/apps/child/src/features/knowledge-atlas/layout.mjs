@@ -9,15 +9,15 @@ export function atlasLayout(level, width, height, total, requestedPage = 0, prog
   // Reserve pagination space when calculating capacity, preventing a layout/pagination oscillation.
   const minRow = w < 350 ? 115 : 128;
   const rows = clamp(Math.floor((h - top - 52) / minRow), 1, level === 'A' ? 4 : 3);
-  const capacity = level === 'C' ? 3 : Math.max(1, Math.min(level === 'A' ? 8 : (cols === 2 ? 5 : 8), cols * rows));
+  const capacity = level === 'D' ? 3 : Math.max(1, Math.min(level === 'A' ? 8 : (cols === 2 ? 5 : 8), cols * rows));
   const pages = Math.max(1, Math.ceil(n / capacity));
   const page = clamp(Math.floor(finite(requestedPage, 0)), 0, pages - 1);
   const start = page * capacity, count = Math.min(capacity, n - start);
   // Reserve room for the real control heights: pager 44px buttons + 2px padding +
   // 1px border = 50, the CTA 46, a 4px gap and the 8px bottom inset.
-  const bottom = level === 'C' ? (pages > 1 ? 110 : 60) : (pages > 1 ? 60 : 12);
+  const bottom = level === 'D' ? (pages > 1 ? 110 : 60) : (pages > 1 ? 60 : 12);
   const safe = {x:pad, y:Math.min(top,h*.24), w:Math.max(1,w-pad*2), h:Math.max(1,h-Math.min(top,h*.24)-Math.min(bottom,h*.35))};
-  if (level === 'C') {
+  if (level === 'D') {
     // Scene is 600:490; do not clip waterfalls or buildings. On very short screens
     // use the widest aspect that fits and an accessible list if it cannot fit labels.
     const sw = Math.min(safe.w, safe.h * 600 / 490);
@@ -94,6 +94,6 @@ export function canActivate(snapshot,id) {
   return !!snapshot.nodes.find(n=>n.id===id && n.status!=='locked');
 }
 export function canLaunch(snapshot,ids) {
-  return snapshot.level==='C' && snapshot.canChallenge===true && typeof snapshot.selectedId==='string' &&
+  return snapshot.level==='D' && snapshot.canChallenge===true && typeof snapshot.selectedId==='string' &&
     ids.includes(snapshot.selectedId) && canActivate(snapshot,snapshot.selectedId);
 }
