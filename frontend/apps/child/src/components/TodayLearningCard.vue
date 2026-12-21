@@ -162,6 +162,7 @@ function goPractice() {
 
 <style scoped>
 .today-learning-card {
+  margin: 12px 0;
   padding: 14px 16px;
   background: var(--color-surface-card);
   border-radius: var(--radius-lg);
