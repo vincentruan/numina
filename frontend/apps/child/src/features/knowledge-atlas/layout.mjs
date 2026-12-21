@@ -22,6 +22,10 @@ export function atlasLayout(level, width, height, total, requestedPage = 0, prog
   const w = Math.max(1, finite(width, 1)), h = Math.max(1, finite(height, 1));
   const n = Math.max(0, Math.floor(finite(total, 0)));
   const pad = w < 360 ? 8 : 12, top = progress ? 48 : 12;
+  // Screen-fixed overlay above the pan/zoom world: the opaque progress pill sits
+  // at 7px + 34px, so the camera must keep the world's top at or below it. In
+  // screen pixels, independent of the camera scale (hence not part of `safe`).
+  const inset = progress ? 41 : 0;
   if (level === 'D') {
     // Scene is 600:490; do not clip waterfalls or buildings. On very short screens
     // use the widest aspect that fits and an accessible list if it cannot fit labels.
@@ -34,13 +38,13 @@ export function atlasLayout(level, width, height, total, requestedPage = 0, prog
     const sw = Math.min(safe.w, safe.h * 600 / 490);
     const sh = sw * 490 / 600;
     const world = {x:safe.x+(safe.w-sw)/2,y:safe.y+(safe.h-sh)*.44,w:sw,h:sh};
-    return {level,w,h,safe,page,pages,start,count,capacity,slots:[],world,compact:sw<245};
+    return {level,w,h,safe,page,pages,start,count,capacity,slots:[],world,compact:sw<245,inset};
   }
   // A/B/C never paginate: every node gets a slot in world coordinates and the
   // camera pans/zooms the whole world, so a 75-topic domain stays reachable.
   const page = 0, pages = 1, start = 0, count = n, capacity = n;
   const safe = {x:pad, y:Math.min(top,h*.24), w:Math.max(1,w-pad*2), h:Math.max(1,h-Math.min(top,h*.24))};
-  if (!count) return {level,w,h,safe,page,pages,start,count,capacity,slots:[],compact:false};
+  if (!count) return {level,w,h,safe,page,pages,start,count,capacity,slots:[],compact:false,inset};
   // Lay the world out from the camera origin (0,0) so the camera's own centering
   // of a smaller world does not double-apply the safe gutter. The compact list
   // still uses the viewport-relative `safe` rect below.
@@ -48,7 +52,7 @@ export function atlasLayout(level, width, height, total, requestedPage = 0, prog
   const slots = level==='A' ? subjectConstellation(worldSafe, count) : gridSlots(worldSafe, count, level);
   const bw = Math.max(safe.w, ...slots.map(s=>s.x+s.w));
   const bh = Math.max(safe.h, ...slots.map(s=>s.y+s.h));
-  return {level,w,h,safe,page,pages,start,count,capacity,slots,compact:false,world:{w:bw,h:bh}};
+  return {level,w,h,safe,page,pages,start,count,capacity,slots,compact:false,world:{w:bw,h:bh},inset};
 }
 
 /** Authored 8-subject constellation; falls back to the grid for other counts. */

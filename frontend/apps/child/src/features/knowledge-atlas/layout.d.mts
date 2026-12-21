@@ -13,6 +13,8 @@ export interface AtlasLayout {
   slots: AtlasLayoutSlot[]
   world?: { x: number; y: number; w: number; h: number }
   compact: boolean
+  /** Screen-pixel band at the top the pan/zoom world must stay clear of. */
+  inset: number
 }
 export interface AtlasEdge { source: string; target: string }
 export interface StageAnchor { x: number; y: number; kind: string }

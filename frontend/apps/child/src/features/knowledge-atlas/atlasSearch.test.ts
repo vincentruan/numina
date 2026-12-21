@@ -1,4 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { nextTick } from 'vue'
@@ -199,6 +202,20 @@ describe('AtlasSearch', () => {
 
     const ids = wrapper.findAll('.nka-search-result').map((b) => b.attributes('data-topic-id'))
     expect(ids).toEqual(['t1', 't2'])
+  })
+
+  it('inherits dark-mode ink/paper/accent so the panel is not light cream', () => {
+    // The panel only reads tokens (with light fallbacks) from atlas.css. In dark
+    // mode those three must be redefined or the search field stays light cream
+    // with dark ink on a warm dark page.
+    const css = readFileSync(resolve(__dirname, './atlas.css'), 'utf8')
+    const dark = /\[data-theme="dark"\] \.nka-root\s*\{([\s\S]*?)\}/.exec(css)![1]
+    expect(dark).toMatch(/--nka-ink:\s*#f0ece0/)
+    expect(dark).toMatch(/--nka-paper:\s*#152828/)
+    expect(dark).toMatch(/--nka-accent:\s*#e8b94a/)
+    // The dark block must be loadable by the search panel even though it is a
+    // sibling of .nka-root, so the tokens are also declared on the search host.
+    expect(css).toMatch(/\[data-theme="dark"\] \.nka-search/)
   })
 
   it('renders rows with null display names without crashing', async () => {

@@ -306,6 +306,46 @@ describe('Knowledge Atlas data loading and route races', () => {
     expect(atlas.topicIndex.value.map((row) => row.id)).toEqual(['topic-0', 'topic-1', 'topic-2'])
   })
 
+  it('resolves a topic-only deep link to its real subject/domain and level D', async () => {
+    mocks.index.mockResolvedValue([
+      topicRow(0),
+      { ...topicRow(1), domain: '' },
+      topicRow(2),
+    ])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2' })
+    await atlas.reload()
+    expect(atlas.level.value).toBe('D')
+    expect(atlas.currentSubject.value).toBe('mathematics')
+    expect(atlas.currentDomain.value).toBe('fractions')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
+
+    const noSubject = useKnowledgeAtlas()
+    noSubject.syncFromQuery({ topic: 'topic-2' })
+    await noSubject.reload()
+    expect(noSubject.level.value).toBe('D')
+    expect(noSubject.currentSubject.value).toBe('mathematics')
+    expect(noSubject.currentDomain.value).toBe('fractions')
+
+    const other = useKnowledgeAtlas()
+    other.syncFromQuery({ topic: 'topic-1' })
+    await other.reload()
+    expect(other.level.value).toBe('D')
+    expect(other.currentSubject.value).toBe('mathematics')
+    expect(other.currentDomain.value).toBe('__other__')
+    expect(other.snapshot.value.key).toBe('atlas:D:topic-1')
+
+    // A stage-only change on a fully located topic must still reach level D.
+    // The page does not reload for it (nothing else changed), so the snapshot has
+    // to reflect the new stage from syncFromQuery alone.
+    const staged = useKnowledgeAtlas()
+    staged.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2' })
+    await staged.reload()
+    staged.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '3' })
+    expect(staged.level.value).toBe('D')
+    expect(staged.snapshot.value.selectedId).toBe('stage:topic-2:3')
+  })
+
   it('navigates A → B → C → D with real IDs and real states', async () => {
     const atlas = useKnowledgeAtlas()
     atlas.syncFromQuery({ subject: 'mathematics' })
@@ -1087,6 +1127,134 @@ describe('Knowledge Atlas DOM runtime', () => {
       canChallenge: true,
     })
     expect(onZoom).toHaveBeenCalledWith(2)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('keeps the first A/B/C row clear of the fixed progress bar, even at MIN_SCALE', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'C:progress-inset',
+        level: 'C',
+        title: 't',
+        subject: 'math',
+        domain: 'fractions',
+        nodes: [{ id: 'topic:1', label: '甲', status: 'available' }],
+        progress: { done: 0, total: 3, label: 'progress' },
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    const firstTop = () => {
+      const node = host.querySelector<HTMLElement>('[data-action="node"]')!
+      const camera = host.querySelector<HTMLElement>('.nka-camera')!
+      const cameraY = parseFloat(/translate\([^,]+,\s*(-?[\d.]+)px\)/.exec(camera.style.transform)![1])
+      const scale = parseFloat(/scale\(([\d.]+)\)/.exec(camera.style.transform)![1])
+      // --y is the world-space slot offset, so it scales with the camera.
+      return parseFloat(node.style.getPropertyValue('--y')) * scale + cameraY
+    }
+    // The screen-fixed .nka-progress pill is 7px inset + 34px tall.
+    expect(firstTop()).toBeGreaterThanOrEqual(41)
+    // A short world cannot be panned at all at MIN_SCALE, so the inset must hold
+    // in the camera's own clamp rather than relying on a pannable overflow.
+    controller.zoomBy(0.01)
+    expect(host.querySelector<HTMLElement>('.nka-camera')!.style.transform).toMatch(/scale\(0\.6\)/)
+    expect(firstTop()).toBeGreaterThanOrEqual(41)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('fires the level-entry cancel on the first gesture, not the animation', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:entry-cancel', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲', status: 'available' }, { id: 'topic:2', label: '乙', status: 'available' }] },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    controller.update({
+      key: 'B:entry-cancel',
+      level: 'B',
+      title: 't',
+      nodes: [{ id: 'domain:fractions', label: '分数', status: 'available' }, { id: 'domain:decimal', label: '小数', status: 'available' }],
+    })
+    const descended = host.querySelector<HTMLElement>('.nka-camera')!
+    expect(descended.classList.contains('nka-level-in')).toBe(true)
+    // The keyframe owns `transform` for 280ms; a gesture inside that window must
+    // drop the class instead of writing an inline transform the animation hides.
+    host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120 }))
+    expect(descended.classList.contains('nka-level-in')).toBe(false)
+    expect(descended.style.transform).toMatch(/scale\(/)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('ascends at most once per pinch gesture, even when touchstart repeats', () => {
+    const touch = (identifier: number, x: number, y: number) =>
+      ({ identifier, clientX: x, clientY: y }) as unknown as Touch
+    const fire = (target: HTMLElement, type: string, touches: Touch[]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(e, 'touches', { value: touches })
+      target.dispatchEvent(e as TouchEvent)
+    }
+    const host = sizedHost()
+    const ascend = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'B:pinch-once',
+        level: 'B',
+        title: '数学',
+        nodes: [
+          { id: 'domain:fractions', label: '分数', status: 'available' },
+          { id: 'domain:decimal', label: '小数', status: 'available' },
+        ],
+      },
+      { activate: vi.fn(), challenge: vi.fn(), ascend },
+    )
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 220, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
+    // Android re-announces the fingers mid-gesture without any touchend; that is
+    // still one gesture and must not ascend a second time (D→C→B in one pinch).
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 220, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('allows a fresh pinch-out gesture to ascend again', () => {
+    const touch = (identifier: number, x: number, y: number) =>
+      ({ identifier, clientX: x, clientY: y }) as unknown as Touch
+    const fire = (target: HTMLElement, type: string, touches: Touch[]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(e, 'touches', { value: touches })
+      target.dispatchEvent(e as TouchEvent)
+    }
+    const host = sizedHost()
+    const ascend = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'B:pinch-again',
+        level: 'B',
+        title: '数学',
+        nodes: [
+          { id: 'domain:fractions', label: '分数', status: 'available' },
+          { id: 'domain:decimal', label: '小数', status: 'available' },
+        ],
+      },
+      { activate: vi.fn(), challenge: vi.fn(), ascend },
+    )
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 220, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
+    // Every finger lifted: the next pinch is a new gesture.
+    fire(host, 'touchend', [])
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 220, 100)])
+    expect(ascend).toHaveBeenCalledTimes(2)
     controller.destroy()
     host.remove()
   })

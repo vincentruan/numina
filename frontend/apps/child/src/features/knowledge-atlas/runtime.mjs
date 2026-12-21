@@ -166,6 +166,13 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   // matching KnowledgeOcean's pinch-out threshold. The pointer pinch still zooms;
   // firing ascend discards that zoom when the host re-renders the new level.
   let pinchOut=null;
+  // Android synthesises touch events for the same pinch the pointer path already
+  // handles, so ascend is latched per gesture: it may fire once, and only a
+  // gesture that truly ended (every finger lifted) re-arms it.
+  let ascendLatched=false, activeTouches=0;
+  function gestureActive(){return pointers.size>0||activeTouches>0}
+  function beginGesture(){if(!gestureActive())ascendLatched=false}
+  function endGesture(){if(!gestureActive())ascendLatched=false}
   // Set on a level change so draw() marks the freshly built camera for an entry
   // animation (a fresh element has no prior transform to transition from).
   let levelEntering=false;
@@ -174,9 +181,13 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   }
   function worldW(){return l?.world?.w??size().w}
   function worldH(){return l?.world?.h??size().h}
-  function clampPan(value,viewport,extent){
-    if(extent<=viewport)return (viewport-extent)/2;
-    return clamp(value,viewport-extent,0);
+  // `inset` is a screen-space band the pan/zoom world must stay clear of: the
+  // opaque, screen-fixed progress pill. The world's top may never rise above it,
+  // even at MIN_SCALE where the world is shorter than the viewport.
+  function clampPan(value,viewport,extent,inset=0){
+    const band=Math.max(1,viewport-inset);
+    if(extent<=band)return inset+(band-extent)/2;
+    return clamp(value,viewport-extent,inset);
   }
   function clampCamera(){
     // Level D and the compact list are not pannable: they must render at the
@@ -185,7 +196,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(!cameraEnabled()){camera={x:0,y:0,scale:1};return}
     const {w,h}=size();
     camera.x=clampPan(camera.x,w,worldW()*camera.scale);
-    camera.y=clampPan(camera.y,h,worldH()*camera.scale);
+    camera.y=clampPan(camera.y,h,worldH()*camera.scale,l?.inset??0);
   }
   function applyCamera(){
     const el=content.querySelector('.nka-camera');
@@ -204,6 +215,12 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     camera=zoomAt(camera,factor,w/2,h/2);
     clampCamera();applyCamera();handlers.onZoom?.(zoomLevel());
   }
+  // The entry keyframe owns `transform` for its full 280ms. A gesture inside that
+  // window must drop it, otherwise the inline camera transform is overridden by
+  // the animation and then snaps when it ends.
+  function cancelLevelEntry(){
+    content.querySelector('.nka-camera.nka-level-in')?.classList.remove('nka-level-in');
+  }
   function resetCamera(){
     camera={x:0,y:0,scale:1};applyCamera();
   }
@@ -220,6 +237,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   function onWheel(e){
     if(!cameraEnabled())return;
     e.preventDefault();
+    cancelLevelEntry();
     const before=camera.scale;
     const anchor=toLocal(e.clientX,e.clientY);
     camera=zoomAt(camera,Math.pow(1.12,-e.deltaY/100),anchor.x,anchor.y);
@@ -229,6 +247,8 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   function onPointerDown(e){
     dragConsumedClick=false;
     if(!cameraEnabled())return;
+    beginGesture();
+    cancelLevelEntry();
     const p=toLocal(e.clientX,e.clientY);
     pointers.set(e.pointerId,{x:p.x,y:p.y});
     if(pointers.size===1){
@@ -268,6 +288,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(drag&&drag.id===e.pointerId)drag=null;
     pointers.delete(e.pointerId);
     if(pointers.size<2)pinch=null;
+    if(pointers.size===0)endGesture();
     if(wasDrag)handlers.onInteract?.();
   }
   function touchDistanceFrom(touches){
@@ -276,7 +297,14 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
   }
   function onTouchStart(e){
-    if(destroyed||s.loading||s.error||e.touches.length!==2)return;
+    const count=e.touches?.length??0;
+    if(!destroyed)cancelLevelEntry();
+    // A touchstart while a pinch is already under way is Android re-announcing
+    // the same fingers, not a new gesture — only a lifted-to-planted transition
+    // may re-arm ascend.
+    if(count>0&&activeTouches===0)beginGesture();
+    activeTouches=count;
+    if(destroyed||s.loading||s.error||count!==2)return;
     pinchOut={d0:touchDistanceFrom(e.touches)};
   }
   function onTouchMove(e){
@@ -287,13 +315,18 @@ export function mountKnowledgeAtlas(host, initial, handlers){
       // Below level A a pinch-out is back navigation, not a camera zoom: drop the
       // in-flight pointer pinch so the world does not keep zooming underneath. At
       // level A there is nowhere to ascend to, so leave the pointer pinch running.
-      if(s.level!=='A'){
+      if(s.level!=='A'&&!ascendLatched){
+        ascendLatched=true;
         pointers.clear();drag=null;pinch=null;
         handlers.ascend?.();
       }
     }
   }
-  function onTouchEnd(){pinchOut=null}
+  function onTouchEnd(e){
+    activeTouches=e.touches?.length??0;
+    if(activeTouches===0)pinchOut=null;
+    endGesture();
+  }
   function onKeyDown(){
     // A keyboard-synthesised click (Enter/Space) after a drag has no intervening
     // pointerdown to clear the suppression, so clear it here. Skipped while a

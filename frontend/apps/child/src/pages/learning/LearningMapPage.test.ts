@@ -56,6 +56,7 @@ vi.mock('@/composables/usePageLoading', () => ({
 import {
   getMyLearningMapIndex,
   getTopicIndex,
+  getTopicsBatch,
   getTopicDetail,
   recordMapExploration,
   type TopicIndexRow,
@@ -128,6 +129,12 @@ function seedAtlasData() {
   mockIndex.mockImplementation(async () => rows.map((r) => ({ ...r })))
   mockGetTopicIndex.mockImplementation(async () =>
     rows.map((r) => indexTopic(r.topic_id, r.subject ?? 'mathematics', r.domain ?? 'Addition')),
+  )
+  vi.mocked(getTopicsBatch).mockImplementation(async (batch: string[]) =>
+    batch.map((id) => {
+      const row = rows.find((r) => r.topic_id === id)
+      return batchTopic(id, row?.subject ?? 'mathematics', row?.domain ?? 'Addition')
+    }),
   )
 }
 
@@ -223,6 +230,48 @@ describe('LearningMapPage — atlas-only shell', () => {
     expect(atlas.exists()).toBe(true)
     expect((atlas.props('snapshot') as { level: string }).level).toBe('D')
     wrapper.unmount()
+  })
+
+  it('lands on D and completes the URL for a topic-only query', async () => {
+    rows.push({
+      topic_id: 'topic-2',
+      mastery_level: 'available',
+      next_review_at: null,
+      subject: 'mathematics',
+      domain: 'Addition',
+      age_group: 'mid',
+    })
+    seedAtlasData()
+    /** The last rewrite — the earlier one only normalises the legacy key. */
+    const lastReplaceQuery = () =>
+      mockRouterReplace.mock.calls.at(-1)?.[0]?.query
+
+    // PracticeResultSummary's way back: subject + topic, no domain.
+    const partial = mountPage({ view: 'atlas', subject: 'mathematics', topic: 'topic-2' })
+    await flushPromises()
+    await nextTick()
+    expect((partial.findComponent({ name: 'KnowledgeAtlas' }).props('snapshot') as { level: string }).level).toBe('D')
+    expect(lastReplaceQuery()).toEqual({
+      view: 'atlas',
+      subject: 'mathematics',
+      domain: 'Addition',
+      topic: 'topic-2',
+    })
+    partial.unmount()
+
+    // ?new=<topicId> alone: no subject, no domain, still the topic's real level.
+    mockRouterReplace.mockClear()
+    const bare = mountPage({ new: 'topic-2' })
+    await flushPromises()
+    await nextTick()
+    expect((bare.findComponent({ name: 'KnowledgeAtlas' }).props('snapshot') as { level: string }).level).toBe('D')
+    expect(lastReplaceQuery()).toEqual({
+      view: 'atlas',
+      subject: 'mathematics',
+      domain: 'Addition',
+      topic: 'topic-2',
+    })
+    bare.unmount()
   })
 
   it('renders the atlas for any /learning view value without rewriting atlas deep links', async () => {

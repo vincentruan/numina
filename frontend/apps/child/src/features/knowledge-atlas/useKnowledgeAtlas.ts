@@ -332,6 +332,9 @@ export function useKnowledgeAtlas() {
     try {
       await ensureIndex()
       if (generation !== requestGeneration) return
+      // A topic-only location (`?new=`, the practice result's way back) can only
+      // be completed once the index is in hand.
+      resolveTopicLocation()
       if (currentSubject.value) await loadSubject(currentSubject.value, generation)
       if (generation !== requestGeneration) return
       if (currentTopicId.value) await loadTopic(currentTopicId.value, generation)
@@ -343,6 +346,31 @@ export function useKnowledgeAtlas() {
     } finally {
       if (generation === requestGeneration) loading.value = false
     }
+  }
+
+  /**
+   * A query may carry a topic without its domain (`?new=<topicId>`, the practice
+   * result summary) or without any ancestor at all. The taxonomy index is the
+   * authority on where that topic lives, so fill in subject + domain (topics
+   * without a domain belong to `__other__`) before the level is resolved.
+   * Returns whether anything was completed.
+   */
+  function resolveTopicLocation(): boolean {
+    const topicId = currentTopicId.value
+    if (!topicId) return false
+    const row = topicIndex.value.find((item) => item.id === topicId)
+    if (!row) return false
+    let changed = false
+    if (currentSubject.value !== row.subject) {
+      currentSubject.value = row.subject
+      changed = true
+    }
+    const domain = row.domain || OTHER_DOMAIN
+    if (currentDomain.value !== domain) {
+      currentDomain.value = domain
+      changed = true
+    }
+    return changed
   }
 
   /** Applies a route query; returns whether a reload is needed. The domain stays
@@ -364,7 +392,19 @@ export function useKnowledgeAtlas() {
     currentDomain.value = domain
     currentTopicId.value = topic
     selectedDifficulty.value = Number.isFinite(stage) && stage >= 1 ? stage : null
-    return changed
+    // An already-loaded index can complete the location immediately; reload()
+    // repeats this once the index is (re)fetched.
+    return resolveTopicLocation() || changed
+  }
+
+  /** The complete location of the current topic (subject + domain + topic), so
+   *  the host can normalise a topic-only URL into one that round-trips. */
+  function locationQuery(): { subject: string; domain: string; topic: string } {
+    return {
+      subject: currentSubject.value,
+      domain: currentDomain.value,
+      topic: currentTopicId.value,
+    }
   }
 
   const ATLAS_PATH = '/learning'
@@ -435,6 +475,7 @@ export function useKnowledgeAtlas() {
     subjectName,
     reload,
     syncFromQuery,
+    locationQuery,
     activate,
     challenge,
   }

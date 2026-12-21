@@ -92,10 +92,27 @@ function syncAtlasQuery(): boolean {
   if (queryNeedsNormalization(route.query, normalized)) {
     void router.replace({ path: '/learning', query: normalized })
   }
-  // The runtime emits no onZoom on initial mount; seed the recorded depth from
-  // the route so a deep link lands in the recorded range (A=0, B=1, C/D=2).
-  exploration.recordZoom(zoomForLevel(atlasState.level.value))
   return changed
+}
+
+/**
+ * A topic-only deep link (`?new=<topicId>`, or the practice result summary's way
+ * back) can only be completed once the taxonomy index is loaded: the topic's own
+ * subject and domain are what make the level resolve to D. Rewrite the URL to the
+ * complete location so it round-trips to the same level on reload.
+ */
+function normalizeTopicLocation(): void {
+  const location = atlasState.locationQuery()
+  if (!location.topic || !location.subject || !location.domain) return
+  const normalized: Record<string, string> = {
+    view: 'atlas',
+    subject: location.subject,
+    domain: location.domain,
+    topic: location.topic,
+  }
+  if (typeof route.query.stage === 'string') normalized.stage = route.query.stage
+  if (!queryNeedsNormalization(route.query, normalized)) return
+  void router.replace({ path: '/learning', query: normalized })
 }
 
 function zoomForLevel(level: 'A' | 'B' | 'C' | 'D'): 0 | 1 | 2 {
@@ -213,7 +230,13 @@ async function enterAtlas(): Promise<void> {
   if (!atlasEntered || changed) {
     atlasEntered = true
     await atlasState.reload()
+    // A topic-only query resolves its subject/domain from the index, so only now
+    // can the URL be rewritten to the complete, round-tripping location.
+    normalizeTopicLocation()
   }
+  // The runtime emits no onZoom on initial mount; seed the recorded depth from
+  // the route so a deep link lands in the recorded range (A=0, B=1, C/D=2).
+  exploration.recordZoom(zoomForLevel(atlasState.level.value))
   startAtlasListeners()
   await nextTick()
   fitAtlas()

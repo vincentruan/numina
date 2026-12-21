@@ -161,6 +161,9 @@
 
 /* Child app dark theme: keep the atlas readable on the warm dark canvas. */
 [data-theme="dark"] .nka-root {
+  --nka-ink: #f0ece0;
+  --nka-paper: #152828;
+  --nka-accent: #e8b94a;
   --nka-sky-top: #0a1a1a;
   --nka-sky-bottom: #132c2c;
   --nka-chip-bg: linear-gradient(180deg, #24403d 0%, #183230 100%);
@@ -169,6 +172,21 @@
   --nka-locked-bg: #1a2b2b;
   --nka-locked-ink: #b8b4a8;
   background: var(--color-canvas, #0a1a1a);
+}
+/* The search panel is a sibling of the atlas host, not a descendant, so the
+   tokens above never cascade into it: redeclare them on its own root. */
+[data-theme="dark"] .nka-search {
+  --nka-ink: #f0ece0;
+  --nka-paper: #152828;
+  --nka-accent: #e8b94a;
+}
+[data-theme="dark"] .nka-search .nka-search-input::placeholder,
+[data-theme="dark"] .nka-search .nka-search-empty,
+[data-theme="dark"] .nka-search .nka-search-result-subtitle {
+  color: #b8b4a8;
+}
+[data-theme="dark"] .nka-search .nka-search-result:active {
+  background: #24403d;
 }
 [data-theme="dark"] .nka-chip {
   background: var(--nka-chip-bg);
