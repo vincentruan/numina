@@ -73,11 +73,11 @@
       <HackerGreeting
         :name="authStore.user?.display_name ?? ''"
         :balance="balance"
-        class="hero-greeting"
+        class="hero-greeting home-section"
       />
 
       <!-- Balance hero — shared component (wrapper hosts star-flight target ref) -->
-      <div ref="balanceCardRef">
+      <div ref="balanceCardRef" class="home-section">
         <BalanceHero :amount="balance" variant="home" coin-tiers-mode="collapsible" :copper-to-silver="familyStore.coinCopperToSilver" :silver-to-gold="familyStore.coinSilverToGold" animate-changes :reacting="balanceReactMode" />
       </div>
 
@@ -89,11 +89,11 @@
         :total="todayChores.length"
         :total-coins="totalChoreCoins"
         :loading="loadingChores"
-        class="home-progress-ring"
+        class="home-progress-ring home-section"
       />
 
       <!-- Today's learning — drives engagement with learning module -->
-      <div v-if="todayLearning" class="learning-section">
+      <div v-if="todayLearning" class="learning-section home-section">
         <div class="learning-header">
           <LearningStreakBadge v-if="todayLearning.learning_streak_days > 0" :days="todayLearning.learning_streak_days" />
         </div>
@@ -109,7 +109,7 @@
       <button
         v-if="todayLearning"
         type="button"
-        class="castle-entry section-card"
+        class="castle-entry section-card home-section"
         data-test="home-castle-entry"
         @click="router.push('/learning?view=atlas')"
       >
@@ -121,7 +121,7 @@
       </button>
 
     <!-- Today's chores — managed together as a self-contained card -->
-    <div class="section-card today-tasks-card">
+    <div class="section-card today-tasks-card home-section">
       <div class="section-head">
         <p class="section-title">{{ t('home.todayTasks') }}</p>
         <router-link v-if="todayChores.length > 0" to="/tasks" class="section-link">
@@ -179,10 +179,10 @@
     </div>
 
     <!-- Active challenges -->
-    <ChallengeCard ref="challengeCard" />
+    <ChallengeCard ref="challengeCard" class="home-section" />
 
     <!-- Literacy scenario entry -->
-    <router-link to="/scenario" class="badge-entry-card">
+    <router-link to="/scenario" class="badge-entry-card home-section">
       <div class="badge-entry-info">
         <span class="badge-entry-icon">📖</span>
         <div>
@@ -194,7 +194,7 @@
     </router-link>
 
     <!-- Badge wall entry -->
-    <router-link to="/badges" class="badge-entry-card">
+    <router-link to="/badges" class="badge-entry-card home-section">
       <div class="badge-entry-info">
         <span class="badge-entry-icon">🏅</span>
         <div>
@@ -207,12 +207,13 @@
 
     <!-- Manifesto summary (only shown after signing) -->
     <ManifestoSummaryCard
+      class="home-section"
       :manifesto="manifesto"
       @open="router.push('/manifesto/sign')"
     />
 
     <!-- Top active wish progress -->
-    <router-link v-if="topWish" to="/wishes" class="wish-preview">
+    <router-link v-if="topWish" to="/wishes" class="wish-preview home-section">
       <div class="wish-preview-header">
         <span class="wish-preview-icon">{{ topWish.emoji || '🌟' }}</span>
         <div class="wish-preview-info">
@@ -232,7 +233,7 @@
     </router-link>
 
     <!-- Calendar -->
-    <div class="section">
+    <div class="section home-section">
       <p class="section-title">{{ t('home.myCalendar') }}</p>
       <ChildCalendar :fetch-month="fetchChildMonth" day-route="/calendar/day" variant="child" />
     </div>
@@ -587,21 +588,19 @@ watch(todayChores, (next) => {
   min-height: 100vh;
 }
 
+/* Shared spacing for top-level home sections. Block layout is preserved so
+   Vant pull-refresh keeps its own transform behavior. */
+.home-section {
+  margin-bottom: var(--space-lg);
+}
+
 /* ── Greeting (home-only, sits above the shared balance hero) ── */
 .hero-greeting {
   text-align: center;
-  margin-bottom: var(--space-md);
-}
-
-/* Progress ring — its own row below the hero */
-.home-progress-ring {
-  margin-bottom: var(--space-lg);
 }
 
 /* ── Sections ── */
-.section { margin-bottom: var(--space-lg); }
 .section-card {
-  margin-bottom: var(--space-lg);
   padding: var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg, 16px);
@@ -756,7 +755,6 @@ watch(todayChores, (next) => {
   background: var(--color-surface-card);
   border-radius: var(--radius-lg);
   padding: var(--space-md);
-  margin-bottom: var(--space-lg);
   text-decoration: none;
   border: 1px solid var(--color-hairline);
   transition: transform 0.15s;
@@ -820,7 +818,6 @@ watch(todayChores, (next) => {
   background: var(--color-surface-card);
   border-radius: var(--radius-lg);
   padding: var(--space-md);
-  margin-bottom: var(--space-lg);
   text-decoration: none;
   border: 1px solid var(--color-hairline);
   transition: transform 0.15s;

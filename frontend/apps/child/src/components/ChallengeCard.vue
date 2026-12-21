@@ -102,10 +102,6 @@ defineExpose({ load })
 </script>
 
 <style scoped>
-.challenge-section {
-  margin-top: var(--space-lg);
-}
-
 .loading-state {
   display: flex;
   justify-content: center;
