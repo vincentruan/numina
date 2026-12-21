@@ -295,14 +295,26 @@ describe('Knowledge Atlas data loading and route races', () => {
     // 1 of 3 topics mastered is not "complete".
     expect(snapshot.nodes[0].status).toBe('available')
     expect(snapshot.progress).toBeUndefined()
+    expect(atlas.topicIndex.value.map((row) => row.id)).toEqual(['topic-0', 'topic-1', 'topic-2'])
   })
 
-  it('navigates A → B → C with real IDs and real states', async () => {
+  it('navigates A → B → C → D with real IDs and real states', async () => {
     const atlas = useKnowledgeAtlas()
     atlas.syncFromQuery({ subject: 'mathematics' })
     await atlas.reload()
 
+    expect(atlas.level.value).toBe('B')
     expect(atlas.snapshot.value.level).toBe('B')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['domain:fractions'])
+    // B counts the real topics behind the domain, not a fabricated score.
+    expect(atlas.snapshot.value.nodes[0].detail).toBe('1/3')
+    expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
+
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions' })
+    await atlas.reload()
+    expect(atlas.level.value).toBe('C')
+    expect(atlas.snapshot.value.level).toBe('C')
+    expect(atlas.snapshot.value.domain).toBe('fractions')
     expect(atlas.snapshot.value.nodes.map((node) => [node.id, node.status])).toEqual([
       ['topic:topic-0', 'locked'],
       ['topic:topic-1', 'complete'],
@@ -310,11 +322,63 @@ describe('Knowledge Atlas data loading and route races', () => {
     ])
     expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
 
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2' })
     await atlas.reload()
-    expect(atlas.snapshot.value.level).toBe('C')
+    expect(atlas.level.value).toBe('D')
+    expect(atlas.snapshot.value.level).toBe('D')
+    expect(atlas.snapshot.value.key).toBe('atlas:D:topic-2')
     expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
     expect(mocks.questions).toHaveBeenCalledWith('topic-2')
+  })
+
+  it('builds B domains from distinct rows including the __other__ bucket', async () => {
+    mocks.index.mockResolvedValue([
+      topicRow(0),
+      { ...topicRow(1), domain: '' },
+      { ...topicRow(2), domain: null },
+    ])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['domain:fractions', 'domain:__other__'])
+    expect(atlas.snapshot.value.nodes[1].label).toBe('learning.cluster.otherDomain')
+    // The shared bucket contains both no-domain rows.
+    expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 3, label: 'knowledgeAtlas.topicProgress' })
+
+    atlas.syncFromQuery({ subject: 'mathematics', domain: '__other__' })
+    await atlas.reload()
+    expect(atlas.currentDomain.value).toBe('__other__')
+    expect(atlas.snapshot.value.domain).toBe('__other__')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['topic:topic-1', 'topic:topic-2'])
+    expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 2, label: 'knowledgeAtlas.topicProgress' })
+  })
+
+  it('round-trips a raw domain string through the route into the snapshot', async () => {
+    mocks.index.mockResolvedValue([
+      { ...topicRow(0), domain: 'Grammar & Punctuation' },
+      topicRow(1),
+    ])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'Grammar & Punctuation' })
+    await atlas.reload()
+    expect(atlas.currentDomain.value).toBe('Grammar & Punctuation')
+    expect(atlas.snapshot.value.domain).toBe('Grammar & Punctuation')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['topic:topic-0'])
+    expect(atlas.snapshot.value.progress).toEqual({ done: 0, total: 1, label: 'knowledgeAtlas.topicProgress' })
+  })
+
+  it('filters C topics to the selected domain only', async () => {
+    mocks.index.mockResolvedValue([
+      topicRow(0),
+      { ...topicRow(1), domain: 'Addition' },
+      { ...topicRow(2), domain: 'Addition' },
+    ])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'Addition' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.key).toBe('atlas:C:mathematics:Addition')
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['topic:topic-1', 'topic:topic-2'])
+    expect(atlas.snapshot.value.progress).toEqual({ done: 1, total: 2, label: 'knowledgeAtlas.topicProgress' })
   })
 
   it('rejects locked, cross-layer and hidden-stage activation', async () => {
@@ -322,20 +386,34 @@ describe('Knowledge Atlas data loading and route races', () => {
     atlas.syncFromQuery({ subject: 'mathematics' })
     await atlas.reload()
 
+    atlas.activate('topic:topic-2') // a C-layer id while on B
+    atlas.activate('stage:topic-1:1') // a D-layer id while on B
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    atlas.activate('domain:fractions')
+    expect(mocks.push).toHaveBeenCalledWith({
+      path: '/learning',
+      query: { view: 'atlas', subject: 'mathematics', domain: 'fractions' },
+    })
+
+    mocks.push.mockClear()
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions' })
+    await atlas.reload()
+    atlas.activate('domain:fractions') // a B-layer id while on C
+    atlas.activate('stage:topic-1:1') // a D-layer id while on C
     atlas.activate('topic:topic-0') // locked
-    atlas.activate('stage:topic-1:1') // a C-layer id while on B
     expect(mocks.push).not.toHaveBeenCalled()
 
     atlas.activate('topic:topic-2')
     expect(mocks.push).toHaveBeenCalledWith({
       path: '/learning',
-      query: { view: 'atlas', subject: 'mathematics', topic: 'topic-2' },
+      query: { view: 'atlas', subject: 'mathematics', domain: 'fractions', topic: 'topic-2' },
     })
   })
 
   it('starts the real practice route only for the selected, real stage', async () => {
     const atlas = useKnowledgeAtlas()
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '1' })
     await atlas.reload()
 
     expect(atlas.snapshot.value.selectedId).toBe('stage:topic-2:1')
@@ -356,7 +434,7 @@ describe('Knowledge Atlas data loading and route races', () => {
 
   it('ignores an invalid stage deep-link instead of rendering a phantom stage', async () => {
     const atlas = useKnowledgeAtlas()
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '999' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '999' })
     await atlas.reload()
     expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-2:1', 'stage:topic-2:3'])
     expect(atlas.snapshot.value.selectedId).toBe('stage:topic-2:1')
@@ -364,7 +442,7 @@ describe('Knowledge Atlas data loading and route races', () => {
 
   it('refuses a challenge on a locked topic even if given a valid-looking id', async () => {
     const atlas = useKnowledgeAtlas()
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-0', stage: '1' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-0', stage: '1' })
     await atlas.reload()
     expect(atlas.snapshot.value.canChallenge).toBe(false)
     expect(atlas.snapshot.value.selectedId).toBeUndefined()
@@ -374,20 +452,20 @@ describe('Knowledge Atlas data loading and route races', () => {
 
   it('ignores a late response from a superseded location', async () => {
     const atlas = useKnowledgeAtlas()
-    // Reach B first so topic details are cached and only the question list is slow.
-    atlas.syncFromQuery({ subject: 'mathematics' })
+    // Reach C first so topic details are cached and only the question list is slow.
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions' })
     await atlas.reload()
 
     // Entering topic-2 asks for its question list; hold that response.
     let release!: (value: unknown) => void
     mocks.questions.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-2' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2' })
     const slow = atlas.reload()
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(atlas.loading.value).toBe(true)
 
     // Move to another topic before the slow response lands.
-    atlas.syncFromQuery({ subject: 'mathematics', topic: 'topic-1' })
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-1' })
     mocks.questions.mockResolvedValueOnce([{ id: 'current', difficulty: 4 }])
     await atlas.reload()
     expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['stage:topic-1:4'])
@@ -439,13 +517,17 @@ describe('Knowledge Atlas data loading and route races', () => {
     expect(atlas.snapshot.value.nodes[0].progress).toBe(0.5)
 
     // Deeper layers ask for details under the same taxonomy.
-    atlas.syncFromQuery({ subject: 'science', topic: 'os-1' })
+    atlas.syncFromQuery({ subject: 'science' })
+    await atlas.reload()
+    expect(atlas.snapshot.value.nodes.map((node) => node.id)).toEqual(['domain:space'])
+
+    atlas.syncFromQuery({ subject: 'science', domain: 'space', topic: 'os-1' })
     await atlas.reload()
     expect(mocks.batch).toHaveBeenCalledWith(['os-1', 'os-2'], 'os-taxonomy')
     expect(mocks.dependencies).toHaveBeenCalledWith('science', 'os-taxonomy')
-    // B cached the topic details, so C does not need another /topics/{id} call.
+    // B and C cached the topic details, so D does not need another /topics/{id} call.
     expect(mocks.detail).not.toHaveBeenCalledWith('os-1', 'beijing')
-    expect(atlas.snapshot.value.level).toBe('C')
+    expect(atlas.snapshot.value.level).toBe('D')
   })
 
   it('keeps the locale taxonomy when the child has no progress yet', async () => {
@@ -462,7 +544,7 @@ describe('Knowledge Atlas data loading and route races', () => {
 
   it('reuses cached taxonomy detail and question lists across atlas instances', async () => {
     const first = useKnowledgeAtlas()
-    first.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    first.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '1' })
     await first.reload()
     const callsAfterFirst = {
       batch: mocks.batch.mock.calls.length,
@@ -475,7 +557,7 @@ describe('Knowledge Atlas data loading and route races', () => {
     expect(callsAfterFirst.questions).toBe(1)
 
     const second = useKnowledgeAtlas()
-    second.syncFromQuery({ subject: 'mathematics', topic: 'topic-2', stage: '1' })
+    second.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '1' })
     await second.reload()
     expect(mocks.batch.mock.calls.length).toBe(callsAfterFirst.batch)
     expect(mocks.detail.mock.calls.length).toBe(callsAfterFirst.detail)
@@ -493,6 +575,11 @@ describe('Knowledge Atlas data loading and route races', () => {
     atlas.syncFromQuery({ subject: 'mathematics' })
     await atlas.reload()
     for (const [batch] of mocks.batch.mock.calls) expect(batch.length).toBeLessThanOrEqual(100)
+    expect(atlas.snapshot.value.nodes).toHaveLength(1)
+
+    // The domain level opens to the full topic list, still in curriculum order.
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions' })
+    await atlas.reload()
     expect(atlas.snapshot.value.nodes).toHaveLength(250)
   })
 })
