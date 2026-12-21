@@ -95,6 +95,7 @@
       <!-- Today's learning — drives engagement with learning module -->
       <div v-if="todayLearning" class="learning-section home-section">
         <div class="learning-header">
+          <p class="section-title">{{ t('learning.progress.childTitle') }}</p>
           <LearningStreakBadge v-if="todayLearning.learning_streak_days > 0" :days="todayLearning.learning_streak_days" />
         </div>
         <LearningRecommendationCard
@@ -597,6 +598,16 @@ watch(todayChores, (next) => {
 /* ── Greeting (home-only, sits above the shared balance hero) ── */
 .hero-greeting {
   text-align: center;
+}
+
+/* ── Learning section — streak belongs to the learning header, not a
+   free-floating badge above the cards. */
+.learning-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
 /* ── Sections ── */
