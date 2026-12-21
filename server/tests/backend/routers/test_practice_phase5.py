@@ -170,3 +170,100 @@ def test_recommend_endpoint_with_topic(client, auth_headers, topic):
     for rec in data:
         assert rec["is_prerequisite"] is True
         assert rec["prerequisite_of_topic_id"] == str(topic.id)
+
+
+@pytest.fixture
+def topic_without_name(db: Session):
+    """Topic row whose name column is NULL (topic exists, name missing)."""
+    t = LearningTopic(
+        topic_key="mt_p5_no_name",
+        topic_type="concept",
+        subject="mathematics",
+        domain="arithmetic",
+        name=None,
+        name_zh=None,
+        age_group="mid",
+        evidence_json="[]",
+        standards_json="[]",
+    )
+    db.add(t)
+    db.flush()
+    return t
+
+
+def _session_without_topic_name(db: Session, child_id: int, topic: LearningTopic) -> PracticeSession:
+    s = PracticeSession(
+        child_id=child_id,
+        topic_id=topic.id,
+        session_mode="practice",
+        question_ids_json="[]",
+        source="adaptive",
+        started_at=datetime.now(UTC) - timedelta(hours=1),
+        ended_at=datetime.now(UTC),
+        total_score=0.0,
+        completed_count=0,
+    )
+    db.add(s)
+    db.flush()
+    return s
+
+
+def test_list_sessions_tolerates_null_topic_name(
+    client, auth_headers, db, topic_without_name
+):
+    """Regression: a NULL topic name must not 500 the session list."""
+    child_id = _get_child_id(client, auth_headers)
+    session = _session_without_topic_name(db, child_id, topic_without_name)
+
+    resp = client.get(
+        "/api/v1/practice/sessions",
+        params={"limit": 20, "offset": 0},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    row = next(r for r in resp.json()["data"] if r["id"] == str(session.id))
+    assert row["topic_name"] == ""
+    assert row["topic_name_zh"] is None
+
+
+def test_session_detail_tolerates_null_topic_name(
+    client, auth_headers, db, topic_without_name
+):
+    """SessionDetailResponse keeps the same empty-string fallback."""
+    child_id = _get_child_id(client, auth_headers)
+    session = _session_without_topic_name(db, child_id, topic_without_name)
+
+    resp = client.get(
+        f"/api/v1/practice/sessions/{session.id}",
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["data"]["topic_name"] == ""
+
+
+def test_weak_topics_tolerates_null_topic_name(
+    client, auth_headers, db, topic_without_name, question
+):
+    """WeakTopicResponse shares the same empty-string fallback."""
+    child_id = _get_child_id(client, auth_headers)
+    session = _session_without_topic_name(db, child_id, topic_without_name)
+    db.add(PracticeAttempt(
+        session_id=session.id,
+        question_id=question.id,
+        child_id=child_id,
+        topic_id=topic_without_name.id,
+        user_answer_json='{"answer": 2}',
+        is_correct=True,
+        time_spent_seconds=10,
+        attempt_number=1,
+    ))
+    db.flush()
+
+    resp = client.get(
+        "/api/v1/practice/weak-topics",
+        params={"limit": 10, "min_attempts": 1},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    row = next(r for r in resp.json()["data"] if r["topic_id"] == str(topic_without_name.id))
+    assert row["topic_name"] == ""
