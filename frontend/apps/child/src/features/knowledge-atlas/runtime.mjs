@@ -162,6 +162,10 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   const DRAG_THRESHOLD=6,PINCH_MIN_DISTANCE=6;
   let camera={x:0,y:0,scale:1};
   let pointers=new Map(),drag=null,pinch=null,dragConsumedClick=false;
+  // A two-finger spread below level A is a navigation gesture (ascend one level),
+  // matching KnowledgeOcean's pinch-out threshold. The pointer pinch still zooms;
+  // firing ascend discards that zoom when the host re-renders the new level.
+  let pinchOut=null;
   function cameraEnabled(){
     return !destroyed&&s.level!=='D'&&!l?.compact&&!s.loading&&!s.error&&nodes.length>0;
   }
@@ -263,6 +267,27 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(pointers.size<2)pinch=null;
     if(wasDrag)handlers.onInteract?.();
   }
+  function touchDistanceFrom(touches){
+    const a=touches?.[0],b=touches?.[1];
+    if(!a||!b)return 0;
+    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }
+  function onTouchStart(e){
+    if(destroyed||s.loading||s.error||e.touches.length!==2)return;
+    pinchOut={d0:touchDistanceFrom(e.touches)};
+  }
+  function onTouchMove(e){
+    if(e.touches.length===2)e.preventDefault();
+    if(!pinchOut||e.touches.length!==2)return;
+    if(touchDistanceFrom(e.touches)/pinchOut.d0>1.4){
+      pinchOut=null;
+      // Pinch-out is a back navigation gesture, not a camera zoom: drop the
+      // in-flight pointer pinch so the world does not keep zooming underneath.
+      pointers.clear();drag=null;pinch=null;
+      if(s.level!=='A')handlers.ascend?.();
+    }
+  }
+  function onTouchEnd(){pinchOut=null}
   function onKeyDown(){
     // A keyboard-synthesised click (Enter/Space) after a drag has no intervening
     // pointerdown to clear the suppression, so clear it here. Skipped while a
@@ -331,7 +356,11 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     const action=button.dataset.action,id=button.dataset.id;
     if(action==='retry'){handlers.retry?.();return}
     if(s.loading||s.error)return;
-    if(action==='node'&&id&&nodes.some(n=>n.id===id)&&canActivate(s,id)){handlers.activate(id);return}
+    if(action==='node'&&id&&nodes.some(n=>n.id===id)&&canActivate(s,id)){
+      // The host owns the route: activate() is the only navigation signal, while
+      // onInteract/onZoom report the tap and the level it descends from.
+      handlers.activate(id);handlers.onInteract?.();handlers.onZoom?.(zoomLevel());return;
+    }
     if(action==='challenge'&&canLaunch(s,nodes.map(n=>n.id))){handlers.challenge(s.selectedId);return}
     if(action==='prev'||action==='next'){
       const next=clamp(page+(action==='next'?1:-1),0,l.pages-1);
@@ -360,6 +389,10 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   host.addEventListener('pointermove',onPointerMove);
   host.addEventListener('pointerup',onPointerUp);
   host.addEventListener('pointercancel',onPointerUp);
+  host.addEventListener('touchstart',onTouchStart,{passive:true});
+  host.addEventListener('touchmove',onTouchMove,{passive:false});
+  host.addEventListener('touchend',onTouchEnd);
+  host.addEventListener('touchcancel',onTouchEnd);
   host.addEventListener('wheel',onWheel,{passive:false});
   host.addEventListener('click',onCaptureClick,true);
   host.addEventListener('keydown',onKeyDown);
@@ -369,8 +402,12 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     update(next){
       if(destroyed)return;
       const previous=s;s=normalize(next);
-      if(previous.key!==s.key||previous.level!==s.level){page=0;camera={x:0,y:0,scale:1};live.textContent=s.title??''}
+      const levelChanged=previous.level!==s.level;
+      // A new level must start at the identity camera so the previous level's
+      // pan/zoom never leaks into the freshly drawn world.
+      if(previous.key!==s.key||levelChanged){page=0;camera={x:0,y:0,scale:1};live.textContent=s.title??''}
       draw();
+      if(levelChanged)handlers.onZoom?.(zoomLevel());
     },
     zoomBy,
     resetCamera,
@@ -380,6 +417,8 @@ export function mountKnowledgeAtlas(host, initial, handlers){
       host.removeEventListener('pointerleave',clearTilt);
       host.removeEventListener('pointerdown',onPointerDown);host.removeEventListener('pointermove',onPointerMove);
       host.removeEventListener('pointerup',onPointerUp);host.removeEventListener('pointercancel',onPointerUp);
+      host.removeEventListener('touchstart',onTouchStart);host.removeEventListener('touchmove',onTouchMove);
+      host.removeEventListener('touchend',onTouchEnd);host.removeEventListener('touchcancel',onTouchEnd);
       host.removeEventListener('wheel',onWheel);host.removeEventListener('click',onCaptureClick,true);
       host.removeEventListener('keydown',onKeyDown);
       document.removeEventListener('visibilitychange',updateVisibility);

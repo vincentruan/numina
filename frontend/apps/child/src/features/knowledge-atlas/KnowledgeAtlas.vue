@@ -10,15 +10,25 @@ const emit = defineEmits<{
   activate: [id: string]
   challenge: [id: string]
   retry: []
+  zoom: [level: 0 | 1 | 2]
+  interact: []
+  topic: [id: string]
+  ascend: []
 }>()
 const host = ref<HTMLElement | null>(null)
 let atlas: AtlasController | undefined
 onMounted(() => {
   if (!host.value) return
   atlas = mountKnowledgeAtlas(host.value, props.snapshot, {
-    activate: id => emit('activate', id),
+    activate: id => {
+      emit('activate', id)
+      if (id.startsWith('topic:')) emit('topic', id)
+    },
     challenge: id => emit('challenge', id),
     retry: () => emit('retry'),
+    onZoom: level => emit('zoom', level),
+    onInteract: () => emit('interact'),
+    ascend: () => emit('ascend'),
   })
 })
 watch(() => props.snapshot, snapshot => atlas?.update(snapshot), { deep: true, flush: 'post' })

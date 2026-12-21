@@ -956,4 +956,126 @@ describe('Knowledge Atlas DOM runtime', () => {
     expect(host.querySelector('.nka-camera')).toBeNull()
     host.remove()
   })
+
+  it('resets the camera to identity when update() moves to a new level key', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:camera-reset', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲' }, { id: 'topic:2', label: '乙' }] },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    controller.zoomBy(1.5)
+    expect(host.querySelector<HTMLElement>('.nka-camera')!.style.transform).toMatch(/scale\(1\.5\)/)
+    controller.update({
+      key: 'B:camera-reset',
+      level: 'B',
+      title: 't',
+      nodes: [{ id: 'domain:fractions', label: '分数', status: 'available' }],
+    })
+    // The previous level's zoom must not leak into the new level: the camera is
+    // reset to identity before drawing, then clamped/centred for the new world.
+    const after = host.querySelector<HTMLElement>('.nka-camera')!.style.transform
+    expect(after).toMatch(/scale\(1\)$/)
+    expect(after).not.toContain('scale(1.5)')
+    controller.destroy()
+    host.remove()
+  })
+
+  it('emits activate, onInteract and onZoom(1) on a domain node tap', () => {
+    const host = sizedHost()
+    const activate = vi.fn()
+    const onInteract = vi.fn()
+    const onZoom = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'B:math', level: 'B', title: '数学', nodes: [{ id: 'domain:fractions', label: '分数', status: 'available' }] },
+      { activate, challenge: vi.fn(), onInteract, onZoom },
+    )
+    host.querySelector<HTMLElement>('[data-action="node"]')!.click()
+    expect(activate).toHaveBeenCalledWith('domain:fractions')
+    expect(onInteract).toHaveBeenCalledTimes(1)
+    expect(onZoom).toHaveBeenCalledWith(1)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('emits onZoom(2) and onInteract on a topic node tap', () => {
+    const host = sizedHost()
+    const onInteract = vi.fn()
+    const onZoom = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:fraction', level: 'C', title: '分数', nodes: [{ id: 'topic:fraction', label: '分数', status: 'available' }] },
+      { activate: vi.fn(), challenge: vi.fn(), onInteract, onZoom },
+    )
+    host.querySelector<HTMLElement>('[data-action="node"]')!.click()
+    expect(onZoom).toHaveBeenCalledWith(2)
+    expect(onInteract).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('emits onZoom(2) when update() descends into level D', () => {
+    const host = sizedHost()
+    const onZoom = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:fraction-d', level: 'C', title: '分数', nodes: [{ id: 'topic:fraction', label: '分数', status: 'available' }] },
+      { activate: vi.fn(), challenge: vi.fn(), onZoom },
+    )
+    onZoom.mockClear()
+    controller.update({
+      key: 'D:fraction-d',
+      level: 'D',
+      title: '分数',
+      nodes: [{ id: 'stage:1', label: '基础', status: 'available' }],
+      canChallenge: true,
+    })
+    expect(onZoom).toHaveBeenCalledWith(2)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('ascends on pinch-out below level A and stays put at level A', () => {
+    const touch = (identifier: number, x: number, y: number) =>
+      ({ identifier, clientX: x, clientY: y }) as unknown as Touch
+    const fire = (target: HTMLElement, type: string, touches: Touch[]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(e, 'touches', { value: touches })
+      target.dispatchEvent(e as TouchEvent)
+    }
+    const host = sizedHost()
+    const ascend = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'B:pinch',
+        level: 'B',
+        title: '数学',
+        nodes: [
+          { id: 'domain:fractions', label: '分数', status: 'available' },
+          { id: 'domain:decimal', label: '小数', status: 'available' },
+        ],
+      },
+      { activate: vi.fn(), challenge: vi.fn(), ascend },
+    )
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 180, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.remove()
+
+    const hostA = sizedHost()
+    const ascendA = vi.fn()
+    const controllerA = mountKnowledgeAtlas(
+      hostA,
+      { key: 'A:pinch', level: 'A', title: '宇宙', nodes: [{ id: 'subject:math', label: '数学', status: 'available' }] },
+      { activate: vi.fn(), challenge: vi.fn(), ascend: ascendA },
+    )
+    fire(hostA, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(hostA, 'touchmove', [touch(0, 100, 100), touch(1, 180, 100)])
+    expect(ascendA).not.toHaveBeenCalled()
+    controllerA.destroy()
+    hostA.remove()
+  })
 })
