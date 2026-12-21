@@ -19,6 +19,7 @@ from sqlalchemy.pool import StaticPool
 
 import apps.scheduler_worker.jobs as jobs_module
 from apps.scheduler_worker.jobs import scheduled_task_poll_job
+from packages.db.models.family import Family
 from packages.db.models.scheduled_task import ScheduledTask
 from packages.db.session import Base
 
@@ -41,12 +42,27 @@ def db_session(monkeypatch):
     monkeypatch.setattr(jobs_module, "SessionLocal", factory, raising=True)
 
     session = factory()
+    # The poll job only dispatches tasks whose family has AI enabled, so every
+    # fixture needs the family row the task belongs to.
+    _make_family(session, 1001)
     try:
         yield session
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def _make_family(db: Session, family_id: int, *, ai_enabled: bool = True) -> Family:
+    family = Family(
+        id=family_id,
+        name=f"Family {family_id}",
+        created_by=family_id,
+        ai_enabled=ai_enabled,
+    )
+    db.add(family)
+    db.commit()
+    return family
 
 
 def _make_task(db: Session, **overrides) -> ScheduledTask:
@@ -94,6 +110,54 @@ async def test_poll_executes_due_task_and_advances_schedule(db_session):
     assert task.last_error is None
     assert task.next_run_at > datetime.now(UTC)
     client.post.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_poll_skips_task_of_family_with_ai_disabled(db_session):
+    """A family with AI off must not be dispatched to.
+
+    The backend rejects every such dispatch with AI_NOT_ENABLED, and the worker
+    would mark the task failed and reschedule it, so the same task is rejected
+    again on every scheduled slot forever.
+    """
+    _make_family(db_session, 2002, ai_enabled=False)
+    task = _make_task(db_session, family_id=2002)
+    patcher, client = _mock_client()
+
+    with patcher:
+        await scheduled_task_poll_job()
+
+    db_session.refresh(task)
+    client.post.assert_not_awaited()
+    assert task.status == "idle"
+    assert task.last_error is None
+    # Still due, so enabling AI later runs it on the next poll instead of
+    # silently dropping the occurrence.
+    assert task.next_run_at <= datetime.now(UTC)
+
+
+@pytest.mark.asyncio
+async def test_task_runs_once_family_enables_ai(db_session):
+    """Skipping is not a permanent drop: enabling AI lets the task run."""
+    _make_family(db_session, 2002, ai_enabled=False)
+    task = _make_task(db_session, family_id=2002)
+
+    patcher, client = _mock_client()
+    with patcher:
+        await scheduled_task_poll_job()
+    client.post.assert_not_awaited()
+
+    family = db_session.query(Family).filter(Family.id == 2002).first()
+    family.ai_enabled = True
+    db_session.commit()
+
+    patcher2, client2 = _mock_client()
+    with patcher2:
+        await scheduled_task_poll_job()
+
+    db_session.refresh(task)
+    client2.post.assert_awaited_once()
+    assert task.status == "success"
 
 
 @pytest.mark.asyncio
@@ -230,6 +294,7 @@ async def test_poll_skips_task_claimed_by_another_process():
     factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
     setup = factory()
+    _make_family(setup, 1001)
     task = _make_task(setup)
     task_id = task.id
     setup.close()
@@ -293,6 +358,7 @@ async def test_schedule_edit_during_dispatch_wins_over_stale_read():
     factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
     setup = factory()
+    _make_family(setup, 1001)
     task = _make_task(setup, cron_expression="0 9 * * *")
     task_id = task.id
     setup.close()
