@@ -19,6 +19,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from deerflow.runtime.checkpoint_mode import frozen_checkpoint_channel_mode
+from deerflow.runtime.checkpoint_state import (
+    CheckpointStateAccessor,
+    build_state_mutation_graph,
+)
 from deerflow.runtime.context_compaction import (
     ContextCompactionDisabled,
     ContextCompactionFailed,
@@ -44,13 +49,30 @@ async def compact_thread(
     compacts regardless of token thresholds (manual user invocation), matching
     DeerFlow's ``POST /{thread_id}/compact`` default (threads.py:896-926).
 
+    ``compact_thread_context`` takes a ``CheckpointStateAccessor``, not a raw
+    saver: its ``aget`` must return a materialized ``StateSnapshot`` (with
+    ``.config`` / ``.values``) from the state-only mutation graph. Passing the
+    shared LangGraph saver directly hits ``BaseCheckpointSaver.aget``, which
+    returns the raw checkpoint ``dict``, hence the historical
+    ``AttributeError: 'dict' object has no attribute 'config'``. Mirror DeerFlow's
+    ``build_checkpoint_state_mutation_accessor`` (gateway/services.py:1843) and
+    bind a ``manual_compaction`` mutation graph over the shared saver.
+
     Raises:
         ContextCompactionDisabled: summarization disabled in app config → 409.
         ContextCompactionFailed: LLM summarize failure → 503.
         LookupError: thread checkpoint missing → 404.
     """
-    return await compact_thread_context(
+    mode = frozen_checkpoint_channel_mode() or "full"
+    graph = build_state_mutation_graph("manual_compaction", mode)
+    accessor = CheckpointStateAccessor.bind(
+        graph,
         checkpointer,
+        mode=mode,
+        direct_namespace=True,
+    )
+    return await compact_thread_context(
+        accessor,
         thread_id,
         force=True,
         user_id=user_id,
