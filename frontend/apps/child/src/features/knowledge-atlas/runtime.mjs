@@ -186,7 +186,12 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   }
   function applyCamera(){
     const el=content.querySelector('.nka-camera');
-    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    if(!el)return;
+    // The 280ms level-change easing must not lag a live pan/zoom gesture (each
+    // pointermove re-animates), so the transition is suspended while a pointer
+    // is down and re-enabled on release. Level changes have no active pointers.
+    el.classList.toggle('nka-camera-live',pointers.size>0||!!drag);
+    el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
   }
   function zoomLevel(){return s.level==='A'?0:s.level==='B'?1:2}
   // The camera lives inside the host, so gesture anchors must be host-local, not
@@ -265,6 +270,8 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(drag&&drag.id===e.pointerId)drag=null;
     pointers.delete(e.pointerId);
     if(pointers.size<2)pinch=null;
+    // Re-apply so the easing class returns once no pointer is down.
+    applyCamera();
     if(wasDrag)handlers.onInteract?.();
   }
   function touchDistanceFrom(touches){
@@ -277,14 +284,17 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     pinchOut={d0:touchDistanceFrom(e.touches)};
   }
   function onTouchMove(e){
-    if(e.touches.length===2)e.preventDefault();
     if(!pinchOut||e.touches.length!==2)return;
+    e.preventDefault();
     if(touchDistanceFrom(e.touches)/pinchOut.d0>1.4){
       pinchOut=null;
-      // Pinch-out is a back navigation gesture, not a camera zoom: drop the
-      // in-flight pointer pinch so the world does not keep zooming underneath.
-      pointers.clear();drag=null;pinch=null;
-      if(s.level!=='A')handlers.ascend?.();
+      // Below level A a pinch-out is back navigation, not a camera zoom: drop the
+      // in-flight pointer pinch so the world does not keep zooming underneath. At
+      // level A there is nowhere to ascend to, so leave the pointer pinch running.
+      if(s.level!=='A'){
+        pointers.clear();drag=null;pinch=null;
+        handlers.ascend?.();
+      }
     }
   }
   function onTouchEnd(){pinchOut=null}
@@ -358,7 +368,8 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(s.loading||s.error)return;
     if(action==='node'&&id&&nodes.some(n=>n.id===id)&&canActivate(s,id)){
       // The host owns the route: activate() is the only navigation signal, while
-      // onInteract/onZoom report the tap and the level it descends from.
+      // onInteract/onZoom report the tap and the level it descends from. `0` is a
+      // valid zoom report (level A), not a bug — Task 7 must not treat it as absent.
       handlers.activate(id);handlers.onInteract?.();handlers.onZoom?.(zoomLevel());return;
     }
     if(action==='challenge'&&canLaunch(s,nodes.map(n=>n.id))){handlers.challenge(s.selectedId);return}

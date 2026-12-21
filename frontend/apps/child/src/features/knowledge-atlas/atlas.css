@@ -23,8 +23,11 @@
 .nka-sky{opacity:.94}
 .nka-content{z-index:1}
 /* Pan/zoom world: the camera transform moves nodes only; progress, pager and
-   CTA are siblings of .nka-camera and stay fixed to the screen. */
-.nka-camera{position:absolute;inset:0;transform-origin:0 0;touch-action:none}
+   CTA are siblings of .nka-camera and stay fixed to the screen. The transform
+   transition eases the next level into place instead of hard-cutting. */
+.nka-camera{position:absolute;inset:0;transform-origin:0 0;touch-action:none;transition:transform 280ms ease-out}
+/* A live pan/zoom gesture suspends the easing so it tracks the finger 1:1. */
+.nka-camera.nka-camera-live{transition:none}
 .nka-edges path{vector-effect:non-scaling-stroke}
 .nka-cloud{position:absolute;display:block;width:68%;height:26%;pointer-events:none;opacity:.48;
   background:
@@ -137,7 +140,7 @@
 .nka-root.nka-paused *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
   .nka-root .nka-float,.nka-root .nka-cloud,.nka-root .nka-twinkle,.nka-root .nka-stage-glow,.nka-root .ka-water-streak{animation:none!important}
-  .nka-root .nka-art,.nka-root .nka-stage-art,.nka-root .nka-progress-track>i{transition:none!important}
+  .nka-root .nka-art,.nka-root .nka-stage-art,.nka-root .nka-progress-track>i,.nka-root .nka-camera{transition:none!important}
   .nka-root .nka-art{transform:translateZ(var(--depth,0px))}
   .nka-root .nka-node.is-selected .nka-art{transform:translateZ(var(--depth,0px))}
 }

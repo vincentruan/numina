@@ -60,6 +60,8 @@ export interface AtlasHandlers {
   onZoom?: (level:0|1|2)=>void
   /** Reports a completed pan drag. */
   onInteract?: ()=>void
+  /** Requests ascending one level from a pinch-out below level A; the host owns the route. */
+  ascend?: ()=>void
 }
 export interface AtlasController {
   update(snapshot:AtlasSnapshot):void

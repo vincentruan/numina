@@ -39,6 +39,11 @@ vi.mock('vue-i18n', () => ({
 import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas'
 import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+// Source assertion: vitest's CSS pipeline returns '' for a `.css?raw` import, so
+// read the stylesheet directly to assert the transition declarations.
+const atlasCssSource = readFileSync(resolve(process.cwd(), 'src/features/knowledge-atlas/atlas.css'), 'utf8')
 import { clampScale, zoomAt } from './layout.mjs'
 import {
   buildDomainSnapshot,
@@ -981,6 +986,20 @@ describe('Knowledge Atlas DOM runtime', () => {
     host.remove()
   })
 
+  it('eases the camera into the next level and skips that easing under reduced motion', () => {
+    // A level change replaces .nka-camera's transform; the transition turns that
+    // into a smooth descent instead of a hard cut.
+    expect(atlasCssSource).toMatch(/\.nka-camera\{[^}]*transition:transform 280ms ease-out/)
+    // A live pan/zoom gesture must not lag behind the finger, so the easing is
+    // suspended while a pointer is down.
+    expect(atlasCssSource).toMatch(/\.nka-camera\.nka-camera-live\{transition:none/)
+    // Users who opt out of motion get an instant cut, matching the runtime's own
+    // `prefers-reduced-motion` guard which disables animation but not interaction.
+    expect(atlasCssSource).toMatch(
+      /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*?\.nka-root \.nka-camera\{transition:none/,
+    )
+  })
+
   it('emits activate, onInteract and onZoom(1) on a domain node tap', () => {
     const host = sizedHost()
     const activate = vi.fn()
@@ -1062,7 +1081,14 @@ describe('Knowledge Atlas DOM runtime', () => {
     fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
     fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 180, 100)])
     expect(ascend).toHaveBeenCalledTimes(1)
+    // A further spread past the threshold within the same gesture must not re-fire.
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 260, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
     controller.destroy()
+    // After destroy the touch listeners are gone, so a fresh gesture is inert.
+    fire(host, 'touchstart', [touch(0, 100, 100), touch(1, 140, 100)])
+    fire(host, 'touchmove', [touch(0, 100, 100), touch(1, 180, 100)])
+    expect(ascend).toHaveBeenCalledTimes(1)
     host.remove()
 
     const hostA = sizedHost()
