@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { nextTick } from 'vue'
@@ -213,9 +212,13 @@ describe('AtlasSearch', () => {
     expect(dark).toMatch(/--nka-ink:\s*#f0ece0/)
     expect(dark).toMatch(/--nka-paper:\s*#152828/)
     expect(dark).toMatch(/--nka-accent:\s*#e8b94a/)
-    // The dark block must be loadable by the search panel even though it is a
-    // sibling of .nka-root, so the tokens are also declared on the search host.
-    expect(css).toMatch(/\[data-theme="dark"\] \.nka-search/)
+    // The search panel is a sibling of .nka-root, so those declarations never
+    // reach it: it needs the same three on its own dark rule.
+    const search = /\[data-theme="dark"\] \.nka-search\s*\{([\s\S]*?)\}/.exec(css)
+    expect(search).not.toBeNull()
+    expect(search![1]).toMatch(/--nka-ink:\s*#f0ece0/)
+    expect(search![1]).toMatch(/--nka-paper:\s*#152828/)
+    expect(search![1]).toMatch(/--nka-accent:\s*#e8b94a/)
   })
 
   it('renders rows with null display names without crashing', async () => {

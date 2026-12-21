@@ -349,28 +349,22 @@ export function useKnowledgeAtlas() {
   }
 
   /**
-   * A query may carry a topic without its domain (`?new=<topicId>`, the practice
-   * result summary) or without any ancestor at all. The taxonomy index is the
-   * authority on where that topic lives, so fill in subject + domain (topics
-   * without a domain belong to `__other__`) before the level is resolved.
-   * Returns whether anything was completed.
+   * The complete location of a topic query. A query may carry a topic without
+   * its domain (`?new=<topicId>`, the practice result summary) or without any
+   * ancestor at all; the taxonomy index is the authority on where that topic
+   * lives, so fill in subject + domain (topics without a domain belong to
+   * `__other__`). A fully specified query is left untouched, and so is one whose
+   * index has not loaded yet.
    */
-  function resolveTopicLocation(): boolean {
-    const topicId = currentTopicId.value
-    if (!topicId) return false
+  function completeLocation(subject: string, domain: string, topicId: string): {
+    subject: string
+    domain: string
+    topic: string
+  } {
+    if (!topicId || (subject && domain)) return { subject, domain, topic: topicId }
     const row = topicIndex.value.find((item) => item.id === topicId)
-    if (!row) return false
-    let changed = false
-    if (currentSubject.value !== row.subject) {
-      currentSubject.value = row.subject
-      changed = true
-    }
-    const domain = row.domain || OTHER_DOMAIN
-    if (currentDomain.value !== domain) {
-      currentDomain.value = domain
-      changed = true
-    }
-    return changed
+    if (!row) return { subject, domain, topic: topicId }
+    return { subject: row.subject, domain: row.domain || OTHER_DOMAIN, topic: topicId }
   }
 
   /** Applies a route query; returns whether a reload is needed. The domain stays
@@ -385,16 +379,25 @@ export function useKnowledgeAtlas() {
     const domain = typeof query.domain === 'string' ? query.domain : ''
     const topic = typeof query.topic === 'string' ? query.topic : ''
     const stage = typeof query.stage === 'string' ? Number(query.stage) : NaN
-    const changed = subject !== currentSubject.value
-      || domain !== currentDomain.value
-      || topic !== currentTopicId.value
-    currentSubject.value = subject
-    currentDomain.value = domain
-    currentTopicId.value = topic
+    // Compare against the *completed* location: a bare-topic query re-resolves to
+    // the same subject/domain every time, so it must not look like a change.
+    const location = completeLocation(subject, domain, topic)
+    const changed = location.subject !== currentSubject.value
+      || location.domain !== currentDomain.value
+      || location.topic !== currentTopicId.value
+    currentSubject.value = location.subject
+    currentDomain.value = location.domain
+    currentTopicId.value = location.topic
     selectedDifficulty.value = Number.isFinite(stage) && stage >= 1 ? stage : null
-    // An already-loaded index can complete the location immediately; reload()
-    // repeats this once the index is (re)fetched.
-    return resolveTopicLocation() || changed
+    return changed
+  }
+
+  /** Fills in a topic-only location once the taxonomy index is available. */
+  function resolveTopicLocation(): void {
+    if (!currentTopicId.value) return
+    const location = completeLocation(currentSubject.value, currentDomain.value, currentTopicId.value)
+    currentSubject.value = location.subject
+    currentDomain.value = location.domain
   }
 
   /** The complete location of the current topic (subject + domain + topic), so

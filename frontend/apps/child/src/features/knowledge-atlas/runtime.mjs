@@ -181,13 +181,18 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   }
   function worldW(){return l?.world?.w??size().w}
   function worldH(){return l?.world?.h??size().h}
-  // `inset` is a screen-space band the pan/zoom world must stay clear of: the
-  // opaque, screen-fixed progress pill. The world's top may never rise above it,
-  // even at MIN_SCALE where the world is shorter than the viewport.
+  // The opaque, screen-fixed progress pill overlays the world, so the usable
+  // viewport starts at `inset`: `camera.y` is measured from that line, which makes
+  // y=0 the resting position (world top just below the pill) rather than the host
+  // top. Only the pannable A/B/C world reserves it; level D and the compact list
+  // render at the identity camera.
+  function cameraInset(){return cameraEnabled()?(l?.inset??0):0}
   function clampPan(value,viewport,extent,inset=0){
     const band=Math.max(1,viewport-inset);
-    if(extent<=band)return inset+(band-extent)/2;
-    return clamp(value,viewport-extent,inset);
+    // A world that fits the band is centred inside it; a taller one may be panned
+    // from its resting line (0) up until its bottom reaches the viewport.
+    if(extent<=band)return (band-extent)/2;
+    return clamp(value,viewport-extent-inset,0);
   }
   function clampCamera(){
     // Level D and the compact list are not pannable: they must render at the
@@ -196,11 +201,11 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     if(!cameraEnabled()){camera={x:0,y:0,scale:1};return}
     const {w,h}=size();
     camera.x=clampPan(camera.x,w,worldW()*camera.scale);
-    camera.y=clampPan(camera.y,h,worldH()*camera.scale,l?.inset??0);
+    camera.y=clampPan(camera.y,h,worldH()*camera.scale,cameraInset());
   }
   function applyCamera(){
     const el=content.querySelector('.nka-camera');
-    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y+cameraInset()}px) scale(${camera.scale})`;
   }
   function zoomLevel(){return s.level==='A'?0:s.level==='B'?1:2}
   // The camera lives inside the host, so gesture anchors must be host-local, not
@@ -209,10 +214,13 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     const r=host.getBoundingClientRect();
     return {x:clientX-r.left,y:clientY-r.top};
   }
+  // `camera.y` is measured from the inset line (see clampPan), so a screen anchor
+  // has to be expressed in the same space before zoomAt can hold it still.
+  function anchorY(screenY){return screenY-cameraInset()}
   function zoomBy(factor){
     if(!cameraEnabled())return;
     const {w,h}=size();
-    camera=zoomAt(camera,factor,w/2,h/2);
+    camera=zoomAt(camera,factor,w/2,anchorY(h/2));
     clampCamera();applyCamera();handlers.onZoom?.(zoomLevel());
   }
   // The entry keyframe owns `transform` for its full 280ms. A gesture inside that
@@ -240,7 +248,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     cancelLevelEntry();
     const before=camera.scale;
     const anchor=toLocal(e.clientX,e.clientY);
-    camera=zoomAt(camera,Math.pow(1.12,-e.deltaY/100),anchor.x,anchor.y);
+    camera=zoomAt(camera,Math.pow(1.12,-e.deltaY/100),anchor.x,anchorY(anchor.y));
     clampCamera();applyCamera();
     if(Math.abs(camera.scale-before)>1e-4)handlers.onZoom?.(zoomLevel());
   }
@@ -257,7 +265,7 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     } else if(pointers.size===2){
       drag=null;
       const mid=pointerMidpoint();
-      pinch={d0:Math.max(pointerDistance(),PINCH_MIN_DISTANCE),cx:mid.x,cy:mid.y};
+      pinch={d0:Math.max(pointerDistance(),PINCH_MIN_DISTANCE),cx:mid.x,cy:anchorY(mid.y)};
     }
   }
   function onPointerMove(e){

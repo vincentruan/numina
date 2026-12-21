@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url'
 // read the stylesheet directly (relative to this module) to assert the entry
 // animation declarations.
 const atlasCssSource = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'atlas.css'), 'utf8')
-import { clampScale, zoomAt } from './layout.mjs'
+import { atlasLayout, clampScale, zoomAt } from './layout.mjs'
 import {
   buildDomainSnapshot,
   buildStageSnapshot,
@@ -344,6 +344,19 @@ describe('Knowledge Atlas data loading and route races', () => {
     staged.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '3' })
     expect(staged.level.value).toBe('D')
     expect(staged.snapshot.value.selectedId).toBe('stage:topic-2:3')
+  })
+
+  it('reports a bare-topic query as unchanged once the index has resolved it', async () => {
+    // A second syncFromQuery for the same `?new=` query must not look like a
+    // location change, or the page starts a redundant full reload.
+    const atlas = useKnowledgeAtlas()
+    expect(atlas.syncFromQuery({ topic: 'topic-2' })).toBe(true)
+    await atlas.reload()
+    expect(atlas.syncFromQuery({ topic: 'topic-2' })).toBe(false)
+    // The resolved location is what the page normalises the URL to.
+    expect(atlas.locationQuery()).toEqual({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2' })
+    // A genuinely different location still reports a change.
+    expect(atlas.syncFromQuery({ topic: 'topic-1' })).toBe(true)
   })
 
   it('navigates A → B → C → D with real IDs and real states', async () => {
@@ -1163,6 +1176,55 @@ describe('Knowledge Atlas DOM runtime', () => {
     expect(firstTop()).toBeGreaterThanOrEqual(41)
     controller.destroy()
     host.remove()
+  })
+
+  it('keeps the first row clear of the progress bar when the world is taller than the host', () => {
+    // A phone-width host with a crowded level: the world overflows, so the camera
+    // is pannable and rests at the top — the common case the consolidation exists
+    // for. `inset` must be the resting position, not just the pan ceiling.
+    const cases: Array<{ level: 'A' | 'B' | 'C'; nodes: AtlasSnapshot['nodes']; worldH: number }> = [
+      {
+        level: 'B',
+        nodes: Array.from({ length: 8 }, (_, i) => ({ id: `domain:d${i + 1}`, label: `领域 ${i + 1}`, status: 'available' as const })),
+        worldH: 555.1,
+      },
+      {
+        level: 'C',
+        nodes: Array.from({ length: 10 }, (_, i) => ({ id: `topic:${i + 1}`, label: `点 ${i + 1}`, status: 'available' as const })),
+        worldH: 695.1,
+      },
+    ]
+    for (const { level, nodes, worldH } of cases) {
+      const host = document.createElement('div')
+      Object.defineProperty(host, 'clientWidth', { value: 360 })
+      Object.defineProperty(host, 'clientHeight', { value: 500 })
+      document.body.append(host)
+      const controller = mountKnowledgeAtlas(
+        host,
+        {
+          key: `${level}:tall`,
+          level,
+          title: 't',
+          subject: 'math',
+          domain: 'fractions',
+          nodes,
+          progress: { done: 0, total: nodes.length, label: 'progress' },
+        },
+        { activate: vi.fn(), challenge: vi.fn() },
+      )
+      // Sanity-check the fixture really does overflow the host.
+      expect(atlasLayout(level, 360, 500, nodes.length, 0, true).world!.h).toBeCloseTo(worldH, 1)
+      const camera = host.querySelector<HTMLElement>('.nka-camera')!
+      const cameraY = parseFloat(/translate\([^,]+,\s*(-?[\d.]+)px\)/.exec(camera.style.transform)![1])
+      const scale = parseFloat(/scale\(([\d.]+)\)/.exec(camera.style.transform)![1])
+      // Pick the top-most rendered node: the world's first row, not DOM order.
+      const tops = Array.from(host.querySelectorAll<HTMLElement>('[data-action="node"]')).map(
+        (node) => parseFloat(node.style.getPropertyValue('--y')) * scale + cameraY,
+      )
+      expect(Math.min(...tops)).toBeGreaterThanOrEqual(41)
+      controller.destroy()
+      host.remove()
+    }
   })
 
   it('fires the level-entry cancel on the first gesture, not the animation', () => {
