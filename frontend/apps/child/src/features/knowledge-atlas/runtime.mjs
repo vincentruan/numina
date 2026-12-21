@@ -1,5 +1,5 @@
 import { artwork, ART_KEYS } from './art.mjs';
-import { atlasLayout, stageAnchors, visibleEdges, canActivate, canLaunch } from './layout.mjs';
+import { atlasLayout, stageAnchors, visibleEdges, canActivate, canLaunch, zoomAt } from './layout.mjs';
 import { artworkKeyFromLabel } from './artworkPatterns.mjs';
 const artKeys = new Set(ART_KEYS);
 // UI strings come from the host. The defaults keep the offline demo self-contained.
@@ -76,15 +76,16 @@ function nodeButton(n,s,slot,scope){
   </button>`;
 }
 function edgeMarkup(s,l,nodes) {
-  if(s.level!=='B'||!s.edges?.length)return '';
+  if(s.level!=='C'||!s.edges?.length)return '';
   const slots=new Map(nodes.map((n,i)=>[n.id,l.slots[i]]));
+  const vw=l.world?.w||l.w,vh=l.world?.h||l.h;
   const lines=visibleEdges(s.edges,nodes.map(n=>n.id)).map((edge)=>{
     const a=slots.get(edge.source),b=slots.get(edge.target);
     const x1=a.x+a.w/2,y1=a.y+a.artH*.67,x2=b.x+b.w/2,y2=b.y+b.artH*.67;
     const mx=(x1+x2)/2+(y2-y1)*.12,my=(y1+y2)/2-(x2-x1)*.1;
     return `<path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" stroke="#ead5ff" stroke-width="5" opacity=".09" fill="none"/><path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" stroke="#e4d2fa" stroke-width="1.5" stroke-dasharray="4 6" stroke-linecap="round" opacity=".46" fill="none"/>`;
   }).join('');
-  return `<svg class="nka-edges" viewBox="0 0 ${l.w} ${l.h}" aria-hidden="true">${lines}</svg>`;
+  return `<svg class="nka-edges" viewBox="0 0 ${vw} ${vh}" style="position:absolute;left:0;top:0;width:${vw}px;height:${vh}px" aria-hidden="true">${lines}</svg>`;
 }
 function stageMarkup(s,l,nodes,scope){
   const a=stageAnchors(nodes.length),w=l.world,L=s.labels??DEFAULT_LABELS;
@@ -157,6 +158,122 @@ export function mountKnowledgeAtlas(host, initial, handlers){
       alt?.focus({preventScroll:true});
     }
   }
+  // --- Camera: pan/zoom the A/B/C world. Level D is a fixed stage scene. ---
+  const DRAG_THRESHOLD=6,PINCH_MIN_DISTANCE=6;
+  let camera={x:0,y:0,scale:1};
+  let pointers=new Map(),drag=null,pinch=null,dragConsumedClick=false;
+  function cameraEnabled(){
+    return !destroyed&&s.level!=='D'&&!l?.compact&&!s.loading&&!s.error&&nodes.length>0;
+  }
+  function worldW(){return l?.world?.w??size().w}
+  function worldH(){return l?.world?.h??size().h}
+  function clampPan(value,viewport,extent){
+    if(extent<=viewport)return (viewport-extent)/2;
+    return clamp(value,viewport-extent,0);
+  }
+  function clampCamera(){
+    // Level D and the compact list are not pannable: they must render at the
+    // identity camera. Centering their smaller world would otherwise translate
+    // the fixed 600x490 stage scene down over the pager/CTA band.
+    if(!cameraEnabled()){camera={x:0,y:0,scale:1};return}
+    const {w,h}=size();
+    camera.x=clampPan(camera.x,w,worldW()*camera.scale);
+    camera.y=clampPan(camera.y,h,worldH()*camera.scale);
+  }
+  function applyCamera(){
+    const el=content.querySelector('.nka-camera');
+    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+  }
+  function zoomLevel(){return s.level==='A'?0:s.level==='B'?1:2}
+  // The camera lives inside the host, so gesture anchors must be host-local, not
+  // viewport (client) coordinates: the host sits below the page header/tabs.
+  function toLocal(clientX,clientY){
+    const r=host.getBoundingClientRect();
+    return {x:clientX-r.left,y:clientY-r.top};
+  }
+  function zoomBy(factor){
+    if(!cameraEnabled())return;
+    const {w,h}=size();
+    camera=zoomAt(camera,factor,w/2,h/2);
+    clampCamera();applyCamera();handlers.onZoom?.(zoomLevel());
+  }
+  function resetCamera(){
+    camera={x:0,y:0,scale:1};applyCamera();
+  }
+  function pointerDistance(){
+    const list=[...pointers.values()];
+    if(list.length<2)return 0;
+    return Math.hypot(list[0].x-list[1].x,list[0].y-list[1].y);
+  }
+  function pointerMidpoint(){
+    const list=[...pointers.values()];
+    if(list.length<2)return {x:0,y:0};
+    return {x:(list[0].x+list[1].x)/2,y:(list[0].y+list[1].y)/2};
+  }
+  function onWheel(e){
+    if(!cameraEnabled())return;
+    e.preventDefault();
+    const before=camera.scale;
+    const anchor=toLocal(e.clientX,e.clientY);
+    camera=zoomAt(camera,Math.pow(1.12,-e.deltaY/100),anchor.x,anchor.y);
+    clampCamera();applyCamera();
+    if(Math.abs(camera.scale-before)>1e-4)handlers.onZoom?.(zoomLevel());
+  }
+  function onPointerDown(e){
+    dragConsumedClick=false;
+    if(!cameraEnabled())return;
+    const p=toLocal(e.clientX,e.clientY);
+    pointers.set(e.pointerId,{x:p.x,y:p.y});
+    if(pointers.size===1){
+      drag={id:e.pointerId,startX:p.x,startY:p.y,lastX:p.x,lastY:p.y,moved:false};
+      pinch=null;
+    } else if(pointers.size===2){
+      drag=null;
+      const mid=pointerMidpoint();
+      pinch={d0:Math.max(pointerDistance(),PINCH_MIN_DISTANCE),cx:mid.x,cy:mid.y};
+    }
+  }
+  function onPointerMove(e){
+    const p=toLocal(e.clientX,e.clientY);
+    const cur=pointers.get(e.pointerId);
+    if(cur){cur.x=p.x;cur.y=p.y}
+    if(drag&&drag.id===e.pointerId){
+      const dx=p.x-drag.startX,dy=p.y-drag.startY;
+      if(!drag.moved&&Math.hypot(dx,dy)>DRAG_THRESHOLD){drag.moved=true;dragConsumedClick=true}
+      if(drag.moved){
+        camera.x+=p.x-drag.lastX;camera.y+=p.y-drag.lastY;
+        drag.lastX=p.x;drag.lastY=p.y;
+        clampCamera();applyCamera();
+      }
+    } else if(pointers.size===2&&pinch){
+      const d=pointerDistance();
+      if(d>0&&pinch.d0>0){
+        camera=zoomAt(camera,d/pinch.d0,pinch.cx,pinch.cy);
+        clampCamera();applyCamera();
+        pinch.d0=d;
+        handlers.onZoom?.(zoomLevel());
+      }
+    }
+    onPointer(e);
+  }
+  function onPointerUp(e){
+    const wasDrag=drag&&drag.id===e.pointerId&&drag.moved;
+    if(drag&&drag.id===e.pointerId)drag=null;
+    pointers.delete(e.pointerId);
+    if(pointers.size<2)pinch=null;
+    if(wasDrag)handlers.onInteract?.();
+  }
+  function onKeyDown(){
+    // A keyboard-synthesised click (Enter/Space) after a drag has no intervening
+    // pointerdown to clear the suppression, so clear it here. Skipped while a
+    // pointer gesture is in progress so a real drag release is not un-suppressed.
+    if(!drag&&!pointers.size)dragConsumedClick=false;
+  }
+  function onCaptureClick(e){
+    // A drag that ended just before this click must not activate the node it
+    // lands on; the click target is still resolved by the browser at release.
+    if(dragConsumedClick){dragConsumedClick=false;e.stopPropagation();e.preventDefault()}
+  }
   function draw(force=false){
     if(destroyed)return;
     const {w,h}=size();if(w<=0||h<=0)return;
@@ -198,7 +315,13 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     else if(compact)body=listMarkup(s,nodes,l);
     else if(s.level==='D')body=stageMarkup(s,l,nodes,scope);
     else body=edgeMarkup(s,l,nodes)+nodes.map((n,i)=>nodeButton(n,s,l.slots[i],scope+'-'+i)).join('');
-    content.innerHTML=progressMarkup(s)+body+(!s.loading&&!s.error?controls(s,l,nodes):'');
+    // The world body lives under the camera so controls (progress/pager/CTA) stay
+    // screen-fixed while the pan/zoom transform only moves the node layer. The
+    // compact list and messages stay outside so the list can scroll normally.
+    const camBody=(compact||s.loading||s.error||!nodes.length)?body:`<div class="nka-camera">${body}</div>`;
+    content.innerHTML=progressMarkup(s)+camBody+(!s.loading&&!s.error?controls(s,l,nodes):'');
+    clampCamera();
+    applyCamera();
     restoreFocus(focus);
   }
   function onClick(e){
@@ -233,19 +356,34 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   host.addEventListener('click',onClick);
   host.addEventListener('pointermove',onPointer);
   host.addEventListener('pointerleave',clearTilt);
+  host.addEventListener('pointerdown',onPointerDown);
+  host.addEventListener('pointermove',onPointerMove);
+  host.addEventListener('pointerup',onPointerUp);
+  host.addEventListener('pointercancel',onPointerUp);
+  host.addEventListener('wheel',onWheel,{passive:false});
+  host.addEventListener('click',onCaptureClick,true);
+  host.addEventListener('keydown',onKeyDown);
   document.addEventListener('visibilitychange',updateVisibility);
   updateVisibility();onResize();
   return {
     update(next){
       if(destroyed)return;
       const previous=s;s=normalize(next);
-      if(previous.key!==s.key||previous.level!==s.level){page=0;live.textContent=s.title??''}
+      if(previous.key!==s.key||previous.level!==s.level){page=0;camera={x:0,y:0,scale:1};live.textContent=s.title??''}
       draw();
     },
+    zoomBy,
+    resetCamera,
     destroy(){
       if(destroyed)return;destroyed=true;ro?.disconnect();if(!ro)window.removeEventListener('resize',onResize);
       host.removeEventListener('click',onClick);host.removeEventListener('pointermove',onPointer);
-      host.removeEventListener('pointerleave',clearTilt);document.removeEventListener('visibilitychange',updateVisibility);
+      host.removeEventListener('pointerleave',clearTilt);
+      host.removeEventListener('pointerdown',onPointerDown);host.removeEventListener('pointermove',onPointerMove);
+      host.removeEventListener('pointerup',onPointerUp);host.removeEventListener('pointercancel',onPointerUp);
+      host.removeEventListener('wheel',onWheel);host.removeEventListener('click',onCaptureClick,true);
+      host.removeEventListener('keydown',onKeyDown);
+      document.removeEventListener('visibilitychange',updateVisibility);
+      pointers.clear();drag=null;pinch=null;
       clearTilt();host.replaceChildren();host.classList.remove('nka-root','nka-paused');host.removeAttribute('role');host.removeAttribute('aria-label');host.removeAttribute('aria-busy');
     }
   };

@@ -56,8 +56,16 @@ export interface AtlasHandlers {
   activate: (id:string)=>void
   challenge: (id:string)=>void
   retry?: ()=>void
+  /** Reports a zoom gesture or level descent (A=0, B=1, C/D=2). */
+  onZoom?: (level:0|1|2)=>void
+  /** Reports a completed pan drag. */
+  onInteract?: ()=>void
 }
 export interface AtlasController {
   update(snapshot:AtlasSnapshot):void
   destroy():void
+  /** Zoom the A/B/C world canvas around the viewport centre. */
+  zoomBy(factor:number):void
+  /** Return the camera to its identity transform. */
+  resetCamera():void
 }

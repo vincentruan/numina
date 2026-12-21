@@ -39,6 +39,7 @@ vi.mock('vue-i18n', () => ({
 import { resetKnowledgeAtlasCache, useKnowledgeAtlas } from './useKnowledgeAtlas'
 import { ARTWORK_PATTERNS, artworkKeyFromLabel } from './artworkPatterns.mjs'
 import { mountKnowledgeAtlas } from './runtime.mjs'
+import { clampScale, zoomAt } from './layout.mjs'
 import {
   buildDomainSnapshot,
   buildStageSnapshot,
@@ -749,5 +750,210 @@ describe('Knowledge Atlas DOM runtime', () => {
     expect(a.classList.contains('nka-root')).toBe(false)
     a.remove()
     b.remove()
+  })
+
+  it('keeps the point under the cursor fixed when zooming (pure helper)', () => {
+    const out = zoomAt({ x: 0, y: 0, scale: 1 }, 2, 100, 100)
+    expect(out.scale).toBe(2)
+    expect(out.x).toBe(-100)
+    expect(out.y).toBe(-100)
+  })
+
+  it('clamps camera scale to the supported range', () => {
+    expect(clampScale(99)).toBe(2.2)
+    expect(clampScale(0.01)).toBe(0.6)
+    expect(clampScale(1)).toBe(1)
+  })
+
+  it('does not activate a node after a drag past the pan threshold, but a plain click still does', () => {
+    const host = sizedHost()
+    const activate = vi.fn()
+    const onInteract = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:pan', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲', status: 'available' }] },
+      { activate, challenge: vi.fn(), onInteract },
+    )
+    const fire = (type: string, init: Record<string, unknown>) =>
+      host.dispatchEvent(new PointerEvent(type, { bubbles: true, ...init }))
+    const node = host.querySelector<HTMLElement>('[data-action="node"]')!
+    fire('pointerdown', { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0 })
+    fire('pointermove', { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: 20, clientY: 20 })
+    fire('pointerup', { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: 20, clientY: 20 })
+    expect(activate).not.toHaveBeenCalled()
+    expect(onInteract).toHaveBeenCalledTimes(1)
+    // The drag's release click is still swallowed by the camera, so it must not
+    // activate the node it lands on (this is what guards against a regression).
+    node.click()
+    expect(activate).not.toHaveBeenCalled()
+    // A fresh click gesture (its own pointerdown resets the drag suppression)
+    // on a node still activates it.
+    node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, pointerType: 'mouse', isPrimary: true, button: 0 }))
+    node.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, pointerType: 'mouse', isPrimary: true, button: 0 }))
+    node.click()
+    expect(activate).toHaveBeenCalledWith('topic:1')
+    controller.destroy()
+    host.remove()
+  })
+
+  it('zooms through the controller, reports zoom changes, and resets to identity', () => {
+    const host = sizedHost()
+    const onZoom = vi.fn()
+    const onInteract = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:z', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲' }, { id: 'topic:2', label: '乙' }] },
+      { activate: vi.fn(), challenge: vi.fn(), onZoom, onInteract },
+    )
+    const camera = host.querySelector<HTMLElement>('.nka-camera')
+    expect(camera).not.toBeNull()
+    expect(camera!.style.transform).toMatch(/scale\(1\)$/)
+    controller.zoomBy(1.5)
+    expect(camera!.style.transform).toMatch(/scale\(1\.5\)/)
+    expect(onZoom).toHaveBeenCalled()
+    controller.resetCamera()
+    expect(camera!.style.transform).toMatch(/scale\(1\)$/)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('lays every node out in world space with no pager at levels A/B/C', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'C:all',
+        level: 'C',
+        title: 't',
+        subject: 'math',
+        domain: 'fractions',
+        nodes: Array.from({ length: 10 }, (_, i) => ({ id: `topic:${i + 1}`, label: `点 ${i + 1}`, status: 'available' })),
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(host.querySelectorAll('[data-action="node"]')).toHaveLength(10)
+    expect(host.querySelector('.nka-pages')).toBeNull()
+    expect(host.querySelector('.nka-camera')).not.toBeNull()
+    controller.destroy()
+    host.remove()
+
+    const subjectHost = sizedHost()
+    const subjectController = mountKnowledgeAtlas(
+      subjectHost,
+      {
+        key: 'A:all',
+        level: 'A',
+        title: 't',
+        nodes: Array.from({ length: 8 }, (_, i) => ({ id: `subject:s${i}`, label: `科 ${i + 1}`, status: 'available' })),
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(subjectHost.querySelectorAll('[data-action="node"]')).toHaveLength(8)
+    expect(subjectHost.querySelector('.nka-pages')).toBeNull()
+    subjectController.destroy()
+    subjectHost.remove()
+  })
+
+  it('renders topic dependency edges at level C and none at level B', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'C:e',
+        level: 'C',
+        title: 't',
+        nodes: [{ id: 'topic:1', label: '甲' }, { id: 'topic:2', label: '乙' }],
+        edges: [{ source: 'topic:1', target: 'topic:2' }],
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(host.querySelector('.nka-edges path')).not.toBeNull()
+    controller.destroy()
+    host.remove()
+
+    const b = sizedHost()
+    const cb = mountKnowledgeAtlas(
+      b,
+      {
+        key: 'B:e',
+        level: 'B',
+        title: 't',
+        nodes: [{ id: 'domain:fractions', label: '分数' }, { id: 'domain:decimal', label: '小数' }],
+        edges: [{ source: 'domain:fractions', target: 'domain:decimal' }],
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(b.querySelector('.nka-edges')).toBeNull()
+    cb.destroy()
+    b.remove()
+  })
+
+  it('keeps the three-per-page stage pager at level D', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'D:1',
+        level: 'D',
+        title: '分数',
+        subject: 'math',
+        topic: 'fraction',
+        nodes: [1, 2, 3, 4, 5].map((i) => ({ id: `stage:t:${i}`, label: `难度 ${i}`, status: 'available' })),
+        selectedId: 'stage:t:1',
+        canChallenge: true,
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    expect(host.querySelectorAll('[data-action="node"]')).toHaveLength(3)
+    expect(host.querySelector('.nka-pages')).not.toBeNull()
+    controller.destroy()
+    host.remove()
+  })
+
+  it('keeps the level-D stage scene at the identity camera (not translated by the pager)', () => {
+    const host = sizedHost()
+    const controller = mountKnowledgeAtlas(
+      host,
+      {
+        key: 'D:1',
+        level: 'D',
+        title: '分数',
+        subject: 'math',
+        topic: 'fraction',
+        nodes: [1, 2, 3, 4, 5].map((i) => ({ id: `stage:t:${i}`, label: `难度 ${i}`, status: 'available' })),
+        selectedId: 'stage:t:1',
+        canChallenge: true,
+      },
+      { activate: vi.fn(), challenge: vi.fn() },
+    )
+    const camera = host.querySelector<HTMLElement>('.nka-camera')
+    expect(camera).not.toBeNull()
+    // The fixed 600x490 scene must not be shifted down over the pager/CTA band.
+    expect(camera!.style.transform).toMatch(/^translate\(0px, 0px\) scale\(1\)$/)
+    const world = host.querySelector<HTMLElement>('.nka-world')
+    expect(world).not.toBeNull()
+    expect(parseFloat(world!.style.top)).toBeLessThan(150)
+    controller.destroy()
+    host.remove()
+  })
+
+  it('removes camera listeners on destroy so later wheel/pointer gestures are inert', () => {
+    const host = sizedHost()
+    const onZoom = vi.fn()
+    const controller = mountKnowledgeAtlas(
+      host,
+      { key: 'C:d', level: 'C', title: 't', nodes: [{ id: 'topic:1', label: '甲' }] },
+      { activate: vi.fn(), challenge: vi.fn(), onZoom },
+    )
+    host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120 }))
+    expect(onZoom).toHaveBeenCalledTimes(1)
+    controller.destroy()
+    host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120 }))
+    host.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true }))
+    host.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 12, clientY: 12 }))
+    host.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 12, clientY: 12 }))
+    expect(onZoom).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.nka-camera')).toBeNull()
+    host.remove()
   })
 })
