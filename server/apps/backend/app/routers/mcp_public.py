@@ -9,6 +9,7 @@ from starlette.responses import Response
 
 from apps.backend.app.errors import AppError, ErrorCode
 from apps.backend.app.services.mcp_audit import write_mcp_access_log
+from apps.backend.app.services.mcp_post_guard import deliver_post_message
 from apps.backend.app.services.mcp_session import MCPSession
 from packages.core.logging import get_logger
 from packages.core.settings import settings
@@ -195,11 +196,18 @@ class PublicMCPSSEResponse(Response):
 
 
 class PublicMCPMessageResponse(Response):
-    """Custom ASGI response that delegates POST body to the public transport."""
+    """Custom ASGI response that delegates POST body to the public transport.
+
+    Shared guard (``deliver_post_message``): a POST to a session whose SSE
+    stream already closed returns 404 instead of raising
+    ``anyio.ClosedResourceError`` as an unhandled 500.
+    """
 
     async def __call__(self, scope, receive, send):
         transport = _get_public_transport()
-        await transport.handle_post_message(scope, receive, send)
+        await deliver_post_message(
+            transport, scope, receive, send, log_prefix="[mcp_public]"
+        )
 
 
 @router.get("/{family_id}/sse")
