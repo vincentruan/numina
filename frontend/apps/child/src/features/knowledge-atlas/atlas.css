@@ -25,10 +25,13 @@
 /* Pan/zoom world: the camera transform moves nodes only; progress, pager and
    CTA are siblings of .nka-camera and stay fixed to the screen. A level change
    rebuilds .nka-camera, so a keyframe on the fresh element (not a persistent
-   transition) eases the descent in — a transition would also lag pan/zoom
-   gestures and would animate zoomBy()/resetCamera(). */
+   transition) fades the descent in — a persistent transition would also lag
+   pan/zoom gestures and would animate zoomBy()/resetCamera(). The keyframe
+   touches opacity only: owning `transform` would drop the camera's dynamic
+   inline translate (including the 41px progress-pill inset) for the full
+   280ms and snap it back when the animation ends. */
 .nka-camera{position:absolute;inset:0;transform-origin:0 0;touch-action:none}
-@keyframes nka-level-in{from{transform:scale(.96);opacity:.6}to{transform:scale(1);opacity:1}}
+@keyframes nka-level-in{from{opacity:.6}to{opacity:1}}
 .nka-camera.nka-level-in{animation:nka-level-in 280ms ease-out}
 .nka-edges path{vector-effect:non-scaling-stroke}
 .nka-cloud{position:absolute;display:block;width:68%;height:26%;pointer-events:none;opacity:.48;

@@ -42,6 +42,7 @@ import { mountKnowledgeAtlas } from './runtime.mjs'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import enUS from '@/i18n/locales/en-US'
 // Source assertion: vitest's CSS pipeline returns '' for a `.css?raw` import, so
 // read the stylesheet directly (relative to this module) to assert the entry
 // animation declarations.
@@ -344,6 +345,26 @@ describe('Knowledge Atlas data loading and route races', () => {
     staged.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-2', stage: '3' })
     expect(staged.level.value).toBe('D')
     expect(staged.snapshot.value.selectedId).toBe('stage:topic-2:3')
+  })
+
+  it('corrects stale ancestors in a fully specified topic query from the index', async () => {
+    mocks.index.mockResolvedValue([
+      topicRow(0),
+      { ...topicRow(1), domain: '' },
+      topicRow(2),
+    ])
+    const atlas = useKnowledgeAtlas()
+    atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-1' })
+    await atlas.reload()
+    expect(atlas.level.value).toBe('D')
+    expect(atlas.currentSubject.value).toBe('mathematics')
+    expect(atlas.currentDomain.value).toBe('__other__')
+    // The taxonomy index has the real name_zh for the corrected row.
+    expect(atlas.topicIndex.value.find((row) => row.id === 'topic-1')?.name_zh).toBe('知识点 1')
+    expect(atlas.locationQuery()).toEqual({ subject: 'mathematics', domain: '__other__', topic: 'topic-1' })
+    // A stage-only change on the corrected location must not re-introduce stale ancestors.
+    expect(atlas.syncFromQuery({ subject: 'mathematics', domain: 'fractions', topic: 'topic-1', stage: '3' })).toBe(false)
+    expect(atlas.currentDomain.value).toBe('__other__')
   })
 
   it('reports a bare-topic query as unchanged once the index has resolved it', async () => {
@@ -1041,11 +1062,17 @@ describe('Knowledge Atlas DOM runtime', () => {
     host.remove()
   })
 
+  it('provides an English translation for learning.topicNotFound', () => {
+    expect(enUS.learning.topicNotFound).toBe('Topic not found')
+  })
+
   it('declares the level-entry animation and disables it under reduced motion', () => {
     // A level change rebuilds .nka-camera, so the fresh element carries an entry
-    // keyframe — a persistent transform transition would instead lag pan/zoom
-    // gestures and would animate zoomBy()/resetCamera().
-    expect(atlasCssSource).toMatch(/@keyframes nka-level-in\{from\{transform:scale\(\.96\);opacity:\.6\}to\{transform:scale\(1\);opacity:1\}\}/)
+    // fade — a persistent transform transition would instead lag pan/zoom
+    // gestures and would animate zoomBy()/resetCamera(). The keyframe must not
+    // own `transform`: that would drop the camera's inline translate (with the
+    // 41px progress-pill inset) for 280ms and snap it back on animation end.
+    expect(atlasCssSource).toMatch(/@keyframes nka-level-in\{from\{opacity:\.6\}to\{opacity:1\}\}/)
     expect(atlasCssSource).toMatch(/\.nka-camera\.nka-level-in\{animation:nka-level-in 280ms ease-out\}/)
     // Regression guard: neither the persistent transition nor its gesture
     // suspension toggle may come back, both would lag a live gesture.
@@ -1242,8 +1269,8 @@ describe('Knowledge Atlas DOM runtime', () => {
     })
     const descended = host.querySelector<HTMLElement>('.nka-camera')!
     expect(descended.classList.contains('nka-level-in')).toBe(true)
-    // The keyframe owns `transform` for 280ms; a gesture inside that window must
-    // drop the class instead of writing an inline transform the animation hides.
+    // A gesture inside the entry fade must cancel the class so the level is
+    // immediately interactive.
     host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120 }))
     expect(descended.classList.contains('nka-level-in')).toBe(false)
     expect(descended.style.transform).toMatch(/scale\(/)

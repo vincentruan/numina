@@ -496,6 +496,7 @@ export default {
     },
     backToMap: '← Back to Map',
     empty: 'No learning content yet — ask your parents to assign some!',
+    topicNotFound: 'Topic not found',
     todayRecommend: "Today's Pick",
     startLearning: '🎓 Start Learning',
     startLearningCta: 'Start Learning',

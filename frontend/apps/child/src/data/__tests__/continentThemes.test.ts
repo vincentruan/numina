@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CONTINENT_THEMES,
-  DEFAULT_THEME,
-  getContinentTheme,
-  getTerrainClass,
-} from '../continentThemes'
+import { CONTINENT_THEMES, DEFAULT_THEME, getContinentTheme } from '../continentThemes'
 
 describe('continentThemes', () => {
   it('has themes for all common subjects', () => {
@@ -15,7 +10,6 @@ describe('continentThemes', () => {
     ]
     for (const subject of expected) {
       expect(CONTINENT_THEMES[subject]).toBeDefined()
-      expect(CONTINENT_THEMES[subject].terrain).toBeTruthy()
       expect(CONTINENT_THEMES[subject].icon).toBeTruthy()
     }
   })
@@ -23,20 +17,10 @@ describe('continentThemes', () => {
   it('returns default theme for unknown subjects', () => {
     const theme = getContinentTheme('nonexistent')
     expect(theme).toBe(DEFAULT_THEME)
-    expect(theme.terrain).toBe('default')
     expect(theme.icon).toBe('📚')
   })
 
   it('returns correct theme for known subjects', () => {
-    expect(getContinentTheme('mathematics').terrain).toBe('math')
     expect(getContinentTheme('mathematics').icon).toBe('📐')
-    expect(getContinentTheme('science').terrain).toBe('science')
-    expect(getContinentTheme('chinese').terrain).toBe('language')
-  })
-
-  it('getTerrainClass returns correct CSS class', () => {
-    expect(getTerrainClass('mathematics')).toBe('territory--math')
-    expect(getTerrainClass('art')).toBe('territory--arts')
-    expect(getTerrainClass('unknown')).toBe('territory--default')
   })
 })

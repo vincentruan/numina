@@ -350,18 +350,18 @@ export function useKnowledgeAtlas() {
 
   /**
    * The complete location of a topic query. A query may carry a topic without
-   * its domain (`?new=<topicId>`, the practice result summary) or without any
-   * ancestor at all; the taxonomy index is the authority on where that topic
-   * lives, so fill in subject + domain (topics without a domain belong to
-   * `__other__`). A fully specified query is left untouched, and so is one whose
-   * index has not loaded yet.
+   * its domain (`?new=<topicId>`, the practice result summary), without any
+   * ancestor at all, or with stale ancestors from a hand-edited link; the
+   * taxonomy index is the authority on where that topic lives, so fill in — or
+   * correct — subject + domain (topics without a domain belong to `__other__`).
+   * A query whose index has not loaded yet is left untouched.
    */
   function completeLocation(subject: string, domain: string, topicId: string): {
     subject: string
     domain: string
     topic: string
   } {
-    if (!topicId || (subject && domain)) return { subject, domain, topic: topicId }
+    if (!topicId) return { subject, domain, topic: topicId }
     const row = topicIndex.value.find((item) => item.id === topicId)
     if (!row) return { subject, domain, topic: topicId }
     return { subject: row.subject, domain: row.domain || OTHER_DOMAIN, topic: topicId }

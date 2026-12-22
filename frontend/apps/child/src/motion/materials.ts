@@ -30,8 +30,6 @@ const TOKEN_MAP: Record<string, string> = {
   'brand-ochre': '--color-brand-ochre',
   'brand-mint': '--color-brand-mint',
   'brand-coral': '--color-brand-coral',
-  'ocean-sea': '--ocean-sea-color',
-  'ocean-land': '--ocean-land-color',
 }
 
 /**

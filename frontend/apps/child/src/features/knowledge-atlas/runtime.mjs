@@ -223,9 +223,8 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     camera=zoomAt(camera,factor,w/2,anchorY(h/2));
     clampCamera();applyCamera();handlers.onZoom?.(zoomLevel());
   }
-  // The entry keyframe owns `transform` for its full 280ms. A gesture inside that
-  // window must drop it, otherwise the inline camera transform is overridden by
-  // the animation and then snaps when it ends.
+  // A gesture during the 280ms entry fade drops the class so the new level is
+  // immediately interactive; the fade itself only touches opacity.
   function cancelLevelEntry(){
     content.querySelector('.nka-camera.nka-level-in')?.classList.remove('nka-level-in');
   }

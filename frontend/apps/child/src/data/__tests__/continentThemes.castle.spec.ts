@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CONTINENT_THEMES, DEFAULT_THEME, getContinentTheme, getTerrainClass } from '../continentThemes'
+import { CONTINENT_THEMES, DEFAULT_THEME, getContinentTheme } from '../continentThemes'
 
 /** Subject slugs that can render in the castle across both taxonomies (U3). */
 const OS_TAXONOMY_CORE = ['mathematics', 'science', 'english', 'history']
@@ -37,16 +37,8 @@ describe('continentThemes — castle subject coverage', () => {
     },
   )
 
-  it.each([...OS_TAXONOMY_ADDED, ...BEIJING_ADDED])(
-    'returns a valid terrain class for %s',
-    (subject) => {
-      expect(getTerrainClass(subject)).toMatch(/^territory--(math|science|language|social|arts)$/)
-    },
-  )
-
   it('still falls back to DEFAULT_THEME for unknown subjects', () => {
     expect(getContinentTheme('astrology')).toEqual(DEFAULT_THEME)
-    expect(getTerrainClass('astrology')).toBe('territory--default')
   })
 
   it('keeps every theme entry keyed by its own subject', () => {

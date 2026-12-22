@@ -30,7 +30,6 @@ describe('materials', () => {
       '--color-ink': '#0a0a0a',
       '--color-body': '#3d3d3d',
       '--color-brand-pink': '#ff6b9d',
-      '--ocean-sea-color': '#4a90d9',
     }
 
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({
@@ -58,9 +57,6 @@ describe('materials', () => {
 
     clayColor('brand-pink')
     expect(MockColor).toHaveBeenCalledWith('#ff6b9d')
-
-    clayColor('ocean-sea')
-    expect(MockColor).toHaveBeenCalledWith('#4a90d9')
   })
 
   it('clayColor returns gray fallback for unknown token', async () => {
