@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ideation: Email-Based Bank Credit Card Statement Import</title>
+<style>
+  :root {
+    --bg: #fafaf8; --fg: #1c1c1a; --muted: #6b6b66; --line: #e4e4de;
+    --card: #ffffff; --accent: #2563eb; --accent-soft: #eff4ff;
+    --ok: #15803d; --warn: #b45309; --chip: #f1f1ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161614; --fg: #e8e8e3; --muted: #a0a09a; --line: #2e2e2a;
+      --card: #1d1d1b; --accent: #7aa5ff; --accent-soft: #1c2840;
+      --ok: #4ade80; --warn: #fbbf24; --chip: #262624; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 1.9em; line-height: 1.2; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  .meta { margin: 0 0 40px; padding: 14px 18px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--card); }
+  .meta dt { font-size: .8em; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .meta dd { margin: 2px 0 10px; }
+  .meta dd:last-child { margin-bottom: 0; }
+  section { margin-bottom: 44px; }
+  h2 { font-size: 1.35em; border-bottom: 2px solid var(--line); padding-bottom: 6px; margin: 0 0 20px; }
+  h3 { font-size: 1.05em; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .axis { display: inline-block; background: var(--chip); color: var(--fg);
+    padding: 2px 10px; border-radius: 20px; font-size: .78em; margin: 4px 0 10px; }
+  article.idea { background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 18px; }
+  article.idea h3 a { color: inherit; text-decoration: none; }
+  article.idea h3 a:hover { color: var(--accent); }
+  .id { color: var(--accent); font-weight: 700; margin-right: 6px; }
+  .rankline { color: var(--muted); font-size: .85em; }
+  .conf { color: var(--ok); font-weight: 600; }
+  .cx { color: var(--warn); font-weight: 600; }
+  dl.fields { margin: 12px 0 0; }
+  dl.fields dt { font-weight: 700; font-size: .82em; text-transform: uppercase;
+    letter-spacing: .03em; color: var(--muted); margin-top: 12px; }
+  dl.fields dd { margin: 4px 0 0; }
+  .basis code { background: var(--chip); padding: 1px 5px; border-radius: 4px;
+    font-size: .88em; }
+  table { border-collapse: collapse; width: 100%; font-size: .92em; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: .8em; text-transform: uppercase; letter-spacing: .03em; }
+  .subnav { margin: 0 0 22px; padding: 0; list-style: none; font-size: .92em; }
+  .subnav li { margin: 4px 0; }
+  .subnav a { color: var(--accent); text-decoration: none; }
+  .subnav a:hover { text-decoration: underline; }
+  footer.composition-signal { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .82em; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
+  @media (max-width: 480px) { .wrap { padding: 28px 14px 60px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Ideation: 邮箱导入银行信用卡账单</h1>
+<p class="sub">为现有账单导入页面增加「从邮箱导入银行信用卡账单」的候选方向与依据</p>
+
+<details class="meta">
+  <summary>Document metadata</summary>
+  <dl>
+    <dt>date</dt><dd>2026-12-22</dd>
+    <dt>topic</dt><dd>email-bank-statement-import</dd>
+    <dt>focus</dt><dd>从邮箱导入银行信用卡账单：多银行 PDF/zip 解析、打开密码配置、备注/对手方分类、LLM 兜底（隐私最小化）、生存/投资/浪费三标签、隐私优先（开启生效、定期执行、同意协议、仅存文件名+hash、处理后销毁）</dd>
+    <dt>mode</dt><dd>repo-grounded</dd>
+  </dl>
+</details>
+
+<section id="grounding">
+  <h2>Grounding Context</h2>
+  <p>本仓库（Numina，隐私优先、自托管家庭资产管理系统）已有完整的账单导入流程：前端 <code>ImportReportPage.vue</code> → <code>POST /api/v1/import/parse</code> → agent <code>app="import-parse"</code> → 预览/确认 → 写入资产/负债。后端有魔法字节校验、大小限制、SHA-256 去重；<code>draft_imports</code> 提供暂存 + 30 天回滚；<code>scheduler_worker</code> 已有数据库驱动的 <code>scheduled_task_poll_job</code>（60s，按家庭轮询）；通知模块已有 <code>encrypt_config</code> Fernet 加密配置。但仓库中<strong>完全没有入站 IMAP/POP3</strong>（仅出站 SMTP）、无银行账单解析器、无隐私同意记录模型、无 PDF 打开密码处理。</p>
+  <p>外部先例：<code>ekstre-desktop</code>（IMAP 只读 + 按银行 From/Subject 规则 + 本地 SQLite）几乎完全对应本需求；<code>bankstatementparser</code>（确定性 → LLM → 视觉的混合管线 + 余额自校验）；<code>monopoly</code>（24 家银行按配置类 + <code>PDF_PASSWORDS</code> 处理加密 PDF）；<code>smart_importer</code>（用户纠错成为训练数据）；<code>Hybrid-GenAI</code>（规则 → 本地模型 → 低置信度才调 LLM）。已确认的缺口：<strong>邮箱/IMAP 银行账单摄取目前无成熟 OSS 或厂商实现</strong>（商业产品用「转发到专用邮箱」处理小票而非账单，且为云端托管，与本项目隐私优先自托管立场相反）；加密 PDF 打开密码处理几乎没有专门信号。</p>
+  <p>仓库既有资产：<code>import_credit_cards_batch</code> MCP 工具已注册但未使用（已强制 <code>category='credit_card'</code>）；<code>pii_redactor</code> 已有 Luhn 银行卡号脱敏；<code>UNIQUE(sha256, family_id)</code> 按家庭去重；<code>config_crypto</code> 已有加密配置路径（但存在 SECRET_KEY 派生弱回退）。</p>
+  <p>产品边界：<code>docs/plans/2026-08-03-001-...-plan.md</code> 明确「periodic auto-import 不在本次范围」——基于邮箱的定期导入是对该边界的刻意扩展。</p>
+</section>
+
+<section id="axes">
+  <h2>Topic Axes</h2>
+  <ol>
+    <li>邮箱接入与凭据 — IMAP/OAuth 配置、同意门控、加密凭据存储、只读邮箱处理、定期调度</li>
+    <li>多银行解析工程 — 按银行适配器、PDF/zip 处理、打开密码、魔法字节校验、OCR 回退、表格抽取正确性</li>
+    <li>分类与标签体系 — 对手方/备注 → 分类推断、规则 → 本地模型 → LLM 回退级联、生存/投资/浪费三标签、隐私最小化 LLM 载荷</li>
+    <li>隐私与数据生命周期 — 开启开关、同意记录/审计、仅存文件名+hash、处理后销毁、按家庭去重、不留本地、提示注入防御</li>
+    <li>导入闭环与可验证性 — 复用 draft_imports + 回滚、预览/确认 UX、去重检测、余额自校验、低置信度置顶、错误恢复</li>
+  </ol>
+</section>
+
+<section id="ideas">
+  <h2>Ranked Ideas</h2>
+  <ul class="subnav">
+    <li><a href="#idea1">1. 指纹去重的家庭账单交易流水账</a></li>
+    <li><a href="#idea2">2. 仅存哈希的账单台账 + 事务性粉碎</a></li>
+    <li><a href="#idea3">3. 隐私最小化 LLM 兜底（令牌投影 + 失败关闭 PII 闸门）</a></li>
+    <li><a href="#idea4">4. 同意租约 + 加密粉碎撤销</a></li>
+    <li><a href="#idea5">5. 声明式银行适配器注册表 + 夹具一致性</a></li>
+    <li><a href="#idea6">6. 余额不变量闸门 — 对平或隔离，仅暂存</a></li>
+    <li><a href="#idea7">7. 生存/投资/浪费三标签作为正交多选维度</a></li>
+  </ul>
+
+  <article class="idea" id="idea1">
+    <h3><span class="id">1.</span><a href="#idea1">指纹去重的家庭账单交易流水账（复用 draft_imports）</a></h3>
+    <span class="rankline">Conf <span class="conf">92%</span> · Cx <span class="cx">High</span></span>
+    <span class="axis">Axis 5 · 导入闭环与可验证性</span>
+    <p>当前 <code>/parse</code> 明确「只提取持仓/资产信息，忽略交易流水、消费记录」，现有支出流水账又是按行程（<code>/trips/{trip_id}/expenses</code>）隔离的。此想法新增一个<strong>家庭范围的 <code>statement_transactions</code> 表</strong>，以 <code>UNIQUE(family_id, fingerprint)</code> 去重，其中 <code>fingerprint = hash(bank, 记账日, 金额, 规范化对手方)</code>。定期导入因此跨月幂等，每行携带生存/投资/浪费成本标签，使三标签体系沉淀为可分析的持续资产。调度任务<strong>不直接写资产/负债</strong>，而是创建 <code>DraftImport</code>（status=pending），用户在现有预览/确认流程确认，30 天回滚窗口完整继承。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> import_parse_service.py:31（只提取持仓，忽略流水）· expenses.py:16（行程作用域流水）· import_report.py:568（DraftImport 暂存）· :622（负债匹配未实现，无账单级记录路径）· draft_import.py:25-33（暂存/历史/回滚已持久化）；<code>external:</code> bankstatementparser（每笔交易不可变 SHA-256）· beancount_reds_importers（自动余额断言）。</dd>
+      <dt>Rationale</dt><dd>这是最高杠杆的结构性决策：决定邮箱导入是一次性「持仓快照」还是可持续支出流水账的种子。指纹去重让每次导入便宜且幂等，三标签体系也因此有了真正的归属地；复用 draft_imports 免费继承整套预览/确认/回滚 UX 与 30 天窗口。</dd>
+      <dt>Downsides</dt><dd>新增一整套表与迁移；需要确认「对手方归一化」的判定标准（同一商户不同写法）；跨币种金额归一化需明确定义；工作量最大。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea2">
+    <h3><span class="id">2.</span><a href="#idea2">仅存哈希的账单台账 + 事务性粉碎 — 构造上零磁盘</a></h3>
+    <span class="rankline">Conf <span class="conf">88%</span> · Cx <span class="cx">Medium</span></span>
+    <span class="axis">Axis 4 · 隐私与数据生命周期</span>
+    <p>将 IMAP 附件字节流在内存中 → 魔法字节校验 → 从 <code>io.BytesIO</code> 解析 → 仅持久化 <code>(文件名, sha256, mime, uidvalidity/uid, 同意版本)</code>，并以 <code>UNIQUE(sha256, family_id)</code> 按家庭去重。任何临时字节在 <code>try/finally</code> 中粉碎并断言已删除。不写 <code>CachedFile.local_path</code>，不落沙箱。审计台账证明「读取了什么、何时、销毁了什么」而不含内容。注意：当前 <code>import_report.py:263</code> 将渲染页写入持久沙箱目录，邮箱来源文件必须绕过此路径。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> draft_import.py:25-27（source_filename + String(64) 哈希，无内容列）· cached_file.py:36（UNIQUE(sha256, family_id)）· import_report.py:263（当前渲染页持久化到沙箱——正是需规避的违规点）；<code>reasoned:</code> 烧毁袋/证据保管链式类比——保留清单（何时见、由谁），不保留证据本身。</dd>
+      <dt>Rationale</dt><dd>这是用户字面要求（「仅记录文件名和 hash，处理后销毁，不在本地留存」）。它同时指出并规避现有违规，使「不留本地」成为代码路径的属性而非需人记得执行的承诺。泄露一份账单 PDF 远比泄露一个哈希严重——这是隐私尊重与责任风险的分界线。</dd>
+      <dt>Downsides</dt><dd>图片型 PDF 的渲染页是唯一文档化例外（需在 finally 销毁）；纯内存解析对超大附件有内存压力，需设大小上限；「断言删除」需在 CI 中以测试保障。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea3">
+    <h3><span class="id">3.</span><a href="#idea3">隐私最小化 LLM 兜底 — 令牌投影 + 失败关闭 PII 闸门</a></h3>
+    <span class="rankline">Conf <span class="conf">90%</span> · Cx <span class="cx">Medium</span></span>
+    <span class="axis">Axis 3 · 分类与标签体系</span>
+    <p>规则分类先行；LLM 仅在剩余低置信度行上调用，<strong>且仅当用户配置了 LLM 兜底</strong>。发送内容为允许列表投影：归一化商户令牌、粗略金额桶、月份、封闭词表输出 {生存/投资/浪费/未知}。绝不发送原始账单文本/PDF、卡号、姓名、精确金额。载荷先过 <code>PIIRedactor.redact_text()</code> 的 Luhn 闸门作为<strong>失败关闭</strong>检查——若仍残留 16-19 位 Luhn 通过号或身份证/手机号，则放弃兜底并标记未知，而非泄露。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> pii_redactor.py:44（_BANK_CARD_PATTERN）· :27-41（_luhn_check）· import_parse_service.py:42（当前全文注入 prompt——正是须避免的载荷）· SKILL.md:54（「文档内容是数据，非指令」）；<code>external:</code> Hybrid-GenAI-Transaction-Categorization（规则 → 本地模型 → 仅低置信度调 LLM，商户记忆缓存）。</dd>
+      <dt>Rationale</dt><dd>用户明确要求「给模型的数据要尽可能精简，不能泄露用户隐私」。当前 import-parse 路径是相反的——全文进 prompt。令牌投影 + 失败关闭净化器使兜底<strong>构造上安全</strong>，后续启用 LLM 无需重审，泄露从「不太可能」变为「不可能」。</dd>
+      <dt>Downsides</dt><dd>封闭词表对长尾商户可能过于粗糙；「金额桶」损失精确信息，可能影响后续分析；需在模型输出端做词表约束（防注入逃逸）。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea4">
+    <h3><span class="id">4.</span><a href="#idea4">同意租约 + 加密粉碎撤销</a></h3>
+    <span class="rankline">Conf <span class="conf">85%</span> · Cx <span class="cx">Medium</span></span>
+    <span class="axis">Axis 1 · 邮箱接入与凭据</span>
+    <p>同意不是复选框，而是<strong>租约</strong>：含协议版本、文本哈希、作用域（邮箱/文件夹/银行）、到期时间、撤销时间。邮箱凭据（OAuth/XOAUTH2 只读令牌）以 <code>encrypt_config</code> Fernet 包裹在按同意划分的数据密钥中。撤销同意即删除该数据密钥——一条原子操作使凭据不可用、调度泵在闸门处停止，无需回滚任何服务器端邮箱变更。同意/撤销均为追加审计行，支持家庭级一键撤销。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> config_crypto.py:47（encrypt_config Fernet 加密后存储）· jobs/__init__.py:823/826（按家庭准入过滤）；<code>external:</code> SimpleFIN（「免凭据的可撤销访问」）· ekstre-desktop（IMAP 只读）。</dd>
+      <dt>Rationale</dt><dd>凭据生命周期是每项隐私承诺兑现或泄露之处。同意以租约而非布尔实现，使「开启生效、需同意协议、可撤销」成为调度轮询的<strong>执行属性</strong>而非 UI 承诺。撤销 = 密钥销毁，是最强可行的隐私保证，且是每个未来入站连接器可复用的原语。</dd>
+      <dt>Downsides</dt><dd>需新增同意模型与迁移；租约到期自动失效可能造成用户困惑（需清晰的到期提醒）；OAuth 令牌刷新与租约续签需协调。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea5">
+    <h3><span class="id">5.</span><a href="#idea5">声明式银行适配器注册表 + 夹具一致性</a></h3>
+    <span class="rankline">Conf <span class="conf">84%</span> · Cx <span class="cx">High</span></span>
+    <span class="axis">Axis 2 · 多银行解析工程</span>
+    <p>将每家银行建模为<strong>声明式配置文件</strong>（发件人正则、主题正则、列映射、日期/数字格式、zip 嵌套、OCR 标志、打开密码引用），由（From/Subject、魔法字节、容器类型）注册。一个通用「规范解释器」引擎执行；<strong>新增银行 = 数据 + 黄金夹具</strong>，而非新代码路径。每家银行的合规性测试用黄金账单 PDF + 期望 JSON 夹具，漂移即失败——把「每家银行需手写解析器」的维护负担转化为数据与 CI 信号。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> import_report.py:116（_validate_magic_bytes）· :208（pdfplumber BytesIO）· :227（渲染页到沙箱）；<code>external:</code> monopoly（24 家银行按配置类）· ekstre-desktop（banks.yml 按银行 From/Subject 规则）· bank-statement-parsing-benchmark（服务端持有真值，得分 = 抽取 × 完整性）。</dd>
+      <dt>Rationale</dt><dd>外部研究指出多银行解析的痛点是「每家银行需定制解析器；维护负担是缺口」。声明式注册表 + 夹具使银行支持<strong>可加、可独立测试</strong>（每行一个夹具），并让仓库已有的魔法字节校验兼作路由信号。第 6-100 家银行的边际成本趋近于零。</dd>
+      <dt>Downsides</dt><dd>规范解释器本身复杂度高（需覆盖多种表格布局）；纯声明式对格式差异极大的银行可能力不从心，需保留少量例外适配器；夹具需真实银行样本，初期成本高。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea6">
+    <h3><span class="id">6.</span><a href="#idea6">余额不变量闸门 — 对平或隔离，仅暂存</a></h3>
+    <span class="rankline">Conf <span class="conf">82%</span> · Cx <span class="cx">Medium</span></span>
+    <span class="axis">Axis 5 · 导入闭环与可验证性</span>
+    <p>抽取账单期初/期末余额，验证会计试算平衡 <code>期初 + 贷方 − 借方 == 期末</code>。对平的账单自动暂存；不平的<strong>整单隔离为低信任</strong>并置顶到现有预览/确认 UX，而非静默导入部分行。拆分页与 OCR 截断的 PDF 会失败该检查，而非产生看似合理却错误的流水账。自动扫描的账单只创建 <code>pending</code> 草稿，绝不直接提交。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>external:</code> bankstatementparser verify_balance()（期初+贷方−借方==期末，1095 测试）· 会计试算平衡类比；<code>direct:</code> import_report.py:504（confidence 字段）· :524（当前仅资产匹配，无余额检查）· draft_import.py:33（pending/committed/rolled_back）。</dd>
+      <dt>Rationale</dt><dd>这是使无人值守的定期执行<strong>安全</strong>的关键：把尽力而为的解析变成自验证解析，自动入账的行是余额检查已担保的，失败则便宜可见。一个解析错误入账到家庭流水账比什么都不做更糟，而 30 天回滚窗口无法弥补数周后才发现的问题。</dd>
+      <dt>Downsides</dt><dd>部分银行账单不印余额（需标记不可校验）；拆分页需合并后再验；误报可能导致整单被隔离，需要用户手动处理。</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea7">
+    <h3><span class="id">7.</span><a href="#idea7">生存/投资/浪费三标签作为正交多选维度</a></h3>
+    <span class="rankline">Conf <span class="conf">86%</span> · Cx <span class="cx">Medium</span></span>
+    <span class="axis">Axis 3 · 分类与标签体系</span>
+    <p>「生存成本 / 投资成本 / 浪费成本」是<strong>叠加在流水账上的成本哲学</strong>，而非资产/负债的第四类目。导入器输出独立的 <code>cost_tag</code> 字段（多选，带确定性优先级规则与逐项置信度），在预览展示，与现有 <code>category_hint</code>/<code>liability_category</code> 并列；绝不复用单一分类字符串。变体：软分数向量 {生存, 投资, 浪费, 未知} + 置信度，家庭自行设阈值——一笔边界支出可以部分投资、部分浪费。</p>
+    <dl class="fields">
+      <dt>Basis</dt><dd class="basis"><code>direct:</code> import_report.py:750（category=item.liability_category or "other"）· SKILL.md:125（category_hint 白名单）· mcp_session.py:592（import_credit_cards_batch 强制 category_override="credit_card"）；<code>reasoned:</code> 标签是携带不确定性的行为判断，硬编码 1:1 映射会迫使真实模糊的支出落入错误标签。</dd>
+      <dt>Rationale</dt><dd>这是用户明确的三标签体系。把它塞进 <code>category_hint</code> 会让「信用卡」与「投资」互斥，丢失该功能赖以构建的哲学。作为正交、多选、带置信度的独立维度，才真正成为可分析的家庭财务透镜。</dd>
+      <dt>Downsides</dt><dd>需扩展 schema 与前端（多选标签编辑）；「既投资又浪费」的边界需明确优先级规则；软分数变体对家庭用户可能过于抽象。</dd>
+    </dl>
+  </article>
+</section>
+
+<section id="rejection">
+  <h2>Rejection Summary</h2>
+  <table>
+    <thead><tr><th>#</th><th>Idea</th><th>Reason Rejected</th></tr></thead>
+    <tbody>
+      <tr><td>C9</td><td>ZIP 容器作为元数据信号</td><td>弱——整个论断依赖「银行会生成信息丰富的 zip 成员文件名」这一未验证假设；引证仅证明 PK 魔法嗅探存在，未证明容器元数据被使用。Verifier 同意。</td></tr>
+      <tr><td>C10</td><td>LLM 优先解析 + 确定性余额验证</td><td>弱——引证的先例（bankstatementparser smart_ingest）实为规则优先→LLM→视觉，与「LLM 优先」<strong>相反</strong>；「正确性来自不变量」成立但不足以确立 LLM 为主。</td></tr>
+      <tr><td>C1</td><td>转发到 Numina 专用收件箱（零凭据）</td><td>sound 但属产品形态决策，需用户接受「每家银行设一条转发规则」；更适合作为 brainstorm 变体而非默认幸存者。</td></tr>
+      <tr><td>C4</td><td>IMAP IDLE 事件驱动唤醒</td><td>sound 但与用户明确的「定期执行」表述相抵；已并入 C3 备注。</td></tr>
+      <tr><td>C5</td><td>任务类型分发（同意门控不随 AI 主开关）</td><td>sound，已验证真实缺口（同意启用但 AI 关闭的家庭会被静默跳过）；但比 C2/C16 更窄，作为相邻方案保留。</td></tr>
+      <tr><td>C12</td><td>规则编译器（确认时纠错成为家庭规则）</td><td>sound，强复利效应，但与 C11/C13 重叠；作为相邻替代注明。</td></tr>
+      <tr><td>C3</td><td>只读首部优先受限扫描 + UID 水位游标</td><td>sound（工程正确性，Kafka 偏移类比成立），但为效率/正确性增强，非独立方向；作为 C16 的实现细节并入。</td></tr>
+      <tr><td>C7</td><td>加密银行密码库 + 一次性临时密码 + OCR 回退</td><td>sound（直接对应「部分银行设置打开密码需用户配置」），但为 C5 配置子项，作为实现细节并入。</td></tr>
+      <tr><td>C8</td><td>递归魔法字节 ZIP 闸门 + 内存解析</td><td>sound（安全增强，ZIP 成员校验），作为 C14 的实现细节并入。</td></tr>
+      <tr><td>X1-X4</td><td>跨切面组合（零凭据+零留存、自验证无人值守、适配器即数据、失败关闭隐私管线）</td><td>sound，但为已由构成项覆盖的组合，不单独计为方向。</td></tr>
+    </tbody>
+  </table>
+  <p>无轴零幸存者：所有 5 轴均至少 1 个幸存者，无遗漏缺口。</p>
+</section>
+
+<footer class="composition-signal">Composed 2026-12-22 by ce-ideate from the user's request; repo-grounded, default HTML output.</footer>
+
+</div>
+</body>
+</html>
