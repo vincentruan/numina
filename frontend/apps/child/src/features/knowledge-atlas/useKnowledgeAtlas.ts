@@ -16,6 +16,7 @@ import { listPracticeQuestions, type QuestionResponse } from '@/api/practice'
 import {
   MASTERED,
   REVIEW,
+  buildDomainSnapshot,
   buildStageSnapshot,
   stageDifficulties,
   buildSubjectSnapshot,
@@ -30,6 +31,9 @@ type ProgressRow = Awaited<ReturnType<typeof getMyLearningMapIndex>>[number]
 
 /** Keep query strings well below proxy header/URL limits for large real taxonomies. */
 const TOPIC_BATCH_SIZE = 100
+
+/** Bucket for real topics whose taxonomy row carries no domain; round-trips through the query. */
+const OTHER_DOMAIN = '__other__'
 
 type SourceTaxonomy = 'beijing' | 'os-taxonomy'
 
@@ -85,6 +89,7 @@ export function useKnowledgeAtlas() {
   const dependencies = ref<DependencyEdge[]>([])
   const questions = ref<QuestionResponse[]>([])
   const currentSubject = ref('')
+  const currentDomain = ref('')
   const currentTopicId = ref('')
   const selectedDifficulty = ref<number | null>(null)
   const loading = ref(false)
@@ -112,8 +117,11 @@ export function useKnowledgeAtlas() {
     return detail?.name_zh || detail?.name || row.name_zh || row.name || row.id
   }
 
-  const level = computed<Level>(() =>
-    currentSubject.value ? (currentTopicId.value ? 'C' : 'B') : 'A')
+  const level = computed<Level>(() => {
+    if (!currentSubject.value) return 'A'
+    if (!currentDomain.value) return 'B'
+    return currentTopicId.value ? 'D' : 'C'
+  })
 
   const labels = computed<AtlasLabels>(() => ({
     loading: t('knowledgeAtlas.loading'),
@@ -150,8 +158,9 @@ export function useKnowledgeAtlas() {
       .sort((a, b) => a.displayName.localeCompare(b.displayName, locale.value))
   })
 
-  /** Curriculum order is preserved: the taxonomy index is the source of order. */
-  const topicRows = computed(() =>
+  /** Every real topic of the current subject; B groups these into real domains.
+   *  Curriculum order is preserved: the taxonomy index is the source of order. */
+  const domainRows = computed(() =>
     topicIndex.value
       .filter((row) => row.subject === currentSubject.value)
       .map((row) => ({
@@ -161,6 +170,12 @@ export function useKnowledgeAtlas() {
         masteryLevel: progressByTopic.value.get(row.id) ?? 'available',
         topicKey: detailCache.value.get(row.id)?.topic_key ?? null,
       })))
+
+  /** C and D see one real domain only; topics without a domain share `__other__`. */
+  const topicRows = computed(() => {
+    if (!currentDomain.value) return []
+    return domainRows.value.filter((row) => (row.domain || OTHER_DOMAIN) === currentDomain.value)
+  })
 
   const currentMastery = computed(() =>
     currentTopicId.value ? (progressByTopic.value.get(currentTopicId.value) ?? 'available') : 'available')
@@ -187,14 +202,28 @@ export function useKnowledgeAtlas() {
     if (level.value === 'A') {
       return { ...buildSubjectSnapshot(subjectRows.value, t), labels: labels.value, loading: loading.value, error: error.value }
     }
-    const subjectArt = subjectKey(currentSubject.value, subjectName(currentSubject.value))
+    const subjectTitle = subjectName(currentSubject.value)
+    const subjectArt = subjectKey(currentSubject.value, subjectTitle)
     if (level.value === 'B') {
+      return {
+        ...buildDomainSnapshot(currentSubject.value, subjectTitle, domainRows.value, t),
+        labels: labels.value,
+        loading: loading.value,
+        error: error.value,
+      }
+    }
+    if (level.value === 'C') {
       const rows = topicRows.value
       const visible = new Set(rows.map((row) => topicNodeId(row.id)))
       const edges = dependencies.value
         .filter((edge) => visible.has(topicNodeId(edge.topic_id)) && visible.has(topicNodeId(edge.prerequisite_id)))
         .map((edge) => ({ source: topicNodeId(edge.prerequisite_id), target: topicNodeId(edge.topic_id) }))
-      return { ...buildTopicSnapshot(currentSubject.value, subjectName(currentSubject.value), rows, t, edges), labels: labels.value, loading: loading.value, error: error.value }
+      return {
+        ...buildTopicSnapshot(currentSubject.value, subjectTitle, rows, t, edges, currentDomain.value),
+        labels: labels.value,
+        loading: loading.value,
+        error: error.value,
+      }
     }
     const detail = currentTopicId.value ? detailCache.value.get(currentTopicId.value) : undefined
     const topic = resolveTopicKey(detail?.topic_key, currentTitle.value)
@@ -303,6 +332,9 @@ export function useKnowledgeAtlas() {
     try {
       await ensureIndex()
       if (generation !== requestGeneration) return
+      // A topic-only location (`?new=`, the practice result's way back) can only
+      // be completed once the index is in hand.
+      resolveTopicLocation()
       if (currentSubject.value) await loadSubject(currentSubject.value, generation)
       if (generation !== requestGeneration) return
       if (currentTopicId.value) await loadTopic(currentTopicId.value, generation)
@@ -316,23 +348,74 @@ export function useKnowledgeAtlas() {
     }
   }
 
-  /** Applies a route query; returns whether a reload is needed. */
-  function syncFromQuery(query: { subject?: unknown; topic?: unknown; stage?: unknown }): boolean {
+  /**
+   * The complete location of a topic query. A query may carry a topic without
+   * its domain (`?new=<topicId>`, the practice result summary) or without any
+   * ancestor at all; the taxonomy index is the authority on where that topic
+   * lives, so fill in subject + domain (topics without a domain belong to
+   * `__other__`). A fully specified query is left untouched, and so is one whose
+   * index has not loaded yet.
+   */
+  function completeLocation(subject: string, domain: string, topicId: string): {
+    subject: string
+    domain: string
+    topic: string
+  } {
+    if (!topicId || (subject && domain)) return { subject, domain, topic: topicId }
+    const row = topicIndex.value.find((item) => item.id === topicId)
+    if (!row) return { subject, domain, topic: topicId }
+    return { subject: row.subject, domain: row.domain || OTHER_DOMAIN, topic: topicId }
+  }
+
+  /** Applies a route query; returns whether a reload is needed. The domain stays
+   *  the raw taxonomy string so `Grammar & Punctuation` and `__other__` round-trip. */
+  function syncFromQuery(query: {
+    subject?: unknown
+    domain?: unknown
+    topic?: unknown
+    stage?: unknown
+  }): boolean {
     const subject = typeof query.subject === 'string' ? query.subject : ''
+    const domain = typeof query.domain === 'string' ? query.domain : ''
     const topic = typeof query.topic === 'string' ? query.topic : ''
     const stage = typeof query.stage === 'string' ? Number(query.stage) : NaN
-    const changed = subject !== currentSubject.value || topic !== currentTopicId.value
-    currentSubject.value = subject
-    currentTopicId.value = topic
+    // Compare against the *completed* location: a bare-topic query re-resolves to
+    // the same subject/domain every time, so it must not look like a change.
+    const location = completeLocation(subject, domain, topic)
+    const changed = location.subject !== currentSubject.value
+      || location.domain !== currentDomain.value
+      || location.topic !== currentTopicId.value
+    currentSubject.value = location.subject
+    currentDomain.value = location.domain
+    currentTopicId.value = location.topic
     selectedDifficulty.value = Number.isFinite(stage) && stage >= 1 ? stage : null
     return changed
   }
 
+  /** Fills in a topic-only location once the taxonomy index is available. */
+  function resolveTopicLocation(): void {
+    if (!currentTopicId.value) return
+    const location = completeLocation(currentSubject.value, currentDomain.value, currentTopicId.value)
+    currentSubject.value = location.subject
+    currentDomain.value = location.domain
+  }
+
+  /** The complete location of the current topic (subject + domain + topic), so
+   *  the host can normalise a topic-only URL into one that round-trips. */
+  function locationQuery(): { subject: string; domain: string; topic: string } {
+    return {
+      subject: currentSubject.value,
+      domain: currentDomain.value,
+      topic: currentTopicId.value,
+    }
+  }
+
   const ATLAS_PATH = '/learning'
 
-  function pushLevel(subject: string, topicId = '', stage: number | null = null): void {
+  function pushLevel(subject: string, domain = '', topicId = '', stage: number | null = null): void {
     const query: Record<string, string> = { view: 'atlas' }
     if (subject) query.subject = subject
+    if (domain) query.domain = domain
     if (topicId) query.topic = topicId
     if (stage !== null) query.stage = String(stage)
     void router.push({ path: ATLAS_PATH, query })
@@ -347,15 +430,20 @@ export function useKnowledgeAtlas() {
       if (subject) pushLevel(subject)
       return
     }
-    if (level.value === 'B' && id.startsWith('topic:')) {
-      pushLevel(currentSubject.value, id.slice('topic:'.length))
+    if (level.value === 'B' && id.startsWith('domain:')) {
+      const domain = id.slice('domain:'.length)
+      if (domain) pushLevel(currentSubject.value, domain)
       return
     }
-    if (level.value === 'C') {
+    if (level.value === 'C' && id.startsWith('topic:')) {
+      pushLevel(currentSubject.value, currentDomain.value, id.slice('topic:'.length))
+      return
+    }
+    if (level.value === 'D') {
       const difficulty = difficultyOf(id)
       if (difficulty !== null) {
         selectedDifficulty.value = difficulty
-        void router.replace({ path: ATLAS_PATH, query: { view: 'atlas', subject: currentSubject.value, topic: currentTopicId.value, stage: String(difficulty) } })
+        void router.replace({ path: ATLAS_PATH, query: { view: 'atlas', subject: currentSubject.value, domain: currentDomain.value, topic: currentTopicId.value, stage: String(difficulty) } })
       }
     }
   }
@@ -370,7 +458,7 @@ export function useKnowledgeAtlas() {
   /** Starts the real practice session; the server remains the authority on admission. */
   function challenge(id: string): void {
     const current = snapshot.value
-    if (current.level !== 'C' || current.loading || current.error || current.canChallenge !== true) return
+    if (current.level !== 'D' || current.loading || current.error || current.canChallenge !== true) return
     if (id !== current.selectedId || !currentTopicId.value) return
     const difficulty = difficultyOf(id)
     if (difficulty === null) return
@@ -384,10 +472,13 @@ export function useKnowledgeAtlas() {
     loading,
     error,
     currentSubject,
+    currentDomain,
     currentTopicId,
+    topicIndex,
     subjectName,
     reload,
     syncFromQuery,
+    locationQuery,
     activate,
     challenge,
   }

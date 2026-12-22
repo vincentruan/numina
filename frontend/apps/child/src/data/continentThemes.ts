@@ -1,9 +1,8 @@
 /**
  * Continent themes — visual identity for each subject area.
  *
- * Each subject is rendered as an "island" on the knowledge ocean map with its own
- * terrain type, color palette, and marker icon. These themes drive the
- * KnowledgeOcean view and the continent-canvas styling.
+ * Each subject is rendered in the knowledge castle (and the retired ocean-map
+ * views) with its own terrain type, color palette, and marker icon.
  */
 
 export type Terrain = 'math' | 'science' | 'language' | 'social' | 'arts' | 'default'
@@ -27,9 +26,7 @@ export interface ContinentTheme {
  * Subject → continent theme metadata.
  *
  * Single source of truth for continent visual identity. Used by:
- * - KnowledgeOcean.vue (subject islands on the ocean map)
- * - ClusterTerritory.vue (territory theming)
- * - ClusterMap.vue (continent-canvas background)
+ * - KnowledgeCastle.vue (castle subject rendering)
  */
 export const CONTINENT_THEMES: Record<string, ContinentTheme> = {
   mathematics: {

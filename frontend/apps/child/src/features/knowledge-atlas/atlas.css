@@ -22,6 +22,15 @@
 .nka-space{pointer-events:none;z-index:0;overflow:hidden}
 .nka-sky{opacity:.94}
 .nka-content{z-index:1}
+/* Pan/zoom world: the camera transform moves nodes only; progress, pager and
+   CTA are siblings of .nka-camera and stay fixed to the screen. A level change
+   rebuilds .nka-camera, so a keyframe on the fresh element (not a persistent
+   transition) eases the descent in — a transition would also lag pan/zoom
+   gestures and would animate zoomBy()/resetCamera(). */
+.nka-camera{position:absolute;inset:0;transform-origin:0 0;touch-action:none}
+@keyframes nka-level-in{from{transform:scale(.96);opacity:.6}to{transform:scale(1);opacity:1}}
+.nka-camera.nka-level-in{animation:nka-level-in 280ms ease-out}
+.nka-edges path{vector-effect:non-scaling-stroke}
 .nka-cloud{position:absolute;display:block;width:68%;height:26%;pointer-events:none;opacity:.48;
   background:
     radial-gradient(ellipse at 25% 68%,#f4dce7c2 0%,#f4dce7aa 15%,transparent 51%),
@@ -132,7 +141,7 @@
 @keyframes nka-water{to{stroke-dashoffset:-38}}
 .nka-root.nka-paused *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
-  .nka-root .nka-float,.nka-root .nka-cloud,.nka-root .nka-twinkle,.nka-root .nka-stage-glow,.nka-root .ka-water-streak{animation:none!important}
+  .nka-root .nka-float,.nka-root .nka-cloud,.nka-root .nka-twinkle,.nka-root .nka-stage-glow,.nka-root .ka-water-streak,.nka-root .nka-camera.nka-level-in{animation:none!important}
   .nka-root .nka-art,.nka-root .nka-stage-art,.nka-root .nka-progress-track>i{transition:none!important}
   .nka-root .nka-art{transform:translateZ(var(--depth,0px))}
   .nka-root .nka-node.is-selected .nka-art{transform:translateZ(var(--depth,0px))}
@@ -152,6 +161,9 @@
 
 /* Child app dark theme: keep the atlas readable on the warm dark canvas. */
 [data-theme="dark"] .nka-root {
+  --nka-ink: #f0ece0;
+  --nka-paper: #152828;
+  --nka-accent: #e8b94a;
   --nka-sky-top: #0a1a1a;
   --nka-sky-bottom: #132c2c;
   --nka-chip-bg: linear-gradient(180deg, #24403d 0%, #183230 100%);
@@ -160,6 +172,21 @@
   --nka-locked-bg: #1a2b2b;
   --nka-locked-ink: #b8b4a8;
   background: var(--color-canvas, #0a1a1a);
+}
+/* The search panel is a sibling of the atlas host, not a descendant, so the
+   tokens above never cascade into it: redeclare them on its own root. */
+[data-theme="dark"] .nka-search {
+  --nka-ink: #f0ece0;
+  --nka-paper: #152828;
+  --nka-accent: #e8b94a;
+}
+[data-theme="dark"] .nka-search .nka-search-input::placeholder,
+[data-theme="dark"] .nka-search .nka-search-empty,
+[data-theme="dark"] .nka-search .nka-search-result-subtitle {
+  color: #b8b4a8;
+}
+[data-theme="dark"] .nka-search .nka-search-result:active {
+  background: #24403d;
 }
 [data-theme="dark"] .nka-chip {
   background: var(--nka-chip-bg);

@@ -1,5 +1,5 @@
 import { artwork, ART_KEYS } from './art.mjs';
-import { atlasLayout, stageAnchors, visibleEdges, canActivate, canLaunch } from './layout.mjs';
+import { atlasLayout, stageAnchors, visibleEdges, canActivate, canLaunch, zoomAt } from './layout.mjs';
 import { artworkKeyFromLabel } from './artworkPatterns.mjs';
 const artKeys = new Set(ART_KEYS);
 // UI strings come from the host. The defaults keep the offline demo self-contained.
@@ -76,15 +76,16 @@ function nodeButton(n,s,slot,scope){
   </button>`;
 }
 function edgeMarkup(s,l,nodes) {
-  if(s.level!=='B'||!s.edges?.length)return '';
+  if(s.level!=='C'||!s.edges?.length)return '';
   const slots=new Map(nodes.map((n,i)=>[n.id,l.slots[i]]));
+  const vw=l.world?.w||l.w,vh=l.world?.h||l.h;
   const lines=visibleEdges(s.edges,nodes.map(n=>n.id)).map((edge)=>{
     const a=slots.get(edge.source),b=slots.get(edge.target);
     const x1=a.x+a.w/2,y1=a.y+a.artH*.67,x2=b.x+b.w/2,y2=b.y+b.artH*.67;
     const mx=(x1+x2)/2+(y2-y1)*.12,my=(y1+y2)/2-(x2-x1)*.1;
     return `<path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" stroke="#ead5ff" stroke-width="5" opacity=".09" fill="none"/><path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" stroke="#e4d2fa" stroke-width="1.5" stroke-dasharray="4 6" stroke-linecap="round" opacity=".46" fill="none"/>`;
   }).join('');
-  return `<svg class="nka-edges" viewBox="0 0 ${l.w} ${l.h}" aria-hidden="true">${lines}</svg>`;
+  return `<svg class="nka-edges" viewBox="0 0 ${vw} ${vh}" style="position:absolute;left:0;top:0;width:${vw}px;height:${vh}px" aria-hidden="true">${lines}</svg>`;
 }
 function stageMarkup(s,l,nodes,scope){
   const a=stageAnchors(nodes.length),w=l.world,L=s.labels??DEFAULT_LABELS;
@@ -115,7 +116,7 @@ function progressMarkup(s,L=s.labels??DEFAULT_LABELS) {
 function controls(s,l,nodes){
   const L=s.labels??DEFAULT_LABELS;
   const pages=l.pages>1?`<nav class="nka-pages" aria-label="${esc(L.pages)}"><button type="button" data-action="prev" ${l.page===0||s.loading?'disabled':''} aria-label="${esc(L.previous)}">${icon('left')}</button><span aria-live="polite">${l.page+1} / ${l.pages}</span><button type="button" data-action="next" ${l.page+1>=l.pages||s.loading?'disabled':''} aria-label="${esc(L.next)}">${icon('right')}</button></nav>`:'';
-  const cta=s.level==='C'&&nodes.length?`<button type="button" class="nka-cta" data-action="challenge" ${!canLaunch(s,nodes.map(n=>n.id))||s.loading||s.error?'disabled':''}>${icon('play')}<span>${esc(s.challengeLabel??L.challenge)}</span></button>`:'';
+  const cta=s.level==='D'&&nodes.length?`<button type="button" class="nka-cta" data-action="challenge" ${!canLaunch(s,nodes.map(n=>n.id))||s.loading||s.error?'disabled':''}>${icon('play')}<span>${esc(s.challengeLabel??L.challenge)}</span></button>`:'';
   return `<div class="nka-controls">${pages}${cta}</div>`;
 }
 function listMarkup(s,nodes,l){
@@ -125,7 +126,7 @@ function listMarkup(s,nodes,l){
   </div>`;
 }
 function normalize(s){
-  if(!s || !['A','B','C'].includes(s.level) || !Array.isArray(s.nodes))throw new TypeError('Invalid AtlasSnapshot');
+  if(!s || !['A','B','C','D'].includes(s.level) || !Array.isArray(s.nodes))throw new TypeError('Invalid AtlasSnapshot');
   // Reject duplicate/malformed IDs deterministically rather than creating ambiguous click targets.
   const seen=new Set();
   const nodes=s.nodes.filter(n=>n && typeof n.id==='string' && n.id.length>0 && typeof n.label==='string' && !seen.has(n.id) && (seen.add(n.id),true));
@@ -156,6 +157,194 @@ export function mountKnowledgeAtlas(host, initial, handlers){
       const alt=Array.from(content.querySelectorAll('button[data-action]')).find(b=>!b.disabled&&b.dataset.action==='node');
       alt?.focus({preventScroll:true});
     }
+  }
+  // --- Camera: pan/zoom the A/B/C world. Level D is a fixed stage scene. ---
+  const DRAG_THRESHOLD=6,PINCH_MIN_DISTANCE=6;
+  let camera={x:0,y:0,scale:1};
+  let pointers=new Map(),drag=null,pinch=null,dragConsumedClick=false;
+  // A two-finger spread below level A is a navigation gesture (ascend one level),
+  // matching KnowledgeOcean's pinch-out threshold. The pointer pinch still zooms;
+  // firing ascend discards that zoom when the host re-renders the new level.
+  let pinchOut=null;
+  // Android synthesises touch events for the same pinch the pointer path already
+  // handles, so ascend is latched per gesture: it may fire once, and only a
+  // gesture that truly ended (every finger lifted) re-arms it.
+  let ascendLatched=false, activeTouches=0;
+  function gestureActive(){return pointers.size>0||activeTouches>0}
+  function beginGesture(){if(!gestureActive())ascendLatched=false}
+  function endGesture(){if(!gestureActive())ascendLatched=false}
+  // Set on a level change so draw() marks the freshly built camera for an entry
+  // animation (a fresh element has no prior transform to transition from).
+  let levelEntering=false;
+  function cameraEnabled(){
+    return !destroyed&&s.level!=='D'&&!l?.compact&&!s.loading&&!s.error&&nodes.length>0;
+  }
+  function worldW(){return l?.world?.w??size().w}
+  function worldH(){return l?.world?.h??size().h}
+  // The opaque, screen-fixed progress pill overlays the world, so the usable
+  // viewport starts at `inset`: `camera.y` is measured from that line, which makes
+  // y=0 the resting position (world top just below the pill) rather than the host
+  // top. Only the pannable A/B/C world reserves it; level D and the compact list
+  // render at the identity camera.
+  function cameraInset(){return cameraEnabled()?(l?.inset??0):0}
+  function clampPan(value,viewport,extent,inset=0){
+    const band=Math.max(1,viewport-inset);
+    // A world that fits the band is centred inside it; a taller one may be panned
+    // from its resting line (0) up until its bottom reaches the viewport.
+    if(extent<=band)return (band-extent)/2;
+    return clamp(value,viewport-extent-inset,0);
+  }
+  function clampCamera(){
+    // Level D and the compact list are not pannable: they must render at the
+    // identity camera. Centering their smaller world would otherwise translate
+    // the fixed 600x490 stage scene down over the pager/CTA band.
+    if(!cameraEnabled()){camera={x:0,y:0,scale:1};return}
+    const {w,h}=size();
+    camera.x=clampPan(camera.x,w,worldW()*camera.scale);
+    camera.y=clampPan(camera.y,h,worldH()*camera.scale,cameraInset());
+  }
+  function applyCamera(){
+    const el=content.querySelector('.nka-camera');
+    if(el)el.style.transform=`translate(${camera.x}px, ${camera.y+cameraInset()}px) scale(${camera.scale})`;
+  }
+  function zoomLevel(){return s.level==='A'?0:s.level==='B'?1:2}
+  // The camera lives inside the host, so gesture anchors must be host-local, not
+  // viewport (client) coordinates: the host sits below the page header/tabs.
+  function toLocal(clientX,clientY){
+    const r=host.getBoundingClientRect();
+    return {x:clientX-r.left,y:clientY-r.top};
+  }
+  // `camera.y` is measured from the inset line (see clampPan), so a screen anchor
+  // has to be expressed in the same space before zoomAt can hold it still.
+  function anchorY(screenY){return screenY-cameraInset()}
+  function zoomBy(factor){
+    if(!cameraEnabled())return;
+    const {w,h}=size();
+    camera=zoomAt(camera,factor,w/2,anchorY(h/2));
+    clampCamera();applyCamera();handlers.onZoom?.(zoomLevel());
+  }
+  // The entry keyframe owns `transform` for its full 280ms. A gesture inside that
+  // window must drop it, otherwise the inline camera transform is overridden by
+  // the animation and then snaps when it ends.
+  function cancelLevelEntry(){
+    content.querySelector('.nka-camera.nka-level-in')?.classList.remove('nka-level-in');
+  }
+  function resetCamera(){
+    camera={x:0,y:0,scale:1};applyCamera();
+  }
+  function pointerDistance(){
+    const list=[...pointers.values()];
+    if(list.length<2)return 0;
+    return Math.hypot(list[0].x-list[1].x,list[0].y-list[1].y);
+  }
+  function pointerMidpoint(){
+    const list=[...pointers.values()];
+    if(list.length<2)return {x:0,y:0};
+    return {x:(list[0].x+list[1].x)/2,y:(list[0].y+list[1].y)/2};
+  }
+  function onWheel(e){
+    if(!cameraEnabled())return;
+    e.preventDefault();
+    cancelLevelEntry();
+    const before=camera.scale;
+    const anchor=toLocal(e.clientX,e.clientY);
+    camera=zoomAt(camera,Math.pow(1.12,-e.deltaY/100),anchor.x,anchorY(anchor.y));
+    clampCamera();applyCamera();
+    if(Math.abs(camera.scale-before)>1e-4)handlers.onZoom?.(zoomLevel());
+  }
+  function onPointerDown(e){
+    dragConsumedClick=false;
+    if(!cameraEnabled())return;
+    beginGesture();
+    cancelLevelEntry();
+    const p=toLocal(e.clientX,e.clientY);
+    pointers.set(e.pointerId,{x:p.x,y:p.y});
+    if(pointers.size===1){
+      drag={id:e.pointerId,startX:p.x,startY:p.y,lastX:p.x,lastY:p.y,moved:false};
+      pinch=null;
+    } else if(pointers.size===2){
+      drag=null;
+      const mid=pointerMidpoint();
+      pinch={d0:Math.max(pointerDistance(),PINCH_MIN_DISTANCE),cx:mid.x,cy:anchorY(mid.y)};
+    }
+  }
+  function onPointerMove(e){
+    const p=toLocal(e.clientX,e.clientY);
+    const cur=pointers.get(e.pointerId);
+    if(cur){cur.x=p.x;cur.y=p.y}
+    if(drag&&drag.id===e.pointerId){
+      const dx=p.x-drag.startX,dy=p.y-drag.startY;
+      if(!drag.moved&&Math.hypot(dx,dy)>DRAG_THRESHOLD){drag.moved=true;dragConsumedClick=true}
+      if(drag.moved){
+        camera.x+=p.x-drag.lastX;camera.y+=p.y-drag.lastY;
+        drag.lastX=p.x;drag.lastY=p.y;
+        clampCamera();applyCamera();
+      }
+    } else if(pointers.size===2&&pinch){
+      const d=pointerDistance();
+      if(d>0&&pinch.d0>0){
+        camera=zoomAt(camera,d/pinch.d0,pinch.cx,pinch.cy);
+        clampCamera();applyCamera();
+        pinch.d0=d;
+        handlers.onZoom?.(zoomLevel());
+      }
+    }
+    onPointer(e);
+  }
+  function onPointerUp(e){
+    const wasDrag=drag&&drag.id===e.pointerId&&drag.moved;
+    if(drag&&drag.id===e.pointerId)drag=null;
+    pointers.delete(e.pointerId);
+    if(pointers.size<2)pinch=null;
+    if(pointers.size===0)endGesture();
+    if(wasDrag)handlers.onInteract?.();
+  }
+  function touchDistanceFrom(touches){
+    const a=touches?.[0],b=touches?.[1];
+    if(!a||!b)return 0;
+    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }
+  function onTouchStart(e){
+    const count=e.touches?.length??0;
+    if(!destroyed)cancelLevelEntry();
+    // A touchstart while a pinch is already under way is Android re-announcing
+    // the same fingers, not a new gesture — only a lifted-to-planted transition
+    // may re-arm ascend.
+    if(count>0&&activeTouches===0)beginGesture();
+    activeTouches=count;
+    if(destroyed||s.loading||s.error||count!==2)return;
+    pinchOut={d0:touchDistanceFrom(e.touches)};
+  }
+  function onTouchMove(e){
+    if(!pinchOut||e.touches.length!==2)return;
+    e.preventDefault();
+    if(touchDistanceFrom(e.touches)/pinchOut.d0>1.4){
+      pinchOut=null;
+      // Below level A a pinch-out is back navigation, not a camera zoom: drop the
+      // in-flight pointer pinch so the world does not keep zooming underneath. At
+      // level A there is nowhere to ascend to, so leave the pointer pinch running.
+      if(s.level!=='A'&&!ascendLatched){
+        ascendLatched=true;
+        pointers.clear();drag=null;pinch=null;
+        handlers.ascend?.();
+      }
+    }
+  }
+  function onTouchEnd(e){
+    activeTouches=e.touches?.length??0;
+    if(activeTouches===0)pinchOut=null;
+    endGesture();
+  }
+  function onKeyDown(){
+    // A keyboard-synthesised click (Enter/Space) after a drag has no intervening
+    // pointerdown to clear the suppression, so clear it here. Skipped while a
+    // pointer gesture is in progress so a real drag release is not un-suppressed.
+    if(!drag&&!pointers.size)dragConsumedClick=false;
+  }
+  function onCaptureClick(e){
+    // A drag that ended just before this click must not activate the node it
+    // lands on; the click target is still resolved by the browser at release.
+    if(dragConsumedClick){dragConsumedClick=false;e.stopPropagation();e.preventDefault()}
   }
   function draw(force=false){
     if(destroyed)return;
@@ -196,9 +385,19 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     else if(s.error)body=`<div class="nka-message"><span class="nka-loading-star">✦</span><p>${esc(s.error)}</p><button type="button" data-action="retry" class="nka-retry">${esc(L.retry)}</button></div>`;
     else if(!nodes.length)body=`<div class="nka-message"><span class="nka-loading-star">✦</span><p>${esc(L.empty)}</p></div>`;
     else if(compact)body=listMarkup(s,nodes,l);
-    else if(s.level==='C')body=stageMarkup(s,l,nodes,scope);
+    else if(s.level==='D')body=stageMarkup(s,l,nodes,scope);
     else body=edgeMarkup(s,l,nodes)+nodes.map((n,i)=>nodeButton(n,s,l.slots[i],scope+'-'+i)).join('');
-    content.innerHTML=progressMarkup(s)+body+(!s.loading&&!s.error?controls(s,l,nodes):'');
+    // The world body lives under the camera so controls (progress/pager/CTA) stay
+    // screen-fixed while the pan/zoom transform only moves the node layer. The
+    // compact list and messages stay outside so the list can scroll normally.
+    const camBody=(compact||s.loading||s.error||!nodes.length)?body:`<div class="nka-camera">${body}</div>`;
+    content.innerHTML=progressMarkup(s)+camBody+(!s.loading&&!s.error?controls(s,l,nodes):'');
+    clampCamera();
+    applyCamera();
+    if(levelEntering){
+      content.querySelector('.nka-camera')?.classList.add('nka-level-in');
+      levelEntering=false;
+    }
     restoreFocus(focus);
   }
   function onClick(e){
@@ -208,7 +407,12 @@ export function mountKnowledgeAtlas(host, initial, handlers){
     const action=button.dataset.action,id=button.dataset.id;
     if(action==='retry'){handlers.retry?.();return}
     if(s.loading||s.error)return;
-    if(action==='node'&&id&&nodes.some(n=>n.id===id)&&canActivate(s,id)){handlers.activate(id);return}
+    if(action==='node'&&id&&nodes.some(n=>n.id===id)&&canActivate(s,id)){
+      // The host owns the route: activate() is the only navigation signal, while
+      // onInteract/onZoom report the tap and the level it descends from. `0` is a
+      // valid zoom report (level A), not a bug — Task 7 must not treat it as absent.
+      handlers.activate(id);handlers.onInteract?.();handlers.onZoom?.(zoomLevel());return;
+    }
     if(action==='challenge'&&canLaunch(s,nodes.map(n=>n.id))){handlers.challenge(s.selectedId);return}
     if(action==='prev'||action==='next'){
       const next=clamp(page+(action==='next'?1:-1),0,l.pages-1);
@@ -233,19 +437,46 @@ export function mountKnowledgeAtlas(host, initial, handlers){
   host.addEventListener('click',onClick);
   host.addEventListener('pointermove',onPointer);
   host.addEventListener('pointerleave',clearTilt);
+  host.addEventListener('pointerdown',onPointerDown);
+  host.addEventListener('pointermove',onPointerMove);
+  host.addEventListener('pointerup',onPointerUp);
+  host.addEventListener('pointercancel',onPointerUp);
+  host.addEventListener('touchstart',onTouchStart,{passive:true});
+  host.addEventListener('touchmove',onTouchMove,{passive:false});
+  host.addEventListener('touchend',onTouchEnd);
+  host.addEventListener('touchcancel',onTouchEnd);
+  host.addEventListener('wheel',onWheel,{passive:false});
+  host.addEventListener('click',onCaptureClick,true);
+  host.addEventListener('keydown',onKeyDown);
   document.addEventListener('visibilitychange',updateVisibility);
   updateVisibility();onResize();
   return {
     update(next){
       if(destroyed)return;
       const previous=s;s=normalize(next);
-      if(previous.key!==s.key||previous.level!==s.level){page=0;live.textContent=s.title??''}
+      const levelChanged=previous.level!==s.level;
+      // A new level must start at the identity camera so the previous level's
+      // pan/zoom never leaks into the freshly drawn world.
+      if(previous.key!==s.key||levelChanged){page=0;camera={x:0,y:0,scale:1};live.textContent=s.title??''}
+      if(levelChanged)levelEntering=true;
       draw();
+      levelEntering=false;
+      if(levelChanged)handlers.onZoom?.(zoomLevel());
     },
+    zoomBy,
+    resetCamera,
     destroy(){
       if(destroyed)return;destroyed=true;ro?.disconnect();if(!ro)window.removeEventListener('resize',onResize);
       host.removeEventListener('click',onClick);host.removeEventListener('pointermove',onPointer);
-      host.removeEventListener('pointerleave',clearTilt);document.removeEventListener('visibilitychange',updateVisibility);
+      host.removeEventListener('pointerleave',clearTilt);
+      host.removeEventListener('pointerdown',onPointerDown);host.removeEventListener('pointermove',onPointerMove);
+      host.removeEventListener('pointerup',onPointerUp);host.removeEventListener('pointercancel',onPointerUp);
+      host.removeEventListener('touchstart',onTouchStart);host.removeEventListener('touchmove',onTouchMove);
+      host.removeEventListener('touchend',onTouchEnd);host.removeEventListener('touchcancel',onTouchEnd);
+      host.removeEventListener('wheel',onWheel);host.removeEventListener('click',onCaptureClick,true);
+      host.removeEventListener('keydown',onKeyDown);
+      document.removeEventListener('visibilitychange',updateVisibility);
+      pointers.clear();drag=null;pinch=null;
       clearTilt();host.replaceChildren();host.classList.remove('nka-root','nka-paused');host.removeAttribute('role');host.removeAttribute('aria-label');host.removeAttribute('aria-busy');
     }
   };
