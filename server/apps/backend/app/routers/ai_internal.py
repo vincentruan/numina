@@ -1496,10 +1496,43 @@ async def execute_scheduled_task(
         triggered = await _execute_asset_report(db, family_id, owner)
     elif skill_id == "literacy-weekly-report":
         triggered = await _execute_literacy_report(db, family_id, owner)
+    elif skill_id == "statement-import":
+        triggered = _execute_statement_import(db, family_id, owner)
     else:
         raise AppError(ErrorCode.SCHEDULED_TASK_SKILL_INVALID)
 
     return {"status": "triggered", "skill_id": skill_id, "triggered": triggered}
+
+
+def _execute_statement_import(db: Session, family_id: int, owner: User) -> int:
+    """Stage one statement for the family, or do nothing.
+
+    The consent gate lives in the service, so a family that has not opted in
+    or has revoked consent produces no draft at all.
+    """
+    from apps.backend.app.services.statement_import import collect_and_stage
+
+    result = collect_and_stage(db, family_id, owner.id)
+    staged = bool(result.get("staged"))
+    # An unbalanced statement still writes an isolation review, and the
+    # review is flushed, not committed. Commit it too — otherwise the
+    # session closes and the row the balance gate produced is lost.
+    if staged or result.get("isolation_review_id"):
+        db.commit()
+    if not staged:
+        logger.info(
+            "[scheduled-task] statement-import skipped family=%s reason=%s",
+            family_id,
+            result.get("reason"),
+        )
+        return 0
+
+    logger.info(
+        "[scheduled-task] statement-import staged family=%s draft=%s",
+        family_id,
+        result.get("draft_id"),
+    )
+    return 1
 
 
 async def _execute_asset_report(db: Session, family_id: int, owner: User) -> int:

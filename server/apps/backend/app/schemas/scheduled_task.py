@@ -6,7 +6,7 @@ from apps.backend.app.schemas.base import SnowflakeBase
 
 # 标识符必须与 agent gateway 路由及 ai_skills.RESERVED_NAMES 中的 skill_id 一致。
 ALLOWED_SCHEDULABLE_SKILLS: frozenset[str] = frozenset(
-    {"asset-report", "literacy-weekly-report"}
+    {"asset-report", "literacy-weekly-report", "statement-import"}
 )
 
 

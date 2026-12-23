@@ -45,6 +45,11 @@ from apps.backend.app.models.payment_record import PaymentRecord
 
 # Import all models
 from apps.backend.app.models.skill_registry import SkillRegistry
+from apps.backend.app.models.statement_import import (
+    StatementImportPreference,
+    StatementIsolationReview,
+)
+from apps.backend.app.models.statement_transaction import StatementTransaction
 from apps.backend.app.models.tag import Tag
 from apps.backend.app.models.valuation import AssetValuation
 from apps.backend.app.models.wish import Wish

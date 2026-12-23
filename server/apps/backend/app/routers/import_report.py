@@ -10,6 +10,7 @@
 import csv
 import hashlib
 import io
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -20,18 +21,41 @@ import pdfplumber
 import pymupdf
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import case, insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.backend.app.auth.deps import require_adult
+from apps.backend.app.auth.deps import require_adult, require_owner
 from apps.backend.app.config import settings
+from apps.backend.app.constants.statement_tags import (
+    CURRENT_CONSENT_VERSION,
+    validate_cost_tags,
+)
 from apps.backend.app.database import get_db
 from apps.backend.app.errors import AppError, ErrorCode
 from apps.backend.app.models.asset import Asset
 from apps.backend.app.models.category import Category
 from apps.backend.app.models.draft_import import DraftImport
 from apps.backend.app.models.liability import Liability
+from apps.backend.app.models.statement_import import (
+    StatementImportPreference,
+    StatementIsolationReview,
+)
+from apps.backend.app.models.statement_transaction import StatementTransaction
 from apps.backend.app.models.user import User
+from apps.backend.app.schemas.base import SnowflakeBase, coerce_money_str
 from apps.backend.app.services.agent_client import AgentClient
+from apps.backend.app.services.statement_fingerprint import (
+    compute_fingerprint,
+    normalize_amount,
+    normalize_bank,
+    normalize_counterparty,
+    normalize_posting_date,
+)
+from apps.backend.app.services.statement_import import get_preference
+from apps.backend.app.utils.snowflake import next_id
 from packages.core.logging import get_logger
 
 router = APIRouter(prefix="/import", tags=["import"])
@@ -352,6 +376,13 @@ class ImportPreviewItem(BaseModel):
     monthly_payment: float | None = None
     interest_rate: float | None = None
     liability_category: str | None = None  # mortgage/car_loan/credit_card/other
+    # Statement transaction fields (target_model == "statement_transaction")
+    bank: str | None = None
+    posting_date: str | None = None  # YYYY-MM-DD
+    amount: str | None = None  # signed decimal string: positive in, negative out
+    counterparty: str | None = None
+    cost_tag: list[str] = []
+    is_duplicate: bool = False
 
 
 class ImportPreview(BaseModel):
@@ -383,6 +414,13 @@ class ConfirmItem(BaseModel):
     monthly_payment: float | None = None
     interest_rate: float | None = None
     liability_category: str | None = None
+    # Statement transaction fields (target_model == "statement_transaction").
+    # ``amount`` is Decimal so the exact value survives the round trip.
+    bank: str | None = None
+    posting_date: str | None = None
+    amount: Decimal | None = None
+    counterparty: str | None = None
+    cost_tag: list[str] = []
 
 
 class ConfirmRequest(BaseModel):
@@ -392,7 +430,7 @@ class ConfirmRequest(BaseModel):
 
 class ConfirmResultItem(BaseModel):
     temp_id: str
-    status: str  # "created" | "updated" | "skipped" | "error"
+    status: str  # "created" | "updated" | "skipped" | "duplicate" | "error"
     id: str | None = None
     name: str | None = None
     error: str | None = None
@@ -405,6 +443,33 @@ class ConfirmResponse(BaseModel):
     items: list[ConfirmResultItem] = []
 
 
+class StatementPreferenceResponse(SnowflakeBase):
+    enabled: bool = False
+    consent_version: str | None = None
+    consented_at: str | None = None
+    consented_by: str | None = None
+    revoked_at: str | None = None
+
+
+class StatementPreferenceUpdate(BaseModel):
+    enabled: bool
+    consent_version: str | None = None
+
+
+class IsolationReviewItem(SnowflakeBase):
+    id: int
+    source_filename: str
+    file_hash: str
+    bank: str | None = None
+    statement_date: str | None = None
+    opening_balance: str | None = None
+    closing_balance: str | None = None
+    computed_balance: str | None = None
+    diagnostic: dict | None = None
+    status: str
+    created_at: str
+
+
 class HistoryItem(BaseModel):
     id: str
     source_filename: str
@@ -413,6 +478,40 @@ class HistoryItem(BaseModel):
     item_count: int
     created_at: str
     can_rollback: bool = False
+
+
+def _insert_statement_transaction(db: Session, values: dict) -> bool:
+    """Insert one ledger row, ignoring a duplicate fingerprint.
+
+    ``ON CONFLICT DO NOTHING`` keeps the database's
+    ``UNIQUE(family_id, fingerprint)`` as the source of truth while letting
+    the rest of the batch continue when a row already exists. A savepoint
+    would achieve the same thing but interacts badly with the nested
+    transaction the test harness holds open.
+
+    Returns True when the row was inserted.
+    """
+    conflict_columns = ["family_id", "fingerprint"]
+    if db.get_bind().dialect.name == "postgresql":
+        statement = (
+            pg_insert(StatementTransaction)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=conflict_columns)
+        )
+    elif db.get_bind().dialect.name == "sqlite":
+        statement = (
+            sqlite_insert(StatementTransaction)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=conflict_columns)
+        )
+    else:
+        statement = insert(StatementTransaction).values(**values)
+        try:
+            return db.execute(statement).rowcount == 1
+        except IntegrityError:
+            db.rollback()
+            return False
+    return db.execute(statement).rowcount == 1
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +718,9 @@ def confirm_import(
     liability_creates = [
         i for i in req.items if i.target_model == "liability" and i.action == "create"
     ]
+    statement_items = [
+        i for i in req.items if i.target_model == "statement_transaction"
+    ]
     # Only asset updates are supported (liability matching is not implemented in /parse).
     updates = [
         i
@@ -784,28 +886,111 @@ def confirm_import(
                 )
             )
 
-    db.commit()
-
-    # R22: update DraftImport status to "committed".
+    # --- Statement transactions ---
+    # Dedup is owned by UNIQUE(family_id, fingerprint); _insert_statement_transaction
+    # uses ON CONFLICT DO NOTHING so a duplicate is reported and skipped
+    # without aborting the rest of the batch.
+    created_statement_ids: list[str] = []
+    draft_id_int: int | None = None
     if req.draft_id:
         try:
             draft_id_int = int(req.draft_id)
         except ValueError:
             draft_id_int = None
-        if draft_id_int is not None:
-            draft = (
-                db.query(DraftImport)
-                .filter(
-                    DraftImport.id == draft_id_int,
-                    DraftImport.family_id == current_user.family_id,
-                )
-                .first()
+
+    for item in statement_items:
+        try:
+            if item.amount is None:
+                raise ValueError("流水缺少金额")
+            fingerprint = compute_fingerprint(
+                item.bank or "",
+                item.posting_date or "",
+                item.amount,
+                item.counterparty or "",
             )
-            if draft:
-                draft.status = "committed"
-                all_ids = created_asset_ids + created_liability_ids
-                draft.set_committed_record_ids(all_ids)
-                db.commit()
+        except ValueError:
+            stats["skipped"] += 1
+            result_items.append(
+                ConfirmResultItem(
+                    temp_id=item.temp_id,
+                    status="error",
+                    error="流水字段无效",
+                )
+            )
+            continue
+
+        row_id = next_id()
+        try:
+            inserted = _insert_statement_transaction(
+                db,
+                {
+                    "id": row_id,
+                    "family_id": current_user.family_id,
+                    "draft_import_id": draft_id_int,
+                    "bank": normalize_bank(item.bank or ""),
+                    "posting_date": normalize_posting_date(item.posting_date or ""),
+                    "amount": Decimal(normalize_amount(item.amount)),
+                    "currency": item.currency or "CNY",
+                    "counterparty": normalize_counterparty(item.counterparty or ""),
+                    "fingerprint": fingerprint,
+                    "cost_tag": json.dumps(
+                        validate_cost_tags(item.cost_tag), ensure_ascii=False
+                    ),
+                },
+            )
+        except (ValueError, TypeError):
+            stats["skipped"] += 1
+            result_items.append(
+                ConfirmResultItem(
+                    temp_id=item.temp_id,
+                    status="error",
+                    error="流水字段无效",
+                )
+            )
+            continue
+
+        if not inserted:
+            stats["skipped"] += 1
+            result_items.append(
+                ConfirmResultItem(
+                    temp_id=item.temp_id,
+                    status="duplicate",
+                    name=item.name,
+                )
+            )
+            continue
+
+        created_statement_ids.append(str(row_id))
+        stats["created"] += 1
+        result_items.append(
+            ConfirmResultItem(
+                temp_id=item.temp_id,
+                status="created",
+                id=str(row_id),
+                name=item.name,
+            )
+        )
+
+    db.commit()
+
+    # R22: update DraftImport status to "committed".
+    if draft_id_int is not None:
+        draft = (
+            db.query(DraftImport)
+            .filter(
+                DraftImport.id == draft_id_int,
+                DraftImport.family_id == current_user.family_id,
+            )
+            .first()
+        )
+        all_ids = created_asset_ids + created_liability_ids + created_statement_ids
+        # An all-duplicate confirmation creates nothing to commit and nothing
+        # to roll back; leave the draft pending instead of marking it
+        # committed with an empty record list.
+        if draft and all_ids:
+            draft.status = "committed"
+            draft.set_committed_record_ids(all_ids)
+            db.commit()
 
     return ConfirmResponse(
         updated=stats["updated"],
@@ -935,6 +1120,165 @@ def import_history(
     return items
 
 
+def _preference_response(
+    preference: StatementImportPreference | None,
+) -> StatementPreferenceResponse:
+    if preference is None:
+        return StatementPreferenceResponse()
+    return StatementPreferenceResponse(
+        enabled=preference.enabled,
+        consent_version=preference.consent_version,
+        consented_at=preference.consented_at.isoformat()
+        if preference.consented_at
+        else None,
+        consented_by=str(preference.consented_by)
+        if preference.consented_by is not None
+        else None,
+        revoked_at=preference.revoked_at.isoformat() if preference.revoked_at else None,
+    )
+
+
+@router.get("/preference", response_model=StatementPreferenceResponse)
+def read_statement_preference(
+    current_user: User = Depends(require_adult),
+    db: Session = Depends(get_db),
+):
+    """Read the family's opt-in and consent state."""
+    return _preference_response(get_preference(db, current_user.family_id))
+
+
+@router.put("/preference", response_model=StatementPreferenceResponse)
+def update_statement_preference(
+    payload: StatementPreferenceUpdate,
+    current_user: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    """Opt in against the current agreement, or revoke.
+
+    Revoking stops future collection; it does not roll back transactions
+    that were already confirmed (those go through the import rollback path).
+    """
+    preference = get_preference(db, current_user.family_id)
+    if preference is None:
+        preference = StatementImportPreference(
+            family_id=current_user.family_id, enabled=False
+        )
+        db.add(preference)
+        db.flush()
+
+    now = datetime.now(UTC)
+    if payload.enabled:
+        if payload.consent_version != CURRENT_CONSENT_VERSION:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR, "隐私协议版本已更新，请重新同意后再开启"
+            )
+        preference.enabled = True
+        preference.consent_version = payload.consent_version
+        preference.consented_at = now
+        preference.consented_by = current_user.id
+        preference.revoked_at = None
+    else:
+        preference.enabled = False
+        preference.revoked_at = now
+
+    db.commit()
+    db.refresh(preference)
+    return _preference_response(preference)
+
+
+@router.get("/isolation", response_model=list[IsolationReviewItem])
+def list_isolation_reviews(
+    current_user: User = Depends(require_adult),
+    db: Session = Depends(get_db),
+):
+    """Statements that failed the balance check, open ones first.
+
+    Only non-identifying balance deltas are exposed; statement rows are
+    never stored, so there is nothing else to return.
+    """
+    reviews = (
+        db.query(StatementIsolationReview)
+        .filter(StatementIsolationReview.family_id == current_user.family_id)
+        .order_by(
+            case((StatementIsolationReview.status == "open", 0), else_=1),
+            StatementIsolationReview.created_at.desc(),
+        )
+        .all()
+    )
+
+    items: list[IsolationReviewItem] = []
+    for review in reviews:
+        diagnostic: dict | None = None
+        if review.diagnostic:
+            try:
+                parsed = json.loads(review.diagnostic)
+                diagnostic = parsed if isinstance(parsed, dict) else None
+            except (json.JSONDecodeError, TypeError):
+                diagnostic = None
+        items.append(
+            IsolationReviewItem(
+                id=review.id,
+                source_filename=review.source_filename,
+                file_hash=review.file_hash,
+                bank=review.bank,
+                statement_date=review.statement_date.isoformat()
+                if review.statement_date
+                else None,
+                opening_balance=coerce_money_str(review.opening_balance),
+                closing_balance=coerce_money_str(review.closing_balance),
+                computed_balance=coerce_money_str(review.computed_balance),
+                diagnostic=diagnostic,
+                status=review.status,
+                created_at=review.created_at.isoformat()
+                if review.created_at
+                else "",
+            )
+        )
+    return items
+
+
+@router.get("/drafts/{draft_id}", response_model=ImportPreview)
+def get_draft_preview(
+    draft_id: str,
+    current_user: User = Depends(require_adult),
+    db: Session = Depends(get_db),
+):
+    """Read a staged draft back as a preview.
+
+    A scheduler-produced draft has no upload request behind it, so the
+    existing preview UI needs a way to load its candidates before the user
+    can confirm them.
+    """
+    try:
+        draft_id_int = int(draft_id)
+    except ValueError:
+        raise AppError(ErrorCode.IMPORT_DRAFT_NOT_FOUND) from None
+
+    draft = (
+        db.query(DraftImport)
+        .filter(
+            DraftImport.id == draft_id_int,
+            DraftImport.family_id == current_user.family_id,
+        )
+        .first()
+    )
+    if not draft:
+        raise AppError(ErrorCode.IMPORT_DRAFT_NOT_FOUND)
+
+    items = [
+        ImportPreviewItem.model_validate(item)
+        for item in draft.get_parsed_items()
+        if isinstance(item, dict)
+    ]
+    return ImportPreview(
+        source=draft.source_format,
+        report_date=None,
+        items=items,
+        message=None,
+        draft_id=str(draft.id),
+    )
+
+
 @router.post("/rollback/{draft_id}")
 def rollback_import(
     draft_id: str,
@@ -1000,6 +1344,18 @@ def rollback_import(
         liability = db.query(Liability).filter_by(id=rid).first()
         if liability and liability.family_id == current_user.family_id:
             liability.is_archived = True
+            archived_count += 1
+            continue
+        # Statement transactions are hard-deleted: a soft-deleted row would
+        # keep occupying UNIQUE(family_id, fingerprint) and block re-import
+        # of the corrected version.
+        statement = (
+            db.query(StatementTransaction)
+            .filter_by(id=rid, family_id=current_user.family_id)
+            .first()
+        )
+        if statement:
+            db.delete(statement)
             archived_count += 1
 
     # Update draft status.

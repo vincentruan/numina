@@ -80,6 +80,11 @@ from apps.backend.app.models.revoked_token import RevokedToken
 from apps.backend.app.models.security_audit_log import SecurityAuditLog
 from apps.backend.app.models.skill_registry import SkillRegistry
 from apps.backend.app.models.snapshot import AssetSnapshot
+from apps.backend.app.models.statement_import import (
+    StatementImportPreference,
+    StatementIsolationReview,
+)
+from apps.backend.app.models.statement_transaction import StatementTransaction
 from apps.backend.app.models.storage_backend import StorageBackend
 from apps.backend.app.models.sync_event import SyncEvent
 from apps.backend.app.models.tag import Tag
