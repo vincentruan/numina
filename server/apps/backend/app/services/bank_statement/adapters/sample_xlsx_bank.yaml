@@ -1,0 +1,19 @@
+bank_id: sample_xlsx_bank
+display_name: Sample XLSX Bank (synthetic)
+from_pattern: "^billing@sample-xlsx\\.bank$"
+subject_pattern: "(?i)account activity"
+column_mapping:
+  date: "Posting Date"
+  amount: "Value"
+  counterparty: "Details"
+date_format: "%Y/%m/%d"
+number_format:
+  decimal_separator: ","
+  thousands_separator: "."
+zip_nesting: 0
+ocr:
+  enabled: false
+content_formats:
+  - xlsx
+magic_signatures:
+  - xlsx

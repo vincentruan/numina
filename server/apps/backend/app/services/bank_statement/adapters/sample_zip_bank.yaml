@@ -1,0 +1,20 @@
+bank_id: sample_zip_bank
+display_name: Sample Zip Bank (synthetic)
+from_pattern: "^e-statement@sample-zip\\.bank$"
+subject_pattern: "(?i)your statement package"
+column_mapping:
+  date: "Date"
+  amount: "Amount"
+  counterparty: "Payee"
+date_format: "%d/%m/%Y"
+number_format:
+  decimal_separator: "."
+  thousands_separator: ","
+zip_nesting: 1
+ocr:
+  enabled: false
+content_formats:
+  - zip
+  - csv
+magic_signatures:
+  - "PK\x03\x04"
