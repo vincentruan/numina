@@ -74,6 +74,7 @@ make setup    # 自动生成 .env（含随机密钥）
 - `ALTCHA_HMAC_KEY` — 验证码
 - `AI_ENCRYPTION_KEY` — AI API Key 加密
 - `STORAGE_ENCRYPTION_KEY` — 存储后端加密
+- `CONSENT_KEK` — 同意租约密钥加密（Fernet，独立于其他密钥）
 
 ### 必须配置的变量
 
@@ -83,6 +84,7 @@ make setup    # 自动生成 .env（含随机密钥）
 | `ALTCHA_HMAC_KEY` | 验证码密钥 | `openssl rand -hex 32` |
 | `AI_ENCRYPTION_KEY` | AI Key 加密（Fernet） | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | `STORAGE_ENCRYPTION_KEY` | 存储加密（Fernet） | 同上 |
+| `CONSENT_KEK` | 同意租约每租约密钥包裹（Fernet，独立于 SECRET_KEY） | 同上 |
 
 > 以上密钥由 `make setup` 自动生成，无需手动配置。
 

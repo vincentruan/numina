@@ -32,6 +32,7 @@ def _validate_identifier(name: str, label: str = "identifier") -> str:
         raise ValueError(f"Unsafe {label}: {name!r}")
     return name
 
+
 # Lock configuration
 LOCK_TABLE_NAME = "_schema_migration_lock"
 LOCK_TIMEOUT_SECONDS = 30  # Max time to hold lock
@@ -377,9 +378,23 @@ def get_expected_indexes_from_model(table_name: str) -> dict[str, Any]:
         idx_name = index.name
         if idx_name is None:
             continue
+        # Preserve dialect-specific partial index predicates (e.g. WHERE status = 'active')
+        # so align_schema does not silently turn a partial unique index into a full one.
+        where_clause: str | None = None
+        for dialect in ("sqlite", "postgresql"):
+            opts = index.dialect_options.get(dialect, {})
+            if opts.get("where") is not None:
+                where_clause = str(
+                    opts["where"].text
+                    if hasattr(opts["where"], "text")
+                    else opts["where"]
+                )
+                break
+
         indexes[idx_name] = {
             "columns": [c.name for c in index.columns],
             "unique": index.unique,
+            "where": where_clause,
         }
 
     return indexes
@@ -490,6 +505,20 @@ def add_index(
     columns_str = ", ".join(columns)
 
     sql = f"CREATE {unique} INDEX {index_name} ON {table_name} ({columns_str})"
+    where_clause = index_info.get("where")
+    if where_clause:
+        # Allow only simple `column = 'literal'` predicates from model index
+        # dialect_options; anything else is rejected rather than interpolated.
+        import re
+
+        match = re.fullmatch(
+            r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*'([A-Za-z0-9_.-]*)'",
+            where_clause.strip(),
+        )
+        if match is None:
+            raise ValueError(f"不支持的部分索引谓词: {where_clause}")
+        _validate_identifier(match.group(1), "where_clause_column")
+        sql += f" WHERE {match.group(1)} = '{match.group(2)}'"
     sql = sql.strip()
 
     logger.info("Adding index: %s on %s (%s)", index_name, table_name, columns_str)

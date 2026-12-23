@@ -164,5 +164,12 @@
   "SCHEDULED_TASK_SKILL_INVALID": "Unsupported skill — only asset reports and literacy weekly reports can be scheduled",
   "SCHEDULED_TASK_CRON_INVALID": "Invalid cron expression — use the 5-field format (minute hour day month weekday)",
   "SCHEDULED_TASK_DISABLED": "Scheduled task is disabled",
-  "SCHEDULED_TASK_EXECUTE_FAILED": "Scheduled task execution failed"
+  "SCHEDULED_TASK_EXECUTE_FAILED": "Scheduled task execution failed",
+  "CONSENT_REQUIRED": "No consent lease has been granted for email bill import",
+  "CONSENT_AGREEMENT_MISMATCH": "The privacy agreement changed; re-read and accept the current version",
+  "CONSENT_SCOPE_INVALID": "The consent lease scope is invalid",
+  "CONSENT_LEASE_NOT_FOUND": "Consent lease not found",
+  "CONSENT_ENCRYPTION_KEY_NOT_CONFIGURED": "CONSENT_KEK is not configured",
+  "CONSENT_LIVE_OAUTH_NOT_AVAILABLE": "Only offline fixture tokens are accepted; live mailbox authorization is not open yet",
+  "CONSENT_NOT_AGREED": "Explicit consent to the privacy agreement is required"
 }

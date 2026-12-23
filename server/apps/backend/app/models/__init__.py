@@ -25,6 +25,13 @@ from apps.backend.app.models.blind_box_gift import BlindBoxGift
 from apps.backend.app.models.bonus_draw import BonusDraw
 from apps.backend.app.models.cached_file import CachedFile
 from apps.backend.app.models.category import Category
+from apps.backend.app.models.consent_lease import (
+    COST_TAGS,
+    ConsentAuditEvent,
+    ConsentLease,
+    ConsentLeaseStatus,
+    ConsentStatementRecord,
+)
 from apps.backend.app.models.category_financial_default import (
     CategoryFinancialDefault,
 )

@@ -15,11 +15,12 @@ scheduler = AsyncIOScheduler()
 
 
 def setup_all_jobs() -> None:
-    """Register all 10 scheduled jobs."""
+    """Register all scheduled jobs."""
     from apps.scheduler_worker.jobs import (
         audit_log_purge_job,
         auto_report_job,
         bkt_calibration_job,
+        consent_lease_expire_job,
         device_session_cleanup_job,
         empirical_difficulty_job,
         family_backup_job,
@@ -233,6 +234,21 @@ def setup_all_jobs() -> None:
     logger.info("BKT参数校准任务已配置（每周日 03:00）")
 
     import os
+
+    # Job 16: Consent lease expiry — daily at 03:30 (off the audit-purge slot).
+    # Lapsed leases stop passing the gate and have their wrapped keys shredded.
+    scheduler.add_job(
+        consent_lease_expire_job,
+        trigger="cron",
+        hour=3,
+        minute=30,
+        id="consent_lease_expire",
+        name="consent_lease_expire_job",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    logger.info("同意租约到期任务已配置（每日 03:30）")
 
     # Legacy APScheduler report jobs (auto_report_job, literacy_report_weekly_job)
     # were superseded by the DB-driven scheduled_tasks system. The DB poll job

@@ -53,6 +53,7 @@ volumes:
 | `ALTCHA_HMAC_KEY` | 验证码 HMAC 密钥 | `openssl rand -hex 32` |
 | `AI_ENCRYPTION_KEY` | Fernet 密钥，加密 AI API Key | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | `STORAGE_ENCRYPTION_KEY` | Fernet 密钥，加密存储后端凭证 | 同上（独立于 AI_ENCRYPTION_KEY） |
+| `CONSENT_KEK` | Fernet 密钥，包裹同意租约的每租约邮箱令牌密钥（生产环境必填） | 同上（独立于 SECRET_KEY / STORAGE_ENCRYPTION_KEY） |
 
 > `make setup` 会自动生成以上所有密钥。
 
@@ -156,6 +157,7 @@ SECRET_KEY=<openssl rand -hex 32>
 ALTCHA_HMAC_KEY=<openssl rand -hex 32>
 AI_ENCRYPTION_KEY=<Fernet.generate_key()>
 STORAGE_ENCRYPTION_KEY=<Fernet.generate_key()>
+CONSENT_KEK=<Fernet.generate_key()>
 
 # 数据库（默认 SQLite，无需修改）
 DATABASE_URL=sqlite:////app/.numina/data/db/numina.db

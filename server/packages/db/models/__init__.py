@@ -5,6 +5,13 @@ from packages.db.models.cached_file import CachedFile
 from packages.db.models.category import Category
 from packages.db.models.child_economy.chore import ChoreInstance, ChoreTemplate
 from packages.db.models.child_economy.coin_transaction import CoinTransaction
+from packages.db.models.consent_lease import (
+    COST_TAGS,
+    ConsentAuditEvent,
+    ConsentLease,
+    ConsentLeaseStatus,
+    ConsentStatementRecord,
+)
 from packages.db.models.device_session import DeviceSession
 from packages.db.models.exchange_rate import ExchangeRate
 from packages.db.models.expense_category import ExpenseCategory
@@ -59,7 +66,12 @@ __all__ = [
     "Category",
     "ChoreInstance",
     "ChoreTemplate",
+    "COST_TAGS",
     "CoinTransaction",
+    "ConsentAuditEvent",
+    "ConsentLease",
+    "ConsentLeaseStatus",
+    "ConsentStatementRecord",
     "DeviceSession",
     "ExchangeRate",
     "ExpenseCategory",

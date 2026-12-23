@@ -39,7 +39,7 @@ The worker has no `routers/` — it exposes only liveness/readiness probes from 
 
 ## Job Inventory
 
-7 jobs are registered in `scheduler.py:setup_all_jobs()`:
+All jobs are registered in `scheduler.py:setup_all_jobs()`:
 
 | Job ID | Function | Trigger | Purpose |
 |--------|----------|---------|---------|
@@ -50,6 +50,7 @@ The worker has no `routers/` — it exposes only liveness/readiness probes from 
 | `device_session_cleanup` | `device_session_cleanup_job` | Cron hourly :15 | Remove expired device sessions |
 | `reminder_daily` | `reminder_job` | Cron daily 09:20 | Compute due reminders + dispatch via notification channels |
 | `snapshot_daily` | `snapshot_job` | Cron daily 00:05 | Take per-family net-worth snapshot |
+| `consent_lease_expire` | `consent_lease_expire_job` | Cron daily 03:30 | Expire lapsed consent leases and shred their wrapped mailbox keys |
 | `scheduled_task_poll` | `scheduled_task_poll_job` (async) | Interval 60s | Dispatch due user-configured scheduled tasks to the backend |
 
 ## Key Invariants

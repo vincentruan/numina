@@ -37,22 +37,33 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "sqlite:///./data/numina.db"
     SECRET_KEY: str = _DEFAULT_SECRET
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60  # 1 hour (was 15 min — too short for dev/testing)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = (
+        60  # 1 hour (was 15 min — too short for dev/testing)
+    )
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     DEVICE_TRUST_EXPIRE_DAYS: int = 30  # Device trust expiry (days since last login)
     # WebAuthn settings
     WEBAUTHN_RP_ID: str = "localhost"  # Domain (no protocol, no port)
     WEBAUTHN_RP_NAME: str = "Numina"
     WEBAUTHN_ORIGIN: str = "http://localhost:8080"  # Full origin with protocol
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"]
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+    ]
     ENVIRONMENT: str = "development"  # development / production
 
     # Bootstrap: initial invitation codes for production (comma-separated)
     INIT_INVITATION_CODES: str = ""
 
     # Reconciliation system
-    DISABLE_RECONCILE: bool = False  # Set True to skip reconciliation (fallback to legacy bootstrap)
-    RECONCILE_MODE: str = ""  # Override mode: "normal", "check-only", "dry-run", "offline", "strict"
+    DISABLE_RECONCILE: bool = (
+        False  # Set True to skip reconciliation (fallback to legacy bootstrap)
+    )
+    RECONCILE_MODE: str = (
+        ""  # Override mode: "normal", "check-only", "dry-run", "offline", "strict"
+    )
 
     # Cache configuration
     CACHE_BACKEND: str = "memory"  # "memory" or "redis"
@@ -86,23 +97,34 @@ class Settings(BaseSettings):
     ENABLE_SECURITY_LOGGING: bool = True
     ALTCHA_HMAC_KEY: str = ""  # Required in production for captcha
     SEED_SECRET: str = ""  # If set, requests with X-Seed-Secret header bypass captcha
-    DISABLE_CAPTCHA: bool = False  # Set to true to disable captcha regardless of environment
+    DISABLE_CAPTCHA: bool = (
+        False  # Set to true to disable captcha regardless of environment
+    )
 
     # File storage configuration
     UPLOAD_DIR: str = "./data/uploads"
     WORKSPACE_ROOT: str = "./data/workspaces"
     FILE_SYNC_INTERVAL_MINUTES: int = 15
-    FILE_SYNC_FAILED_RECOVERY_HOURS: int = 24  # Re-queue exhausted failures after this many hours
+    FILE_SYNC_FAILED_RECOVERY_HOURS: int = (
+        24  # Re-queue exhausted failures after this many hours
+    )
     BACKUP_HOUR: int = 2  # Local hour of the daily family backup
     BACKUP_RETENTION_COUNT: int = 7  # How many dated backups to keep remotely
     STORAGE_ENCRYPTION_KEY: str = ""
 
     # Chat session storage configuration
-    CHAT_DIR: str = "./data/workspaces"  # Base dir; sessions stored under tenants/{fid}/chat/
+    CHAT_DIR: str = (
+        "./data/workspaces"  # Base dir; sessions stored under tenants/{fid}/chat/
+    )
     CHAT_ENABLE_REMOTE_SYNC: bool = False
 
     # AI Agent 配置
     AI_ENCRYPTION_KEY: str = ""
+    # Consent lease key-encryption key: wraps each lease's Fernet key.
+    # Must be independent of SECRET_KEY; never derived from it.
+    CONSENT_KEK: str = ""
+    # Default consent-lease duration; explicit renewals are required (no silent extension).
+    CONSENT_LEASE_DEFAULT_DAYS: int = 180
     AGENT_BASE_URL: str = "http://agent:8001"
 
     # Short.io URL shortener (for invite-code share links)
@@ -118,7 +140,9 @@ class Settings(BaseSettings):
     VAPID_SUBJECT: str = "mailto:admin@numina.app"
 
     # Snowflake ID generator
-    SNOWFLAKE_MACHINE_ID: int | None = None  # 0-1023; None = auto-derive from container IP
+    SNOWFLAKE_MACHINE_ID: int | None = (
+        None  # 0-1023; None = auto-derive from container IP
+    )
 
     # Logging configuration
     LOG_LEVEL: str = "INFO"
@@ -141,7 +165,9 @@ class Settings(BaseSettings):
         if not self.TEACH_BACK_ENABLED_TOPIC_KEYS.strip():
             return frozenset()
         return frozenset(
-            k.strip() for k in self.TEACH_BACK_ENABLED_TOPIC_KEYS.split(",") if k.strip()
+            k.strip()
+            for k in self.TEACH_BACK_ENABLED_TOPIC_KEYS.split(",")
+            if k.strip()
         )
 
     # Load `.env` (CWD-local, e.g. server/.env) then the repo-root `.env`
@@ -166,7 +192,7 @@ class Settings(BaseSettings):
         # Always expand "~" regardless of whether the URL is explicit or default.
         if self.DATABASE_URL and self.DATABASE_URL.startswith("sqlite:///"):
             # sqlite:/// has 3 slashes: the database part starts after the 3rd /
-            db_part = self.DATABASE_URL[len("sqlite:///"):]
+            db_part = self.DATABASE_URL[len("sqlite:///") :]
             if db_part.startswith("~"):
                 expanded = str(Path(db_part).expanduser().resolve())
                 self.DATABASE_URL = f"sqlite:///{expanded}"
@@ -193,7 +219,10 @@ class Settings(BaseSettings):
         if _OLD_DEFAULTS["UPLOAD_DIR"] == self.UPLOAD_DIR or not self.UPLOAD_DIR:
             self.UPLOAD_DIR = str(Path(root) / "workspaces")
 
-        if _OLD_DEFAULTS["WORKSPACE_ROOT"] == self.WORKSPACE_ROOT or not self.WORKSPACE_ROOT:
+        if (
+            _OLD_DEFAULTS["WORKSPACE_ROOT"] == self.WORKSPACE_ROOT
+            or not self.WORKSPACE_ROOT
+        ):
             self.WORKSPACE_ROOT = str(Path(root) / "workspaces")
 
         if _OLD_DEFAULTS["CHAT_DIR"] == self.CHAT_DIR or not self.CHAT_DIR:
@@ -224,10 +253,17 @@ class Settings(BaseSettings):
 
         url = self.DATABASE_URL or ""
         is_sqlite = url.startswith("sqlite")
-        is_test = os.environ.get("PYTEST_VERSION") is not None or "pytest" in sys.modules
+        is_test = (
+            os.environ.get("PYTEST_VERSION") is not None or "pytest" in sys.modules
+        )
         allow_sqlite_override = os.environ.get("ALLOW_SQLITE") == "1"
 
-        if is_sqlite and self.ENVIRONMENT == "production" and not is_test and not allow_sqlite_override:
+        if (
+            is_sqlite
+            and self.ENVIRONMENT == "production"
+            and not is_test
+            and not allow_sqlite_override
+        ):
             raise ValueError(
                 f"SQLite is not allowed in production mode "
                 f"(DATABASE_URL={url!r}). "
@@ -236,7 +272,11 @@ class Settings(BaseSettings):
             )
 
         # Always log the chosen backend for early visibility
-        dialect = "sqlite" if is_sqlite else (url.split("://")[0] if "://" in url else "unknown")
+        dialect = (
+            "sqlite"
+            if is_sqlite
+            else (url.split("://")[0] if "://" in url else "unknown")
+        )
         logger.info("Database backend: %s (%s)", dialect, self.ENVIRONMENT)
 
         return self
@@ -285,6 +325,23 @@ if settings.ENVIRONMENT == "production" and not settings.AI_ENCRYPTION_KEY:
         "否则 AI API Key 将无法加密存储。"
     )
 
+# Consent lease key-encryption key validation
+if settings.ENVIRONMENT == "production":
+    if not settings.CONSENT_KEK:
+        raise RuntimeError(
+            "CONSENT_KEK 未配置！生产环境必须设置独立的 CONSENT_KEK 环境变量，"
+            "用于包裹同意租约的每租约密钥；不得由 SECRET_KEY 派生。"
+        )
+    try:
+        from cryptography.fernet import Fernet
+
+        Fernet(settings.CONSENT_KEK.encode())
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError(
+            "CONSENT_KEK 格式无效！生产环境必须配置合法的 Fernet 密钥，"
+            "生成方式: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
+        ) from exc
+
 # Storage encryption key validation
 if settings.ENVIRONMENT == "production" and not settings.STORAGE_ENCRYPTION_KEY:
     raise RuntimeError(
@@ -319,13 +376,16 @@ def check_legacy_storage_env_vars() -> list[str]:
     """
     return [k for k in _LEGACY_STORAGE_ENV_KEYS if os.environ.get(k)]
 
+
 # CHAT_DIR validation - must not be a strict subdirectory of UPLOAD_DIR
 # (UPLOAD_DIR subtree is served as static files; equality is OK because
 # the StaticFiles mount is scoped to the upload/ subdirectory at runtime)
 try:
     chat_dir_resolved = Path(settings.CHAT_DIR).resolve()
     upload_dir_resolved = Path(settings.UPLOAD_DIR).resolve()
-    if chat_dir_resolved != upload_dir_resolved and chat_dir_resolved.is_relative_to(upload_dir_resolved):
+    if chat_dir_resolved != upload_dir_resolved and chat_dir_resolved.is_relative_to(
+        upload_dir_resolved
+    ):
         raise RuntimeError(
             f"CHAT_DIR ({settings.CHAT_DIR}) 不能位于 UPLOAD_DIR ({settings.UPLOAD_DIR}) 下！"
             "对话历史不应通过静态文件 URL 暴露。"
