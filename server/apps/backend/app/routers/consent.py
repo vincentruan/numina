@@ -186,6 +186,11 @@ def revoke_consent(
     except (ConsentError, ConsentCryptoError) as exc:
         _raise_for(exc)
 
+    from apps.backend.app.services.scheduled_task import (
+        ensure_statement_import_task,
+    )
+
+    ensure_statement_import_task(db, family_id=user.family_id, enabled=False)
     db.commit()
     db.refresh(revoked)
     return _lease_response(revoked)

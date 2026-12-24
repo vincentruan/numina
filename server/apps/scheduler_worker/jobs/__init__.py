@@ -342,6 +342,13 @@ def consent_lease_expire_job() -> None:
         for lease in lapsed:
             try:
                 expire_lease(db, lease)
+                from packages.domain.scheduled_tasks import (  # noqa: PLC0415
+                    ensure_statement_import_task,
+                )
+
+                ensure_statement_import_task(
+                    db, family_id=lease.family_id, enabled=False
+                )
                 db.commit()
                 expired += 1
             except Exception:

@@ -52,6 +52,7 @@ from packages.db.models.split_group import (
     SplitSettlement,
     TripCoOrganizer,
 )
+from packages.db.models.statement_hash_ledger import StatementHashLedger
 from packages.db.models.storage_backend import StorageBackend
 from packages.db.models.tag import Tag
 from packages.db.models.trip import Trip
@@ -105,6 +106,7 @@ __all__ = [
     "SplitGroup",
     "SplitParticipant",
     "SplitSettlement",
+    "StatementHashLedger",
     "StorageBackend",
     "Tag",
     "Trip",

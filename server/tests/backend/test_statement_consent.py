@@ -117,12 +117,31 @@ class TestPreferenceEndpoints:
     def test_enabled_preference_allows_scheduled_collection(
         self, client, auth_headers, db
     ):
+        from packages.domain.consent.agreement import (
+            CURRENT_AGREEMENT_VERSION,
+            current_agreement_hash,
+        )
+        from packages.domain.consent.service import grant_lease
+
         me = _me(client, auth_headers)
         client.put(
             PREFERENCE,
             headers=auth_headers,
             json={"enabled": True, "consent_version": CURRENT_CONSENT_VERSION},
         )
+        grant_lease(
+            db,
+            family_id=int(me["family_id"]),
+            user_id=int(me["id"]),
+            agreement_version=CURRENT_AGREEMENT_VERSION,
+            agreement_text_hash=current_agreement_hash(),
+            scope={
+                "mailbox_source": ["gmail"],
+                "data_categories": ["statements"],
+            },
+            read_only_oauth_token="fixture-readonly-token",
+        )
+        db.commit()
         # The internal execute endpoint keeps the existing AI-master-switch gate.
         family = db.query(Family).filter(Family.id == int(me["family_id"])).one()
         family.ai_enabled = True

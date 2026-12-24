@@ -52,6 +52,26 @@ def _preference(db, **overrides):
     return pref
 
 
+def _lease(db, **overrides):
+    """Grant an active consent lease covering statement processing."""
+    from packages.domain.consent.agreement import (
+        CURRENT_AGREEMENT_VERSION,
+        current_agreement_hash,
+    )
+    from packages.domain.consent.service import grant_lease
+
+    values = {
+        "family_id": FAMILY_ID,
+        "user_id": USER_ID,
+        "agreement_version": CURRENT_AGREEMENT_VERSION,
+        "agreement_text_hash": current_agreement_hash(),
+        "scope": {"mailbox_source": ["gmail"], "data_categories": ["statements"]},
+        "read_only_oauth_token": "fixture-readonly-token",
+    }
+    values.update(overrides)
+    return grant_lease(db, **values)
+
+
 def _drafts(db):
     return db.query(DraftImport).filter(DraftImport.family_id == FAMILY_ID).all()
 
@@ -365,6 +385,7 @@ class TestDestroyStatementFile:
 
     def test_temp_file_is_removed_after_staging(self, db, tmp_path, monkeypatch):
         _preference(db)
+        _lease(db)
         path = tmp_path / "statement.pdf"
         path.write_bytes(b"statement body")
         statement = golden_balanced_statement()
@@ -383,6 +404,7 @@ class TestDestroyStatementFile:
         self, db, tmp_path, monkeypatch
     ):
         _preference(db)
+        _lease(db)
         path = tmp_path / "statement.pdf"
         path.write_bytes(b"statement body")
         statement = golden_balanced_statement()
@@ -408,6 +430,7 @@ class TestDestroyStatementFile:
 
     def test_failed_destroy_is_not_silently_ignored(self, db, tmp_path, monkeypatch):
         _preference(db)
+        _lease(db)
         statement = golden_balanced_statement()
         statement["local_path"] = str(tmp_path / "statement.pdf")
         monkeypatch.setattr(
@@ -429,6 +452,7 @@ class TestCommitStageResult:
 
     def test_commits_a_staged_draft(self, db):
         _preference(db)
+        _lease(db)
         result = collect_and_stage(db, FAMILY_ID, USER_ID)
 
         outcome = commit_stage_result(db, result)
@@ -439,6 +463,7 @@ class TestCommitStageResult:
 
     def test_commits_an_isolation_review(self, db):
         _preference(db)
+        _lease(db)
         statement = golden_unbalanced_statement()
         from unittest.mock import patch
 

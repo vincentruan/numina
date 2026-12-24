@@ -6,6 +6,7 @@ a stream_run agent (``app="import-parse"``). The router runs
 custom event to return sync JSON ``{source, report_date, items}`` (frontend
 contract preserved). These tests stub the worker function so no real LLM runs.
 """
+
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -22,9 +23,21 @@ async def _fake_run_publishing_result(payload: dict) -> AsyncMock:
     payload as an ``import-parse.result`` custom event on the bridge (mirrors
     what the real worker emits on a successful parse)."""
 
-    async def _fake(*, bridge, run_manager, record, family_id, user_id, thread_id, graph_input, config):
+    async def _fake(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
         await bridge.publish(record.run_id, "metadata", {"run_id": record.run_id})
-        await bridge.publish(record.run_id, "custom", {"type": "import-parse.result", "payload": payload})
+        await bridge.publish(
+            record.run_id, "custom", {"type": "import-parse.result", "payload": payload}
+        )
         await bridge.publish(record.run_id, "end", {"status": "complete"})
         await bridge.publish_end(record.run_id)
 
@@ -90,7 +103,17 @@ async def test_parse_returns_empty_items_when_llm_finds_nothing():
 
     from apps.agent.app.main import app
 
-    async def _fake_no_result(*, bridge, run_manager, record, family_id, user_id, thread_id, graph_input, config):
+    async def _fake_no_result(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
         await bridge.publish(record.run_id, "metadata", {"run_id": record.run_id})
         # No import-parse.result event — LLM produced no parseable JSON.
         await bridge.publish(record.run_id, "end", {"status": "complete"})
@@ -150,16 +173,27 @@ async def test_parse_times_out_and_returns_empty_result():
 
     from apps.agent.app.main import app
 
-    async def _fake_hang(*, bridge, run_manager, record, family_id, user_id, thread_id, graph_input, config):
+    async def _fake_hang(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
         # Simulate a hanging LLM call: sleep well past the (patched) timeout.
         # The router's ``asyncio.timeout`` cancels this coroutine.
         await _asyncio.sleep(30)
 
-    with patch(
-        "apps.agent.routers.import_parse._run_import_parse_agent",
-        new=AsyncMock(side_effect=_fake_hang),
-    ), patch(
-        "apps.agent.app.config.settings.IMPORT_PARSE_TIMEOUT_SECONDS", 0.05
+    with (
+        patch(
+            "apps.agent.routers.import_parse._run_import_parse_agent",
+            new=AsyncMock(side_effect=_fake_hang),
+        ),
+        patch("apps.agent.app.config.settings.IMPORT_PARSE_TIMEOUT_SECONDS", 0.05),
     ):
         client = TestClient(app)
         resp = client.post(
@@ -182,13 +216,27 @@ async def test_parse_with_image_paths_injects_view_image_hint_and_reuses_thread_
 
     captured: dict = {}
 
-    async def _fake_capture(*, bridge, run_manager, record, family_id, user_id, thread_id, graph_input, config):
+    async def _fake_capture(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
         captured["thread_id"] = thread_id
         captured["content"] = graph_input["messages"][-1]["content"]
-        await bridge.publish(record.run_id, "custom", {
-            "type": "import-parse.result",
-            "payload": {"source": "", "report_date": None, "items": []},
-        })
+        await bridge.publish(
+            record.run_id,
+            "custom",
+            {
+                "type": "import-parse.result",
+                "payload": {"source": "", "report_date": None, "items": []},
+            },
+        )
         await bridge.publish(record.run_id, "end", {"status": "complete"})
 
     supplied_thread_id = "importparse-thread-supplied123"
@@ -212,3 +260,219 @@ async def test_parse_with_image_paths_injects_view_image_hint_and_reuses_thread_
     # image_paths 提示注入 user message
     assert "/mnt/user-data/uploads/page_1.png" in captured["content"]
     assert "view_image" in captured["content"]
+
+
+@pytest.mark.asyncio
+async def test_inline_images_ocr_without_sandbox_and_purge_checkpoint():
+    """Zero-disk arm (a): images_b64 is OCR'd inline (no image_paths/view_image
+    hint) and the single-use run's checkpoint is deleted afterwards."""
+    from fastapi.testclient import TestClient
+
+    from apps.agent.app.main import app
+
+    captured: dict = {}
+
+    async def _fake_capture(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
+        captured["content"] = graph_input["messages"][-1]["content"]
+        captured["thread_id"] = thread_id
+        await bridge.publish(
+            record.run_id,
+            "custom",
+            {
+                "type": "import-parse.result",
+                "payload": {"source": "", "report_date": None, "items": []},
+            },
+        )
+        await bridge.publish(record.run_id, "end", {"status": "complete"})
+
+    class _FakeCheckpointer:
+        def __init__(self):
+            self.deleted: list[str] = []
+
+        async def adelete_thread(self, thread_id: str) -> None:
+            self.deleted.append(thread_id)
+
+    fake_checkpointer = _FakeCheckpointer()
+    ocr_mock = AsyncMock(return_value="2026-11-03 -58.40 星巴克咖啡")
+
+    with (
+        patch("apps.agent.routers.import_parse._ocr_inline_images", new=ocr_mock),
+        patch(
+            "apps.agent.routers.import_parse._run_import_parse_agent",
+            new=AsyncMock(side_effect=_fake_capture),
+        ),
+        patch(
+            "apps.agent.routers.threads.get_checkpointer",
+            return_value=fake_checkpointer,
+        ),
+    ):
+        client = TestClient(app)
+        resp = client.post(
+            "/import/parse",
+            json={
+                "text": "",
+                "images_b64": ["ZmFrZS1qcGVn", "ZmFrZS1qcGVnLTI="],
+            },
+            headers={"X-Agent-Token": VALID_TOKEN, "X-Family-Id": "fam1"},
+        )
+
+    assert resp.status_code == 200
+    ocr_mock.assert_awaited_once()
+    assert ocr_mock.await_args.args[0] == ["ZmFrZS1qcGVn", "ZmFrZS1qcGVnLTI="]
+    assert "2026-11-03 -58.40 星巴克咖啡" in captured["content"]
+    assert "view_image" not in captured["content"]
+    # The raw base64 page payload must never be persisted into the run input.
+    assert "ZmFrZS1qcGVn" not in captured["content"]
+    assert fake_checkpointer.deleted == [captured["thread_id"]]
+
+
+@pytest.mark.asyncio
+async def test_ocr_inline_images_calls_vision_model_with_base64():
+    from apps.agent.routers.import_parse import _ocr_inline_images
+
+    class _FakeBackend:
+        def __init__(self, family_id: str):
+            self.family_id = family_id
+
+        async def get_family_ai_config(self):
+            return {"providers": [{"config_id": "1"}]}
+
+    class _FakeLLM:
+        def __init__(self):
+            self.calls: list[tuple] = []
+
+        async def complete_vision(self, prompt, image_data, max_tokens=512):
+            self.calls.append((prompt, image_data, max_tokens))
+            return f"text-{image_data}"
+
+    fake_llm = _FakeLLM()
+
+    with (
+        patch("apps.agent.core.backend_client.BackendClient", _FakeBackend),
+        patch(
+            "apps.agent.services.orchestrator._select_stream_run_provider",
+            return_value={
+                "ai_provider": "openai",
+                "api_key": "k",
+                "ai_model_id": "m",
+                "ai_vision_model_id": "v",
+                "ai_base_url": None,
+                "timeout_seconds": 30,
+            },
+        ),
+        patch("apps.agent.core.llm.get_llm_client", return_value=fake_llm),
+    ):
+        text = await _ocr_inline_images(["YWJj", "ZGVm"], "fam1")
+
+    assert text == ""  # non-image base64 is rejected before any model call
+    assert fake_llm.calls == []
+
+
+@pytest.mark.asyncio
+async def test_ocr_inline_images_decodes_jpeg_and_joins_pages():
+    import base64
+
+    from apps.agent.routers.import_parse import _ocr_inline_images
+
+    jpeg_a = base64.b64encode(b"\xff\xd8\xff\xe0page-a").decode()
+    jpeg_b = base64.b64encode(b"\xff\xd8\xff\xe0page-b").decode()
+
+    class _FakeBackend:
+        def __init__(self, family_id: str):
+            self.family_id = family_id
+
+        async def get_family_ai_config(self):
+            return {
+                "providers": [
+                    {"config_id": "1", "ai_vision_model_id": "vis", "display_order": 1},
+                    {
+                        "config_id": "2",
+                        "circuit_state": "open",
+                        "ai_vision_model_id": "v2",
+                        "display_order": 0,
+                    },
+                ]
+            }
+
+    class _FakeLLM:
+        def __init__(self):
+            self.calls: list[tuple] = []
+
+        async def complete_vision(self, prompt, image_data, max_tokens=512):
+            self.calls.append((prompt, image_data, max_tokens))
+            return f"text-{image_data[:8]}"
+
+    fake_llm = _FakeLLM()
+
+    with (
+        patch("apps.agent.core.backend_client.BackendClient", _FakeBackend),
+        patch(
+            "apps.agent.services.orchestrator._select_stream_run_provider",
+            side_effect=AssertionError("vision selector must not be bypassed"),
+        ),
+        patch("apps.agent.core.llm.get_llm_client", return_value=fake_llm),
+    ):
+        text = await _ocr_inline_images([jpeg_a, jpeg_b], "fam1")
+
+    assert text.startswith("text-")
+    assert len(fake_llm.calls) == 2
+    assert [call[1] for call in fake_llm.calls] == [jpeg_a, jpeg_b]
+
+
+@pytest.mark.asyncio
+async def test_caller_supplied_chat_thread_is_not_purged():
+    from fastapi.testclient import TestClient
+
+    from apps.agent.app.main import app
+
+    class _FakeCheckpointer:
+        def __init__(self):
+            self.deleted: list[str] = []
+
+        async def adelete_thread(self, thread_id: str) -> None:
+            self.deleted.append(thread_id)
+
+    fake_checkpointer = _FakeCheckpointer()
+
+    async def _fake_run(
+        *,
+        bridge,
+        run_manager,
+        record,
+        family_id,
+        user_id,
+        thread_id,
+        graph_input,
+        config,
+    ):
+        await bridge.publish(record.run_id, "end", {"status": "complete"})
+
+    with (
+        patch(
+            "apps.agent.routers.import_parse._run_import_parse_agent",
+            new=AsyncMock(side_effect=_fake_run),
+        ),
+        patch(
+            "apps.agent.routers.threads.get_checkpointer",
+            return_value=fake_checkpointer,
+        ),
+    ):
+        client = TestClient(app)
+        resp = client.post(
+            "/import/parse",
+            json={"text": "x", "thread_id": "user-chat-thread-123"},
+            headers={"X-Agent-Token": VALID_TOKEN, "X-Family-Id": "fam1"},
+        )
+
+    assert resp.status_code == 200
+    assert fake_checkpointer.deleted == []

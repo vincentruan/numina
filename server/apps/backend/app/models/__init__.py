@@ -87,6 +87,7 @@ from apps.backend.app.models.revoked_token import RevokedToken
 from apps.backend.app.models.security_audit_log import SecurityAuditLog
 from apps.backend.app.models.skill_registry import SkillRegistry
 from apps.backend.app.models.snapshot import AssetSnapshot
+from apps.backend.app.models.statement_hash_ledger import StatementHashLedger
 from apps.backend.app.models.statement_import import (
     StatementImportPreference,
     StatementIsolationReview,

@@ -46,18 +46,24 @@ from apps.backend.app.services.statement_import import (
     confirm_statement_items,
     get_preference,
 )
+from apps.backend.app.services.statement_limits import (
+    MAX_EXCEL_BYTES,
+    MAX_IMAGE_BYTES,
+    MAX_RENDERED_PAGES,
+    MIN_CHARS_PER_PAGE_FOR_VISION,
+)
 from packages.core.logging import get_logger
 
 router = APIRouter(prefix="/import", tags=["import"])
 logger = get_logger(__name__)
 
 # R1 / KTD5: split file size limits by type.
-_MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MB for images (phone photos can be 5-15 MB)
-_MAX_EXCEL_BYTES = 10 * 1024 * 1024  # 10 MB for Excel/CSV (typically <1 MB)
+_MAX_IMAGE_BYTES = MAX_IMAGE_BYTES
+_MAX_EXCEL_BYTES = MAX_EXCEL_BYTES
 
 # Image-based PDF detection threshold (chars/page).
-_MIN_CHARS_PER_PAGE_FOR_VISION = 50
-_MAX_RENDERED_PAGES = 10
+_MIN_CHARS_PER_PAGE_FOR_VISION = MIN_CHARS_PER_PAGE_FOR_VISION
+_MAX_RENDERED_PAGES = MAX_RENDERED_PAGES
 
 # Supported MIME types (R1).
 _SUPPORTED_IMAGE_TYPES = {"image/png", "image/jpeg"}
@@ -1065,6 +1071,10 @@ def update_statement_preference(
         db.add(preference)
         db.flush()
 
+    from apps.backend.app.services.scheduled_task import (
+        ensure_statement_import_task,
+    )
+
     now = datetime.now(UTC)
     if payload.enabled:
         if payload.consent_version != CURRENT_CONSENT_VERSION:
@@ -1078,6 +1088,9 @@ def update_statement_preference(
         preference.enabled = False
         preference.revoked_at = now
 
+    ensure_statement_import_task(
+        db, family_id=current_user.family_id, enabled=payload.enabled
+    )
     db.commit()
     db.refresh(preference)
     return _preference_response(preference)

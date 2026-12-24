@@ -80,7 +80,26 @@ def _grant_consent(db, **overrides):
     }
     values.update(overrides)
     db.add(StatementImportPreference(**values))
+    _grant_lease(db)
     db.commit()
+
+
+def _grant_lease(db):
+    from packages.domain.consent.agreement import (
+        CURRENT_AGREEMENT_VERSION,
+        current_agreement_hash,
+    )
+    from packages.domain.consent.service import grant_lease
+
+    return grant_lease(
+        db,
+        family_id=FAMILY_ID,
+        user_id=OWNER_ID,
+        agreement_version=CURRENT_AGREEMENT_VERSION,
+        agreement_text_hash=current_agreement_hash(),
+        scope={"mailbox_source": ["gmail"], "data_categories": ["statements"]},
+        read_only_oauth_token="fixture-readonly-token",
+    )
 
 
 def _family_drafts(db):
@@ -206,9 +225,13 @@ class TestStatementImportSchedulerRegressions:
         first = client.post(
             EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
         )
+        # A different file (distinct SHA-256) carrying the same transactions:
+        # passes the hash-only ledger dedup, then flags fingerprints as duplicates.
+        variant = golden_balanced_statement()
+        variant["attachment_bytes"] = variant["attachment_bytes"] + b"\n"
         with _patch(
             "apps.backend.app.services.statement_import.collect_statement",
-            return_value=golden_balanced_statement(),
+            return_value=variant,
         ):
             second = client.post(
                 EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
@@ -251,9 +274,21 @@ class TestStatementImportSchedulerRegressions:
         assert confirm.status_code == 200
         assert _body(confirm)["created"] == 2
 
-        second = client.post(
-            EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
+        from unittest.mock import patch as _patch
+
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
         )
+
+        variant = golden_balanced_statement()
+        variant["attachment_bytes"] = variant["attachment_bytes"] + b"\n"
+        with _patch(
+            "apps.backend.app.services.statement_import.collect_statement",
+            return_value=variant,
+        ):
+            second = client.post(
+                EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
+            )
 
         assert _body(second)["triggered"] == 1
         drafts = _family_drafts(db)
