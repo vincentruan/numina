@@ -1,0 +1,6 @@
+SYNTHETIC FIXTURE — not a real bank statement.
+Brokerage transfer for offline pipeline testing only.
+merchant: 指数基金定投
+amount: 2000.00 CNY
+date: 2026-11-05
+category_hint: investment

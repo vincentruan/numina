@@ -39,6 +39,13 @@ from apps.backend.app.models.child_wish_cost_history import (
 )
 from apps.backend.app.models.chore import ChoreInstance, ChoreTemplate
 from apps.backend.app.models.coin_transaction import CoinTransaction
+from apps.backend.app.models.consent_lease import (
+    COST_TAGS,
+    ConsentAuditEvent,
+    ConsentLease,
+    ConsentLeaseStatus,
+    ConsentStatementRecord,
+)
 from apps.backend.app.models.currency import Currency
 from apps.backend.app.models.device_session import DeviceSession
 from apps.backend.app.models.draft_import import DraftImport

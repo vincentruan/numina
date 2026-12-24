@@ -165,5 +165,12 @@
   "SCHEDULED_TASK_CRON_INVALID": "cron 表达式无效，请使用 5 字段格式（分 时 日 月 周）",
   "SCHEDULED_TASK_DISABLED": "定时任务已禁用",
   "SCHEDULED_TASK_EXECUTE_FAILED": "定时任务执行失败",
-  "STATEMENT_CONSENT_VERSION_INVALID": "隐私协议版本已更新，请重新同意后再开启"
+  "STATEMENT_CONSENT_VERSION_INVALID": "隐私协议版本已更新，请重新同意后再开启",
+  "CONSENT_REQUIRED": "尚未授予邮件账单导入的同意租约",
+  "CONSENT_AGREEMENT_MISMATCH": "隐私协议已更新，请重新阅读并同意当前版本",
+  "CONSENT_SCOPE_INVALID": "同意租约的授权范围无效",
+  "CONSENT_LEASE_NOT_FOUND": "同意租约不存在",
+  "CONSENT_ENCRYPTION_KEY_NOT_CONFIGURED": "未配置同意租约加密密钥（CONSENT_KEK）",
+  "CONSENT_LIVE_OAUTH_NOT_AVAILABLE": "当前仅支持离线样例令牌，真实邮箱授权尚未开放",
+  "CONSENT_NOT_AGREED": "需要明确同意隐私协议后才能开启邮件账单导入"
 }

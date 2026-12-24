@@ -1,0 +1,21 @@
+bank_id: sample_bank
+display_name: Sample Bank (synthetic)
+from_pattern: "^statements@sample\\.bank$"
+subject_pattern: "(?i)monthly statement"
+column_mapping:
+  date: "Transaction Date"
+  amount: "Amount"
+  counterparty: "Description"
+date_format: "%Y-%m-%d"
+number_format:
+  decimal_separator: "."
+  thousands_separator: ","
+zip_nesting: 0
+ocr:
+  enabled: false
+content_formats:
+  - pdf_table
+  - csv
+magic_signatures:
+  - "%PDF-"
+  - csv

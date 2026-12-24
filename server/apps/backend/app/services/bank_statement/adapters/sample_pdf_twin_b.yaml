@@ -1,0 +1,16 @@
+bank_id: sample_pdf_twin_b
+display_name: Sample PDF Twin B (synthetic)
+from_pattern: "^statements@twin-b\\.bank$"
+subject_pattern: "(?i)statement"
+column_mapping:
+  date: "Date"
+  amount: "Amount"
+  counterparty: "Narrative"
+date_format: "%Y-%m-%d"
+zip_nesting: 0
+ocr:
+  enabled: false
+content_formats:
+  - pdf_table
+magic_signatures:
+  - "%PDF-"

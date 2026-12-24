@@ -98,6 +98,7 @@ All routers live in `app/routers/` and are mounted with `prefix="/api/v1"` in `a
 | `export` | `/api/v1/export` | Family data export |
 | `import_` | `/api/v1/import` | CSV/JSON import |
 | `import_report` | `/api/v1/import` | Import status reports (shares `/import` prefix) |
+| `consent` | `/api/v1/consent` | Consent lease agreement, grant, revoke, and append-only audit |
 | `captcha` | `/api/v1/captcha` | ALTCHA challenge issuance |
 | `activities` | `/api/v1/activities` | Activity feed |
 

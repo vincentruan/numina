@@ -68,7 +68,9 @@ def _requeue_stale_failures(db, backend_id: int) -> int:
     """
     from packages.db.models.file_remote_location import FileRemoteLocation
 
-    cutoff = datetime.now(UTC) - timedelta(hours=settings.FILE_SYNC_FAILED_RECOVERY_HOURS)
+    cutoff = datetime.now(UTC) - timedelta(
+        hours=settings.FILE_SYNC_FAILED_RECOVERY_HOURS
+    )
     recovered = (
         db.query(FileRemoteLocation)
         .filter_by(backend_id=backend_id)
@@ -310,6 +312,48 @@ def mcp_anomaly_scan_job() -> None:
     )
 
     scan_mcp_anomalies()
+
+
+# ── Job 3b: Consent lease expiry ─────────────────────────────────────────────
+
+
+def consent_lease_expire_job() -> None:
+    """Expire lapsed consent leases and shred their wrapped keys.
+
+    Expiry is equivalent to revocation for the credential: the lease stops
+    passing the gate and the wrapped OAuth token becomes undecryptable.
+    """
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from packages.db.models.consent_lease import ConsentLease  # noqa: PLC0415
+    from packages.domain.consent.service import expire_lease  # noqa: PLC0415
+
+    db = SessionLocal()
+    expired = 0
+    try:
+        lapsed = (
+            db.query(ConsentLease)
+            .filter(
+                ConsentLease.status == "active",
+                ConsentLease.expires_at <= datetime.now(UTC),
+            )
+            .all()
+        )
+        for lease in lapsed:
+            try:
+                expire_lease(db, lease)
+                db.commit()
+                expired += 1
+            except Exception:
+                db.rollback()
+                logger.exception("同意租约到期处理失败: lease_id=%s", lease.id)
+        if expired:
+            logger.info("同意租约到期处理: %s 份租约已失效并粉碎密钥", expired)
+    except Exception:
+        db.rollback()
+        logger.exception("同意租约到期遍历失败")
+    finally:
+        db.close()
 
 
 # ── Job 4: Revoked token cleanup ──────────────────────────────────────────────
@@ -718,11 +762,9 @@ async def _prune_old_backups(db, family_id: int) -> None:
         if backend is None:
             return
         entries = await backend.list(BACKUP_ROOT)
-        days = sorted({
-            e["path"].rstrip("/").rsplit("/", 1)[-1]
-            for e in entries
-            if e.get("path")
-        })
+        days = sorted(
+            {e["path"].rstrip("/").rsplit("/", 1)[-1] for e in entries if e.get("path")}
+        )
         excess = days[: max(0, len(days) - settings.BACKUP_RETENTION_COUNT)]
         for day in excess:
             await backend.delete(f"{BACKUP_ROOT}/{day}")
@@ -920,9 +962,7 @@ def _next_run_after(cron_expression: str) -> datetime:
         return datetime.now(UTC) + timedelta(hours=1)
 
 
-def _record_failure(
-    db, task_id: int, cron_expression: str, error_msg: str
-) -> None:
+def _record_failure(db, task_id: int, cron_expression: str, error_msg: str) -> None:
     """Mark a task failed without letting it block the next scheduled slot.
 
     ``next_run_at`` advances on failure too — a due row that stays due would be
@@ -1026,4 +1066,3 @@ def bkt_calibration_job() -> None:
         logger.exception("BKT参数校准任务失败")
     finally:
         db.close()
-

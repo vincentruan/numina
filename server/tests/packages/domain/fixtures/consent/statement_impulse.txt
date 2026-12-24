@@ -1,0 +1,6 @@
+SYNTHETIC FIXTURE — not a real bank statement.
+Online order for offline pipeline testing only.
+merchant: 深夜直播购物
+amount: 399.00 CNY
+date: 2026-11-11
+category_hint: impulse

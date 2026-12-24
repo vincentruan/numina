@@ -27,6 +27,7 @@ import tempfile
 _TEST_DIR = tempfile.mkdtemp(prefix="numina-packages-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DIR}/packages.db"
 os.environ.setdefault("AI_ENCRYPTION_KEY", "TWkvLCaoHF_ZlwIUzytBOveIw5wmZj4ggVjWMgJr9BM=")
+os.environ.setdefault("CONSENT_KEK", "hK9sV3rTq2LmW8xN4pZbY6cF1dJ7gA0eU5iOnQwRtXs=")
 
 import pytest
 from sqlalchemy import create_engine, event
