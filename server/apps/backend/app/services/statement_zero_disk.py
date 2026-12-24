@@ -276,6 +276,7 @@ def process_attachment(
     statement_date: object = None,
     headers: EmailHeaders | None = None,
     scanned_pdf_handler: Callable[[list[bytearray]], StatementData] | None = None,
+    prepare: Callable[[StatementData], StatementData | None] | None = None,
 ) -> ProcessOutcome:
     """Validate, dedup, parse, and stage one in-memory attachment.
 
@@ -333,6 +334,10 @@ def process_attachment(
 
         # Stage and ledger insert share one savepoint: a duplicate ledger
         # conflict rolls back the staged draft/isolation row too.
+        if prepare is not None:
+            prepared = prepare(data)
+            if prepared is not None:
+                data = prepared
         outer = db.begin_nested()
         try:
             stage_result = stage(data)

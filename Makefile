@@ -420,6 +420,7 @@ setup-keys:
 	@echo "  AI_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "  STORAGE_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "  CONSENT_KEK=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+	@echo "  STATEMENT_MERCHANT_TOKEN_KEY=$$($(OPENSSL) rand -hex 32)"
 	@echo "✓ 密钥生成完成"
 
 setup-env:

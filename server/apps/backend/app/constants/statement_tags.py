@@ -37,6 +37,11 @@ SHORT_TO_FULL: dict[str, str] = {
 }
 FULL_TO_SHORT: dict[str, str] = {full: short for short, full in SHORT_TO_FULL.items()}
 
+# Closed short-token vocabulary and rule confidence threshold for the
+# privacy-minimal LLM fallback.
+MODEL_SHORT_LABELS: tuple[str, ...] = ("生存", "投资", "浪费", "未知")
+LOW_CONFIDENCE_THRESHOLD: float = 0.6
+
 # Current privacy-agreement version a family must have consented to before
 # statement collection may run. Bump when the agreement text changes.
 CURRENT_CONSENT_VERSION = "v1"
