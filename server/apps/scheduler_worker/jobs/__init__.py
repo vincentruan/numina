@@ -342,7 +342,7 @@ def consent_lease_expire_job() -> None:
         for lease in lapsed:
             try:
                 expire_lease(db, lease)
-                from apps.backend.app.services.scheduled_task import (  # noqa: PLC0415
+                from packages.domain.scheduled_tasks import (  # noqa: PLC0415
                     ensure_statement_import_task,
                 )
 

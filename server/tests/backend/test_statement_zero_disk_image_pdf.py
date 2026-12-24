@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from unittest.mock import patch
 
 import pymupdf
 import pytest
@@ -104,7 +105,10 @@ async def test_image_pdf_is_parsed_via_agent_inline_without_disk(tmp_path, monke
 
         async def post(self, path, json=None, **kwargs):
             captured["path"] = path
-            captured["payload"] = json
+            captured["payload"] = {
+                "text": json["text"],
+                "images_b64": list(json["images_b64"]),
+            }
             return _FakeResponse()
 
     result = await parse_image_pdf_via_agent(
@@ -119,3 +123,48 @@ async def test_image_pdf_is_parsed_via_agent_inline_without_disk(tmp_path, monke
     assert len(pages) == 1
     assert base64.b64decode(pages[0]).startswith(JPEG_MAGIC)
     assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+@pytest.mark.asyncio
+async def test_parse_image_pdf_via_agent_clears_base64_pages_in_finally():
+    """KTD4: the rendered base64 page list is cleared even on the success path."""
+    from apps.backend.app.services import statement_zero_disk as zd
+
+    sent_pages: list[list[str]] = []
+
+    class _FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"transactions": []}
+
+    class _FakeClient:
+        async def post(self, endpoint, json=None, **kwargs):
+            sent_pages.append(list(json["images_b64"]))
+            return _FakeResponse()
+
+    pages_b64 = ["abc", "def"]
+    with patch.object(zd, "render_pdf_pages_base64", return_value=pages_b64):
+        await zd.parse_image_pdf_via_agent(_pdf_bytes(), "fam1", client=_FakeClient())
+
+    assert sent_pages == [["abc", "def"]]
+    assert pages_b64 == []
+
+
+def test_statement_data_from_agent_result_accepts_items_shape():
+    from apps.backend.app.services.statement_zero_disk import (
+        statement_data_from_agent_result,
+    )
+
+    data = statement_data_from_agent_result(
+        {"items": [{"date": "2026-11-03", "amount": "-12.50", "name": "Coffee"}]},
+        source_filename="s.pdf",
+        file_hash="a" * 64,
+        bank="sample",
+        opening_balance="0.00",
+        closing_balance="-12.50",
+    )
+
+    assert data.transactions[0]["counterparty"] == "Coffee"
+    assert data.transactions[0]["posting_date"] == "2026-11-03"

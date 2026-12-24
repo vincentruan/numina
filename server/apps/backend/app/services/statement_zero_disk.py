@@ -12,16 +12,21 @@ source filename, SHA-256, MIME, IMAP uidvalidity/uid, and consent version.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
-from typing import Protocol, cast
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from typing import Any, Protocol, cast
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.backend.app.services.bank_statement.errors import AdapterRoutingError
+from apps.backend.app.services.bank_statement.errors import (
+    AdapterExecutionError,
+    AdapterRoutingError,
+)
 from apps.backend.app.services.bank_statement.gate import PrivacyGate
 from apps.backend.app.services.bank_statement.interpreter import (
     ParsedStatement,
@@ -67,10 +72,16 @@ class AttachmentValidationError(RuntimeError):
     """The attachment does not pass size / magic-byte / MIME validation."""
 
 
-class AttachmentSource(Protocol):
-    """Read-only source of statement attachments (mailbox in production)."""
+class AsyncAgentClient(Protocol):
+    """Minimal async client contract for backend → agent calls."""
 
-    def fetch(self) -> list[Attachment]: ...
+    async def post(
+        self,
+        endpoint: str,
+        json: Any = None,
+        data: Any = None,
+        **kwargs: Any,
+    ) -> Any: ...
 
 
 @dataclass
@@ -301,7 +312,11 @@ def process_attachment(
                     reason="scanned PDF needs OCR",
                 )
             pages = render_pdf_pages_in_memory(attachment.content)
-            data = scanned_pdf_handler(pages)
+            data = replace(
+                scanned_pdf_handler(pages),
+                source_filename=attachment.filename,
+                file_hash=sha256,
+            )
         else:
             parsed, adapter = parse_attachment_bytes(
                 cast(bytes, attachment.content), gate=gate, headers=routed_headers
@@ -366,8 +381,8 @@ def render_pdf_pages_in_memory(data: bytes | bytearray) -> list[bytearray]:
                 pix = doc[index].get_pixmap(matrix=pymupdf.Matrix(2, 2))
                 pages.append(bytearray(pix.tobytes("jpeg")))
                 del pix
-    except Exception as exc:
-        logger.warning("PDF in-memory render failed: %s", exc)
+    except Exception:
+        logger.exception("PDF in-memory render failed")
         for page in pages:
             page.clear()
         return []
@@ -394,30 +409,162 @@ def render_pdf_pages_base64(data: bytes | bytearray) -> list[str]:
         clear_pages(pages)
 
 
+async def _post_pages_to_agent(
+    pages_b64: list[str],
+    family_id: int | str,
+    *,
+    user_id: int | str | None = None,
+    client: AsyncAgentClient | None = None,
+) -> dict:
+    """POST in-memory base64 pages to the agent's inline vision endpoint."""
+    from apps.backend.app.services.agent_client import AgentClient
+
+    agent: AsyncAgentClient = client or AgentClient(
+        family_id, user_id=user_id, timeout=120.0
+    )
+    response = await agent.post(
+        "/import/parse", json={"text": "", "images_b64": pages_b64}
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise AdapterExecutionError("agent OCR returned a non-object response")
+    return payload
+
+
 async def parse_image_pdf_via_agent(
     data: bytes | bytearray,
     family_id: int | str,
     *,
     user_id: int | str | None = None,
-    client: object | None = None,
+    client: AsyncAgentClient | None = None,
 ) -> dict:
     """Arm (a): render PDF pages in memory and ask the agent to OCR them inline.
 
     The pages travel as base64 in the request body; no sandbox file or temp
-    file is created. The agent OCRs them with the family's vision model and
-    returns the standard synchronous parse JSON.
+    file is created. Page base64 is cleared in ``finally``.
     """
     pages_b64 = render_pdf_pages_base64(data)
-    if not pages_b64:
-        raise AttachmentValidationError("PDF has no renderable pages")
-    from apps.backend.app.services.agent_client import AgentClient
+    try:
+        if not pages_b64:
+            raise AttachmentValidationError("PDF has no renderable pages")
+        return await _post_pages_to_agent(
+            pages_b64, family_id, user_id=user_id, client=client
+        )
+    finally:
+        pages_b64.clear()
 
-    agent = client or AgentClient(family_id, user_id=user_id, timeout=120.0)
-    response = await agent.post(  # type: ignore[attr-defined]
-        "/import/parse", json={"text": "", "images_b64": pages_b64}
+
+def _run_agent_call(coro_factory: Callable[[], Any]) -> Any:
+    """Run an async agent call from sync code, safe inside a running loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro_factory())
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(lambda: asyncio.run(coro_factory())).result()
+
+
+def statement_data_from_agent_result(
+    result: dict,
+    *,
+    source_filename: str,
+    file_hash: str,
+    bank: str,
+    opening_balance: object,
+    closing_balance: object,
+    statement_date: object = None,
+) -> StatementData:
+    """Map the agent's inline-OCR JSON into statement transactions.
+
+    Accepts either a ``transactions`` list (date/amount/counterparty rows) or
+    the import-parse ``items`` shape when items carry date + amount fields.
+    """
+    raw = result.get("transactions")
+    if not isinstance(raw, list):
+        raw = result.get("items")
+    transactions: list[dict] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            posting_date = (
+                item.get("posting_date")
+                or item.get("transaction_date")
+                or item.get("date")
+            )
+            amount = item.get("amount")
+            if posting_date is None or amount is None:
+                continue
+            transactions.append(
+                {
+                    "posting_date": posting_date,
+                    "amount": amount,
+                    "counterparty": str(
+                        item.get("counterparty")
+                        or item.get("description")
+                        or item.get("name")
+                        or ""
+                    ),
+                    "currency": str(item.get("currency") or "CNY"),
+                    "notes": item.get("notes"),
+                }
+            )
+    if not transactions:
+        raise AdapterExecutionError("agent OCR returned no statement transactions")
+    return StatementData(
+        source_filename=source_filename,
+        file_hash=file_hash,
+        bank=bank,
+        opening_balance=opening_balance,
+        closing_balance=closing_balance,
+        transactions=tuple(transactions),
+        statement_date=statement_date,
     )
-    response.raise_for_status()
-    return response.json()  # type: ignore[no-any-return]
+
+
+def build_scanned_pdf_handler(
+    *,
+    family_id: int | str,
+    user_id: int | str | None = None,
+    bank: str = "",
+    opening_balance: object = None,
+    closing_balance: object = None,
+    statement_date: object = None,
+    agent_client: AsyncAgentClient | None = None,
+) -> Callable[[list[bytearray]], StatementData]:
+    """Build a sync scanned-PDF handler for the zero-disk pipeline.
+
+    The handler base64-encodes the already-rendered in-memory pages, calls the
+    agent inline vision OCR endpoint, converts the JSON into ``StatementData``,
+    and clears the base64 list in ``finally``. It runs the async agent call in
+    a worker thread when invoked from inside a running event loop.
+    """
+
+    def _handler(pages: list[bytearray]) -> StatementData:
+        pages_b64 = encode_pages_base64(pages)
+        try:
+            result = _run_agent_call(
+                lambda: _post_pages_to_agent(
+                    pages_b64,
+                    family_id,
+                    user_id=user_id,
+                    client=agent_client,
+                )
+            )
+        finally:
+            pages_b64.clear()
+        return statement_data_from_agent_result(
+            result,
+            source_filename="",
+            file_hash="",
+            bank=bank,
+            opening_balance=opening_balance,
+            closing_balance=closing_balance,
+            statement_date=statement_date,
+        )
+
+    return _handler
 
 
 def clear_pages(pages: Iterable[bytearray]) -> None:
@@ -428,12 +575,12 @@ def clear_pages(pages: Iterable[bytearray]) -> None:
 
 __all__ = [
     "Attachment",
-    "AttachmentSource",
     "AttachmentValidationError",
     "LedgerEntry",
     "ProcessOutcome",
     "StatementData",
     "attachment_sha256",
+    "build_scanned_pdf_handler",
     "clear_pages",
     "encode_pages_base64",
     "is_image_based_pdf",
@@ -444,5 +591,6 @@ __all__ = [
     "record_ledger_entry",
     "render_pdf_pages_base64",
     "render_pdf_pages_in_memory",
+    "statement_data_from_agent_result",
     "validate_attachment",
 ]

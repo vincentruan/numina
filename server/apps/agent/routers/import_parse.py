@@ -75,6 +75,7 @@ _INLINE_OCR_PROMPT = (
 )
 
 
+_SINGLE_USE_THREAD_PREFIX = "importparse-thread-"
 _MAX_INLINE_IMAGES = 10
 _MAX_INLINE_IMAGE_BYTES = 25 * 1024 * 1024
 _JPEG_MAGIC = b"\xff\xd8\xff"
@@ -131,6 +132,7 @@ async def _ocr_inline_images(images_b64: list[str], family_id: str) -> str:
             "[parse_import] invalid inline images family=%s reason=%s",
             family_id,
             exc,
+            exc_info=True,
         )
         return ""
     try:
@@ -338,7 +340,7 @@ async def parse_import(
             # in the shared checkpointer DB). A caller-supplied chat thread id
             # is left alone so we cannot delete someone's conversation state.
             single_use_thread = body.thread_id is None or thread_id.startswith(
-                "importparse-thread-"
+                _SINGLE_USE_THREAD_PREFIX
             )
             if single_use_thread:
                 try:

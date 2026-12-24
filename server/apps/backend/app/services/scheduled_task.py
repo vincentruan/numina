@@ -6,6 +6,11 @@ from apps.backend.app.errors import AppError, ErrorCode
 from packages.core.cron import compute_next_run_at, is_valid_cron
 from packages.core.scheduled_tasks import SYSTEM_SCHEDULED_TASK_DEFAULTS
 from packages.db.models.scheduled_task import ScheduledTask
+from packages.domain.scheduled_tasks import (  # noqa: F401
+    STATEMENT_IMPORT_DEFAULT_CRON,
+    STATEMENT_IMPORT_SCHEDULED_SKILL,
+    ensure_statement_import_task,
+)
 
 
 def validate_cron_expression(expression: str) -> tuple[str, object]:
@@ -45,52 +50,3 @@ def create_default_tasks_if_missing(db: Session, *, family_id: int) -> None:
                 next_run_at=next_run_at,
             )
         )
-
-
-# Default cron for the email statement import's periodic run.
-STATEMENT_IMPORT_SCHEDULED_SKILL = "statement-import"
-STATEMENT_IMPORT_DEFAULT_CRON = "0 9 * * *"
-
-
-def ensure_statement_import_task(
-    db: Session, *, family_id: int, enabled: bool
-) -> ScheduledTask | None:
-    """Create/enable or disable the family's periodic statement-import task.
-
-    Called when the owner toggles the statement-import preference: opting in
-    schedules the periodic run (when the consent lease and preference gates
-    both pass), opting out disables it. An existing task is never recreated,
-    so a user-customized cron is preserved.
-    """
-    task = (
-        db.query(ScheduledTask)
-        .filter(
-            ScheduledTask.family_id == family_id,
-            ScheduledTask.skill_id == STATEMENT_IMPORT_SCHEDULED_SKILL,
-        )
-        .order_by(ScheduledTask.created_at.asc(), ScheduledTask.id.asc())
-        .first()
-    )
-    if not enabled:
-        if task is not None:
-            task.is_enabled = False
-        return task
-
-    if task is None:
-        cron_expression, next_run_at = validate_cron_expression(
-            STATEMENT_IMPORT_DEFAULT_CRON
-        )
-        task = ScheduledTask(
-            family_id=family_id,
-            skill_id=STATEMENT_IMPORT_SCHEDULED_SKILL,
-            cron_expression=cron_expression,
-            is_enabled=True,
-            is_default=True,
-            next_run_at=next_run_at,
-        )
-        db.add(task)
-    else:
-        if not task.is_enabled:
-            task.next_run_at = compute_next_run_at(task.cron_expression)
-        task.is_enabled = True
-    return task

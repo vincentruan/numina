@@ -73,9 +73,31 @@ _GOLDEN_PDF_BYTES = _build_pdf_bytes(
 )
 
 
+def _build_scanned_pdf_bytes() -> bytes:
+    """Render an image-only PDF page (no extractable text) in memory."""
+    import pymupdf
+
+    document = pymupdf.open()
+    page = document.new_page()
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 40), False)
+    pixmap.clear_with(200)
+    page.insert_image(pymupdf.Rect(40, 40, 300, 200), pixmap=pixmap)
+    data = document.tobytes()
+    document.close()
+    return data
+
+
+_GOLDEN_SCANNED_PDF_BYTES = _build_scanned_pdf_bytes()
+
+
 def golden_pdf_attachment_bytes() -> bytes:
     """Synthetic text-table PDF bytes for the balanced statement attachment."""
     return _GOLDEN_PDF_BYTES
+
+
+def golden_scanned_pdf_attachment_bytes() -> bytes:
+    """Synthetic image-only (scanned) PDF bytes for arm (a) tests."""
+    return _GOLDEN_SCANNED_PDF_BYTES
 
 
 def _transaction(day: int, amount: str, counterparty: str) -> dict:
@@ -117,6 +139,16 @@ def golden_pdf_statement() -> dict:
     statement["attachment_bytes"] = _GOLDEN_PDF_BYTES
     statement["attachment_mime"] = "application/pdf"
     statement["file_hash"] = hashlib.sha256(_GOLDEN_PDF_BYTES).hexdigest()
+    return statement
+
+
+def golden_scanned_pdf_statement() -> dict:
+    """Balanced statement whose attachment is an image-only (scanned) PDF."""
+    statement = golden_balanced_statement()
+    statement["source_filename"] = "scanned-2026-11.pdf"
+    statement["attachment_bytes"] = _GOLDEN_SCANNED_PDF_BYTES
+    statement["attachment_mime"] = "application/pdf"
+    statement["file_hash"] = hashlib.sha256(_GOLDEN_SCANNED_PDF_BYTES).hexdigest()
     return statement
 
 

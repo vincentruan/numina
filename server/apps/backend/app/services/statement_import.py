@@ -42,9 +42,11 @@ from apps.backend.app.services.statement_fingerprint import (
     parse_decimal,
 )
 from apps.backend.app.services.statement_zero_disk import (
+    AsyncAgentClient,
     Attachment,
     AttachmentValidationError,
     StatementData,
+    build_scanned_pdf_handler,
     process_attachment,
 )
 from apps.backend.app.utils.snowflake import next_id
@@ -516,11 +518,19 @@ def _zero_disk_stage_callback(db: Session, family_id: int, user_id: int):
     return _stage
 
 
-def collect_and_stage(db: Session, family_id: int, user_id: int) -> dict:
+def collect_and_stage(
+    db: Session,
+    family_id: int,
+    user_id: int,
+    *,
+    agent_client: AsyncAgentClient | None = None,
+) -> dict:
     """Scheduler entry point: gate, collect, zero-disk process, stage, destroy.
 
     The email pipeline requires both the product opt-in (preference) and an
-    active consent lease whose scope covers statement processing.
+    active consent lease whose scope covers statement processing. Image-based
+    PDFs are rendered in memory and OCR'd through the agent's inline vision
+    endpoint (``agent_client`` is injectable for tests).
     """
     preference = get_preference(db, family_id)
     if preference is None or not is_active(preference):
@@ -556,6 +566,15 @@ def collect_and_stage(db: Session, family_id: int, user_id: int) -> dict:
             return {"staged": False, "reason": "gate_denied:revoked_mid_run"}
 
         privacy_gate = PrivacyGate.enable(consent_granted=True)
+        scanned_pdf_handler = build_scanned_pdf_handler(
+            family_id=family_id,
+            user_id=user_id,
+            bank=stmt.bank,
+            opening_balance=stmt.opening_balance,
+            closing_balance=stmt.closing_balance,
+            statement_date=stmt.statement_date,
+            agent_client=agent_client,
+        )
         try:
             outcome = process_attachment(
                 db,
@@ -568,6 +587,7 @@ def collect_and_stage(db: Session, family_id: int, user_id: int) -> dict:
                 closing_balance=stmt.closing_balance,
                 bank=stmt.bank,
                 statement_date=stmt.statement_date,
+                scanned_pdf_handler=scanned_pdf_handler,
             )
         except AttachmentValidationError as exc:
             logger.warning(

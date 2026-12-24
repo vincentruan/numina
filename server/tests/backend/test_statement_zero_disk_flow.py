@@ -12,6 +12,7 @@ from apps.backend.app.models.statement_import import (
 from apps.backend.app.services.statement_fixtures import (
     golden_balanced_statement,
     golden_pdf_statement,
+    golden_scanned_pdf_statement,
     golden_unbalanced_statement,
 )
 from apps.backend.app.services.statement_import import collect_and_stage
@@ -194,3 +195,58 @@ def test_revoked_lease_mid_run_stops_processing(db, monkeypatch):
     assert result == {"staged": False, "reason": "gate_denied:revoked_mid_run"}
     assert _ledger(db) == []
     assert _drafts(db) == []
+
+
+def test_scanned_pdf_end_to_end_via_agent_inline_ocr(db, tmp_path, monkeypatch):
+    """Arm (a) email path: scanned PDF -> in-memory render -> base64 ->
+    agent images_b64 inline OCR -> StatementData -> staged + ledger."""
+    from apps.backend.app.config import settings as backend_settings
+
+    monkeypatch.setattr(backend_settings, "DATA_ROOT", str(tmp_path))
+    _enable(db)
+    captured: dict = {}
+
+    class _FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "transactions": [
+                    {
+                        "date": "2026-11-03",
+                        "amount": "-58.40",
+                        "counterparty": "Starbucks",
+                    },
+                    {
+                        "date": "2026-11-12",
+                        "amount": "-70.00",
+                        "counterparty": "Meituan",
+                    },
+                ]
+            }
+
+    class _FakeAgentClient:
+        async def post(self, endpoint, json=None, **kwargs):
+            captured["endpoint"] = endpoint
+            captured["payload"] = json
+            captured["page_count"] = len(json["images_b64"])
+            return _FakeResponse()
+
+    with patch(
+        "apps.backend.app.services.statement_import.collect_statement",
+        return_value=golden_scanned_pdf_statement(),
+    ):
+        result = collect_and_stage(
+            db, FAMILY_ID, USER_ID, agent_client=_FakeAgentClient()
+        )
+
+    assert result["staged"] is True
+    assert captured["endpoint"] == "/import/parse"
+    assert captured["payload"]["text"] == ""
+    assert captured["page_count"] >= 1
+    rows = _ledger(db)
+    assert len(rows) == 1
+    assert rows[0].mime == "application/pdf"
+    assert len(_drafts(db)) == 1
+    assert not any(p.is_file() for p in tmp_path.rglob("*"))
