@@ -23,7 +23,10 @@ __all__ = [
 
 CURRENT_AGREEMENT_VERSION = "v1"
 
-CURRENT_AGREEMENT_TEXT = """邮件账单导入隐私协议（v1）
+# The heading must name this exact version: the version check and the text
+# hash check in the gate only bind the user's consent to the text if a lease
+# cannot carry one version's label with another version's text.
+CURRENT_AGREEMENT_TEXT = f"""邮件账单导入隐私协议（{CURRENT_AGREEMENT_VERSION}）
 
 一、功能开启需要你主动同意
 邮件账单导入默认关闭。只有你主动同意本协议后，系统才会获得一份可撤销的同意租约，

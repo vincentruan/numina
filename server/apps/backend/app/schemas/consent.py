@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import BaseModel
 
 from apps.backend.app.schemas.base import SnowflakeBase
 
@@ -45,7 +45,8 @@ class ConsentGrantRequest(BaseModel):
     scope: dict[str, list[str]]
     read_only_oauth_token: str
     read_only_scope: bool = True
-    expires_at: AwareDatetime | None = None
+    # Rejected by the router: expiry is server-assigned (A3).
+    expires_at: datetime | None = None
 
 
 class ConsentAuditEventResponse(SnowflakeBase):

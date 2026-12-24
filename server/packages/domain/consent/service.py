@@ -205,7 +205,6 @@ def grant_lease(
     scope: dict[str, Any] | str,
     read_only_oauth_token: str,
     read_only_scope: bool = True,
-    expires_at: datetime | None = None,
     now: datetime | None = None,
 ) -> ConsentLease:
     """Create a new active lease, replacing any existing one atomically.
@@ -225,7 +224,8 @@ def grant_lease(
         raise ConsentScopeError("授权范围必须包含至少一个邮箱来源")
 
     moment = now or datetime.now(UTC)
-    expiry = expires_at or default_lease_expiry(moment)
+    # Expiry is server-assigned (A3); a caller-supplied one could shorten it.
+    expiry = default_lease_expiry(moment)
     if expiry <= moment:
         raise ConsentScopeError("到期时间必须晚于当前时间")
     if not read_only_oauth_token:
@@ -477,15 +477,27 @@ def build_minimal_classification_payload(**fields: Any) -> dict[str, Any]:
     }
 
 
-def rotate_consent_kek(db: Session, *, old_kek: str, new_kek: str) -> int:
+def rotate_consent_kek(
+    db: Session,
+    *,
+    old_kek: str,
+    new_kek: str,
+    now: datetime | None = None,
+) -> int:
     """Re-wrap every live lease key under a new CONSENT_KEK.
 
-    Only leases that still hold a wrapped key are touched; revoked and expired
-    leases stay unreadable. Returns the number of leases re-wrapped.
+    "Live" means status active and not past expiry (KTD1). Revoked, expired,
+    and lapsed-but-unswept leases keep their old ciphertext, which the
+    discarded KEK can no longer read. Returns the number of leases re-wrapped.
     """
+    moment = now or datetime.now(UTC)
     leases = (
         db.query(ConsentLease)
-        .filter(ConsentLease.wrapped_key_ciphertext.is_not(None))
+        .filter(
+            ConsentLease.status == ConsentLeaseStatus.ACTIVE,
+            ConsentLease.expires_at > moment,
+            ConsentLease.wrapped_key_ciphertext.is_not(None),
+        )
         .all()
     )
     rotated = 0

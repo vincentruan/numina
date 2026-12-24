@@ -191,20 +191,15 @@ def test_audit_is_family_isolated(client, auth_headers, second_user_headers):
     assert other.json()["data"]["items"] == []
 
 
-def test_grant_rejects_naive_expires_at(client, auth_headers):
-    agreement = _agreement(client, auth_headers)
-    body = {
-        "agreed": True,
-        "agreement_version": agreement["version"],
-        "agreement_text_hash": agreement["text_hash"],
-        "scope": SCOPE,
-        "read_only_oauth_token": FIXTURE_TOKEN,
-        "expires_at": "2027-01-01T00:00:00",
-    }
-    resp = client.post("/api/v1/consent/grant", headers=auth_headers, json=body)
+def test_grant_rejects_client_supplied_expires_at(client, auth_headers):
+    resp = _grant(client, auth_headers, expires_at="2027-01-01T00:00:00+00:00")
 
-    assert resp.status_code == 422
-    assert resp.json()["code"] == "VALIDATION_ERROR"
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "CONSENT_SCOPE_INVALID"
+    assert (
+        client.get("/api/v1/consent", headers=auth_headers).json()["data"]["active"]
+        is False
+    )
 
 
 def test_revoke_after_expiry_keeps_expired_status(client, auth_headers):
@@ -234,14 +229,16 @@ def test_revoke_after_expiry_keeps_expired_status(client, auth_headers):
     assert status["lease"]["status"] == "expired"
 
 
-def test_grant_rejects_past_expires_at_as_400(client, auth_headers):
+def test_grant_uses_server_default_expiry(client, auth_headers):
     from datetime import UTC, datetime, timedelta
 
-    expires_at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
-    resp = _grant(client, auth_headers, expires_at=expires_at)
+    from packages.core.settings import settings
 
-    assert resp.status_code == 400
-    assert resp.json()["code"] == "CONSENT_SCOPE_INVALID"
+    lease = _grant(client, auth_headers).json()["data"]
+    expires = datetime.fromisoformat(lease["expires_at"].replace("Z", "+00:00"))
+    expected = datetime.now(UTC) + timedelta(days=settings.CONSENT_LEASE_DEFAULT_DAYS)
+
+    assert abs((expires - expected).total_seconds()) < 60
 
 
 def test_grant_rejects_malformed_scope(client, auth_headers):

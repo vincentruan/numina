@@ -88,6 +88,10 @@ make setup    # 自动生成 .env（含随机密钥）
 
 > 以上密钥由 `make setup` 自动生成，无需手动配置。
 
+`CONSENT_KEK` 怀疑泄露时，先生成新密钥并运行
+`cd server && uv run python -m apps.backend.scripts.rotate_consent_kek --old-kek <旧> --new-kek <新>`，
+把有效租约的包裹密钥重新包裹到新密钥下，再把 `.env` 中的 `CONSENT_KEK` 换成新值并重启后端。
+
 ### 按需配置的变量
 
 | 变量 | 默认值 | 说明 |

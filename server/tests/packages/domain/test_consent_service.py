@@ -97,6 +97,27 @@ def test_reconsent_after_agreement_change_restores_gate(packages_db, monkeypatch
     assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).allowed is True
 
 
+def test_gate_denies_version_and_hash_mismatch_each_independently(packages_db):
+    """R4: the lease must match both the current version and its text hash."""
+    lease = _grant(packages_db)
+
+    lease.agreement_version = "v0"
+    packages_db.flush()
+    assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).reason == "agreement_mismatch"
+
+    lease.agreement_version = CURRENT_AGREEMENT_VERSION
+    lease.agreement_text_hash = "e" * 64
+    packages_db.flush()
+    assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).reason == "agreement_mismatch"
+
+
+def test_agreement_text_heading_states_current_version():
+    """The text hash only binds a version if the text itself names that version."""
+    from packages.domain.consent.agreement import CURRENT_AGREEMENT_TEXT
+
+    assert f"（{CURRENT_AGREEMENT_VERSION}）" in CURRENT_AGREEMENT_TEXT.splitlines()[0]
+
+
 def test_gate_denies_expired_without_mutating_lease(packages_db):
     lease = _grant(packages_db)
     later = datetime.now(UTC) + timedelta(days=400)
@@ -169,6 +190,15 @@ def test_grant_rejects_stale_agreement_hash(packages_db):
 def test_grant_requires_mailbox_scope(packages_db):
     with pytest.raises(ConsentScopeError):
         _grant(packages_db, scope={"data_categories": ["statements"]})
+
+
+def test_grant_expiry_is_server_default(packages_db):
+    from packages.core.settings import settings
+
+    lease = _grant(packages_db)
+
+    expected = datetime.now(UTC) + timedelta(days=settings.CONSENT_LEASE_DEFAULT_DAYS)
+    assert abs((lease.expires_at.replace(tzinfo=UTC) - expected).total_seconds()) < 60
 
 
 def test_unwrap_returns_token_for_active_lease(packages_db):

@@ -446,7 +446,7 @@ U1 → U2 → U3 → U4 → U5 → U6. U1 creates the schema and settings shared
 - **Approach:**
   1. `revoke_lease(db, lease_id)` sets `wrapped_key_ciphertext = NULL`, clears any in-memory key references, sets `status='revoked'` and `revoked_at`, and appends `consent.revoked` audit in one transaction; never deletes `wrapped_token` (so ciphertext remains provably unrecoverable) and never touches `ConsentStatementRecord`.
   2. `unwrap_token` raises/denies when `wrapped_key_ciphertext is None`; with the pre-revocation key captured in a test, Fernet decryption of `wrapped_token` fails with `InvalidToken`.
-  3. Add `rotate_consent_kek(db, old_kek, new_kek)` that re-wraps every active lease's wrapping key under the new `CONSENT_KEK` and then discards the old one, so a suspected KEK leak has a containment path (KTD2).
+  3. Add `rotate_consent_kek(db, old_kek, new_kek)` that re-wraps every live (active, not past `expires_at`) lease's wrapping key under the new `CONSENT_KEK`; the operator then discards the old KEK from the environment, so a suspected KEK leak has a containment path (KTD2). Entry point: `uv run python -m apps.backend.scripts.rotate_consent_kek --old-kek <OLD> --new-kek <NEW>`.
 - **Patterns to follow:** `server/packages/domain/audit/service.py`, `server/packages/domain/consent/crypto.py`.
 - **Test scenarios:**
   - `Covers AE3.` After `revoke_lease`, `wrapped_key_ciphertext` is `NULL`, `status='revoked'`, and `unwrap_token` fails.

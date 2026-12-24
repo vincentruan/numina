@@ -142,6 +142,11 @@ def grant_consent(
         )
     if not req.read_only_oauth_token.startswith(_FIXTURE_TOKEN_PREFIX):
         raise AppError(ErrorCode.CONSENT_LIVE_OAUTH_NOT_AVAILABLE)
+    if req.expires_at is not None:
+        raise AppError(
+            ErrorCode.CONSENT_SCOPE_INVALID,
+            details="租约到期时间由服务端设置，不能由请求指定",
+        )
 
     try:
         lease = grant_lease(
@@ -153,7 +158,6 @@ def grant_consent(
             scope=req.scope,
             read_only_oauth_token=req.read_only_oauth_token,
             read_only_scope=req.read_only_scope,
-            expires_at=req.expires_at,
         )
     except (ConsentError, ConsentCryptoError) as exc:
         _raise_for(exc)

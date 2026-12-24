@@ -237,6 +237,24 @@ def test_kek_rotation_skips_shredded_leases(packages_db):
     assert lease.wrapped_key_ciphertext is None
 
 
+def test_kek_rotation_skips_lapsed_unswept_lease(packages_db, monkeypatch):
+    """A lease past expiry is not live (KTD1) even before the sweep runs."""
+    lease = _grant(packages_db)
+    lease.expires_at = datetime.now(UTC) - timedelta(days=1)
+    packages_db.flush()
+    new_kek = Fernet.generate_key().decode()
+
+    count = rotate_consent_kek(
+        packages_db, old_kek=settings.CONSENT_KEK, new_kek=new_kek
+    )
+
+    assert count == 0
+    assert lease.wrapped_key_ciphertext is not None
+    monkeypatch.setattr(settings, "CONSENT_KEK", new_kek)
+    with pytest.raises(ConsentCryptoError):
+        unwrap_lease_token(packages_db, lease)
+
+
 def test_rewrap_rejects_wrong_old_kek():
     key = generate_wrapping_key()
     from packages.domain.consent.crypto import protect_wrapping_key
