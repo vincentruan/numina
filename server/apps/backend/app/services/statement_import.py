@@ -11,7 +11,7 @@ temporary path (when a future collector provides one) is destroyed.
 
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, Overflow
 from enum import StrEnum
 from pathlib import Path
@@ -22,6 +22,9 @@ from sqlalchemy.orm import Session
 
 from apps.backend.app.constants.statement_tags import (
     CURRENT_CONSENT_VERSION,
+    extract_cost_tag_labels,
+    map_full_to_short,
+    normalize_cost_tag_input,
     validate_cost_tags,
 )
 from apps.backend.app.models.draft_import import DraftImport
@@ -30,6 +33,11 @@ from apps.backend.app.models.statement_import import (
     StatementIsolationReview,
 )
 from apps.backend.app.models.statement_transaction import StatementTransaction
+from apps.backend.app.services.bank_statement.errors import (
+    AdapterExecutionError,
+    AdapterRoutingError,
+)
+from apps.backend.app.services.bank_statement.gate import PrivacyGate
 from apps.backend.app.services.statement_fingerprint import (
     compute_fingerprint,
     normalize_amount,
@@ -38,8 +46,17 @@ from apps.backend.app.services.statement_fingerprint import (
     normalize_posting_date,
     parse_decimal,
 )
+from apps.backend.app.services.statement_zero_disk import (
+    AsyncAgentClient,
+    Attachment,
+    AttachmentValidationError,
+    StatementData,
+    build_scanned_pdf_handler,
+    process_attachment,
+)
 from apps.backend.app.utils.snowflake import next_id
 from packages.core.logging import get_logger
+from packages.domain.consent.service import evaluate_gate, revalidate_gate
 
 if TYPE_CHECKING:
     from apps.backend.app.services.bank_statement.interpreter import ParsedStatement
@@ -117,6 +134,12 @@ class Statement:
     currency: str | None = None
     credit_total: object = None
     debit_total: object = None
+    attachment_bytes: bytes | bytearray | None = field(default=None, repr=False)
+    attachment_mime: str = "text/csv"
+    attachment_uidvalidity: int = 0
+    attachment_uid: int = 0
+    attachment_from_header: str | None = None
+    attachment_subject_header: str | None = None
 
 
 def _coerce_statement(value: Statement | dict) -> Statement:
@@ -135,6 +158,12 @@ def _coerce_statement(value: Statement | dict) -> Statement:
         currency=value.get("currency"),
         credit_total=value.get("credit_total"),
         debit_total=value.get("debit_total"),
+        attachment_bytes=value.get("attachment_bytes"),
+        attachment_mime=str(value.get("attachment_mime") or "text/csv"),
+        attachment_uidvalidity=int(value.get("attachment_uidvalidity") or 0),
+        attachment_uid=int(value.get("attachment_uid") or 0),
+        attachment_from_header=value.get("attachment_from_header"),
+        attachment_subject_header=value.get("attachment_subject_header"),
     )
 
 
@@ -370,6 +399,9 @@ def _destroy_statement_file(path: str | Path | None) -> None:
 
 def _build_candidate(transaction: dict) -> dict:
     """One preview candidate, with the amount kept exact as a string."""
+    cost_tag, cost_tag_scores = normalize_cost_tag_input(
+        transaction.get("cost_tag"), transaction.get("cost_tag_scores")
+    )
     return {
         "target_model": TARGET_MODEL,
         "temp_id": f"tmp_{uuid.uuid4().hex[:8]}",
@@ -379,7 +411,8 @@ def _build_candidate(transaction: dict) -> dict:
         "amount": normalize_amount(transaction["amount"]),
         "counterparty": str(transaction["counterparty"]),
         "currency": str(transaction.get("currency") or "CNY"),
-        "cost_tag": validate_cost_tags(transaction.get("cost_tag")),
+        "cost_tag": cost_tag,
+        "cost_tag_scores": cost_tag_scores,
         "notes": transaction.get("notes"),
         "is_duplicate": False,
     }
@@ -419,7 +452,8 @@ def minimize_transaction_for_model(transaction: dict) -> dict:
     """Only the fields a classifier needs — nothing that identifies a person.
 
     Account numbers, statement filenames, full notes, and message metadata
-    stay out.
+    stay out. Cost-tag information is projected to the closed short-token
+    vocabulary; priority, confidence, and soft scores never enter the payload.
 
     This is the AE6/R8 boundary helper: the classification cascade that calls
     it lives in an adjacent workspace, so there is no production caller on
@@ -431,7 +465,9 @@ def minimize_transaction_for_model(transaction: dict) -> dict:
         "amount": transaction.get("amount"),
         "counterparty": transaction.get("counterparty"),
         "currency": transaction.get("currency"),
-        "cost_tag_hint": validate_cost_tags(transaction.get("cost_tag")),
+        "cost_tag_hint": map_full_to_short(
+            validate_cost_tags(extract_cost_tag_labels(transaction.get("cost_tag")))
+        ),
     }
 
 
@@ -633,15 +669,138 @@ def stage_statement(
     }
 
 
-def collect_and_stage(db: Session, family_id: int, user_id: int) -> dict:
-    """Scheduler entry point: gate, collect, stage, destroy."""
+# The consent-lease scope this pipeline requires. Only the stable data
+# category is requested; the mailbox source is not hard-coded so any granted
+# provider satisfies it.
+STATEMENT_PROCESSING_SCOPE: dict[str, list[str]] = {"data_categories": ["statements"]}
+
+
+def _attachment_from_statement(collected: Statement | dict) -> Attachment | None:
+    """Build the in-memory attachment from a collected statement, if present."""
+    stmt = _coerce_statement(collected)
+    if stmt.attachment_bytes is None:
+        return None
+    return Attachment(
+        filename=stmt.source_filename,
+        content=bytearray(stmt.attachment_bytes),
+        mime=stmt.attachment_mime,
+        uidvalidity=stmt.attachment_uidvalidity,
+        uid=stmt.attachment_uid,
+        from_header=stmt.attachment_from_header,
+        subject_header=stmt.attachment_subject_header,
+    )
+
+
+def _zero_disk_stage_callback(db: Session, family_id: int, user_id: int):
+    def _stage(data: StatementData) -> dict:
+        return stage_statement(
+            db,
+            family_id,
+            user_id,
+            Statement(
+                source_filename=data.source_filename,
+                file_hash=data.file_hash,
+                bank=data.bank,
+                opening_balance=data.opening_balance,
+                closing_balance=data.closing_balance,
+                transactions=list(data.transactions),
+                statement_date=data.statement_date,
+            ),
+        )
+
+    return _stage
+
+
+def collect_and_stage(
+    db: Session,
+    family_id: int,
+    user_id: int,
+    *,
+    agent_client: AsyncAgentClient | None = None,
+) -> dict:
+    """Scheduler entry point: gate, collect, zero-disk process, stage, destroy.
+
+    The email pipeline requires both the product opt-in (preference) and an
+    active consent lease whose scope covers statement processing. Image-based
+    PDFs are rendered in memory and OCR'd through the agent's inline vision
+    endpoint (``agent_client`` is injectable for tests).
+    """
     preference = get_preference(db, family_id)
-    if not is_active(preference):
+    if preference is None or not is_active(preference):
         return {"staged": False, "reason": "not_enabled"}
+
+    lease_gate = evaluate_gate(db, family_id, STATEMENT_PROCESSING_SCOPE)
+    if not lease_gate.allowed or lease_gate.lease_id is None:
+        logger.info(
+            "statement import denied by consent gate family=%s reason=%s",
+            family_id,
+            lease_gate.reason,
+        )
+        return {"staged": False, "reason": f"gate_denied:{lease_gate.reason}"}
 
     collected = collect_statement()
     try:
-        return stage_statement(db, family_id, user_id, _coerce_statement(collected))
+        stmt = _coerce_statement(collected)
+        attachment = _attachment_from_statement(stmt)
+        if attachment is None:
+            # A collector must hand over in-memory attachment bytes; without
+            # them there is nothing to validate, hash, or dedup.
+            logger.warning(
+                "statement collection returned no attachment bytes family=%s",
+                family_id,
+            )
+            return {"staged": False, "reason": "invalid_attachment"}
+        # A revoke/expiry that lands mid-collection must stop processing
+        # before anything is parsed, staged, or recorded.
+        if not revalidate_gate(db, lease_gate):
+            logger.info(
+                "statement import gate invalidated mid-run family=%s", family_id
+            )
+            return {"staged": False, "reason": "gate_denied:revoked_mid_run"}
+
+        privacy_gate = PrivacyGate.enable(consent_granted=True)
+        scanned_pdf_handler = build_scanned_pdf_handler(
+            family_id=family_id,
+            user_id=user_id,
+            bank=stmt.bank,
+            opening_balance=stmt.opening_balance,
+            closing_balance=stmt.closing_balance,
+            statement_date=stmt.statement_date,
+            agent_client=agent_client,
+        )
+        try:
+            outcome = process_attachment(
+                db,
+                family_id=family_id,
+                consent_version=preference.consent_version or CURRENT_CONSENT_VERSION,
+                attachment=attachment,
+                gate=privacy_gate,
+                stage=_zero_disk_stage_callback(db, family_id, user_id),
+                opening_balance=stmt.opening_balance,
+                closing_balance=stmt.closing_balance,
+                bank=stmt.bank,
+                statement_date=stmt.statement_date,
+                scanned_pdf_handler=scanned_pdf_handler,
+            )
+        except AttachmentValidationError as exc:
+            logger.warning(
+                "statement attachment rejected family=%s reason=%s",
+                family_id,
+                exc,
+            )
+            return {"staged": False, "reason": "invalid_attachment"}
+        except (AdapterExecutionError, AdapterRoutingError) as exc:
+            # Log only the base message / stable context: raw cell values put
+            # into exception messages by the interpreter must not reach logs.
+            logger.warning(
+                "statement attachment parse failed family=%s reason=%s",
+                family_id,
+                getattr(exc, "base_message", type(exc).__name__),
+            )
+            return {"staged": False, "reason": "parse_failed"}
+        if outcome.duplicate:
+            return {"staged": False, "reason": "duplicate"}
+        return outcome.stage_result
     finally:
         _destroy_statement_file(_local_path(collected))
 
@@ -696,6 +855,9 @@ def confirm_statement_items(
     """
     created_ids: list[int] = []
     results: list[dict] = []
+    # The cost-tag dimension is produced only for families that opted in and
+    # hold a current consent; otherwise it writes zero tags (R8, R10, AE7).
+    cost_tag_active = is_active(get_preference(db, family_id))
     for item in items:
         temp_id = item.get("temp_id", "")
         name = item.get("name")
@@ -706,6 +868,12 @@ def confirm_statement_items(
             continue
         try:
             fingerprint = candidate_fingerprint(item)
+            if cost_tag_active:
+                cost_tag, cost_tag_scores = normalize_cost_tag_input(
+                    item.get("cost_tag"), item.get("cost_tag_scores")
+                )
+            else:
+                cost_tag, cost_tag_scores = [], None
             values = {
                 "id": next_id(),
                 "family_id": family_id,
@@ -716,8 +884,11 @@ def confirm_statement_items(
                 "currency": item.get("currency") or "CNY",
                 "counterparty": normalize_counterparty(item.get("counterparty") or ""),
                 "fingerprint": fingerprint,
-                "cost_tag": json.dumps(
-                    validate_cost_tags(item.get("cost_tag")), ensure_ascii=False
+                "cost_tag": json.dumps(cost_tag, ensure_ascii=False),
+                "cost_tag_scores": (
+                    json.dumps(cost_tag_scores, ensure_ascii=False)
+                    if cost_tag_scores is not None
+                    else None
                 ),
             }
         except (KeyError, TypeError, ValueError):

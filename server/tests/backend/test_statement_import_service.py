@@ -7,8 +7,11 @@ from decimal import Decimal
 import pytest
 
 from apps.backend.app.constants.statement_tags import (
+    COST_TAG_INVESTMENT,
     COST_TAG_SURVIVAL,
+    COST_TAG_WASTE,
     CURRENT_CONSENT_VERSION,
+    build_cost_tag_items,
 )
 from apps.backend.app.models.draft_import import DraftImport
 from apps.backend.app.models.statement_import import (
@@ -58,6 +61,26 @@ def _preference(db, **overrides):
     db.add(pref)
     db.flush()
     return pref
+
+
+def _lease(db, **overrides):
+    """Grant an active consent lease covering statement processing."""
+    from packages.domain.consent.agreement import (
+        CURRENT_AGREEMENT_VERSION,
+        current_agreement_hash,
+    )
+    from packages.domain.consent.service import grant_lease
+
+    values = {
+        "family_id": FAMILY_ID,
+        "user_id": USER_ID,
+        "agreement_version": CURRENT_AGREEMENT_VERSION,
+        "agreement_text_hash": current_agreement_hash(),
+        "scope": {"mailbox_source": ["gmail"], "data_categories": ["statements"]},
+        "read_only_oauth_token": "fixture-readonly-token",
+    }
+    values.update(overrides)
+    return grant_lease(db, **values)
 
 
 def _drafts(db):
@@ -373,6 +396,7 @@ class TestDestroyStatementFile:
 
     def test_temp_file_is_removed_after_staging(self, db, tmp_path, monkeypatch):
         _preference(db)
+        _lease(db)
         path = tmp_path / "statement.pdf"
         path.write_bytes(b"statement body")
         statement = golden_balanced_statement()
@@ -391,6 +415,7 @@ class TestDestroyStatementFile:
         self, db, tmp_path, monkeypatch
     ):
         _preference(db)
+        _lease(db)
         path = tmp_path / "statement.pdf"
         path.write_bytes(b"statement body")
         statement = golden_balanced_statement()
@@ -416,6 +441,7 @@ class TestDestroyStatementFile:
 
     def test_failed_destroy_is_not_silently_ignored(self, db, tmp_path, monkeypatch):
         _preference(db)
+        _lease(db)
         statement = golden_balanced_statement()
         statement["local_path"] = str(tmp_path / "statement.pdf")
         monkeypatch.setattr(
@@ -437,6 +463,7 @@ class TestCommitStageResult:
 
     def test_commits_a_staged_draft(self, db):
         _preference(db)
+        _lease(db)
         result = collect_and_stage(db, FAMILY_ID, USER_ID)
 
         outcome = commit_stage_result(db, result)
@@ -447,6 +474,7 @@ class TestCommitStageResult:
 
     def test_commits_an_isolation_review(self, db):
         _preference(db)
+        _lease(db)
         statement = golden_unbalanced_statement()
         from unittest.mock import patch
 
@@ -727,3 +755,101 @@ class TestReviewFixes:
 
         assert result["staged"] is True
         assert result["item_count"] == 3
+class TestCostTagDimension:
+    def _statement_with_cost_tags(self):
+        statement = golden_balanced_statement()
+        statement["transactions"][0]["cost_tag"] = [
+            {"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 0.9},
+            {"tag": COST_TAG_WASTE, "priority": 2, "confidence": 0.6},
+        ]
+        statement["transactions"][0]["cost_tag_scores"] = {
+            COST_TAG_SURVIVAL: 0.9,
+            COST_TAG_INVESTMENT: 0.1,
+            COST_TAG_WASTE: 0.6,
+        }
+        return statement
+
+    def test_stage_carries_structured_dimension_and_scores(self, db):
+        _preference(db)
+        result = stage_statement(
+            db, FAMILY_ID, USER_ID, self._statement_with_cost_tags()
+        )
+
+        assert result["staged"] is True
+        items = _drafts(db)[0].get_parsed_items()
+        assert items[0]["cost_tag"] == [
+            {"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 0.9},
+            {"tag": COST_TAG_WASTE, "priority": 2, "confidence": 0.6},
+        ]
+        assert items[0]["cost_tag_scores"] == {
+            COST_TAG_SURVIVAL: 0.9,
+            COST_TAG_INVESTMENT: 0.1,
+            COST_TAG_WASTE: 0.6,
+        }
+
+    def test_classifier_output_maps_validates_and_stages(self, db):
+        _preference(db)
+        items = build_cost_tag_items([("生存", 0.9), ("浪费", 0.6)])
+        statement = golden_balanced_statement()
+        statement["transactions"][0]["cost_tag"] = items
+        statement["transactions"][0]["cost_tag_scores"] = {
+            COST_TAG_SURVIVAL: 0.9,
+            COST_TAG_INVESTMENT: 0.1,
+            COST_TAG_WASTE: 0.6,
+        }
+
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is True
+        stored = _drafts(db)[0].get_parsed_items()[0]
+        assert stored["cost_tag"] == items
+        assert [entry["tag"] for entry in stored["cost_tag"]] == [
+            COST_TAG_SURVIVAL,
+            COST_TAG_WASTE,
+        ]
+
+    def test_stage_without_scores_for_selected_tags_goes_to_isolation(self, db):
+        _preference(db)
+        statement = self._statement_with_cost_tags()
+        del statement["transactions"][0]["cost_tag_scores"]
+
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is False
+        assert result["reason"] == "malformed"
+        assert _drafts(db) == []
+
+
+class TestCostTagModelPayload:
+    def test_hint_is_projected_to_short_tokens_only(self):
+        payload = minimize_transaction_for_model(
+            {
+                "bank": "招商银行",
+                "posting_date": "2026-11-03",
+                "amount": "-58.40",
+                "counterparty": "星巴克咖啡",
+                "currency": "CNY",
+                "cost_tag": [
+                    {"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 0.9},
+                ],
+                "cost_tag_scores": {
+                    COST_TAG_SURVIVAL: 0.9,
+                    COST_TAG_INVESTMENT: 0.1,
+                    COST_TAG_WASTE: 0.6,
+                },
+            }
+        )
+
+        assert payload["cost_tag_hint"] == ["生存"]
+        assert COST_TAG_SURVIVAL not in str(payload)
+        assert "priority" not in payload
+        assert "confidence" not in payload
+        assert "cost_tag_scores" not in payload
+
+    def test_legacy_string_tags_also_project(self):
+        payload = minimize_transaction_for_model(
+            {"cost_tag": [COST_TAG_WASTE, COST_TAG_SURVIVAL]}
+        )
+
+        assert payload["cost_tag_hint"] == ["生存", "浪费"]
+        assert COST_TAG_WASTE not in str(payload)

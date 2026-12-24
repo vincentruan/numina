@@ -20,7 +20,7 @@ import httpx
 import pdfplumber
 import pymupdf
 from fastapi import APIRouter, Depends, File, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,11 @@ from apps.backend.app.auth.deps import require_adult, require_owner
 from apps.backend.app.config import settings
 from apps.backend.app.constants.statement_tags import (
     CURRENT_CONSENT_VERSION,
+    normalize_cost_tag_input,
+    validate_confidence,
+    validate_cost_tag_label,
+    validate_cost_tag_priority,
+    validate_cost_tag_scores,
 )
 from apps.backend.app.database import get_db
 from apps.backend.app.errors import AppError, ErrorCode
@@ -47,18 +52,24 @@ from apps.backend.app.services.statement_import import (
     confirm_statement_items,
     get_preference,
 )
+from apps.backend.app.services.statement_limits import (
+    MAX_EXCEL_BYTES,
+    MAX_IMAGE_BYTES,
+    MAX_RENDERED_PAGES,
+    MIN_CHARS_PER_PAGE_FOR_VISION,
+)
 from packages.core.logging import get_logger
 
 router = APIRouter(prefix="/import", tags=["import"])
 logger = get_logger(__name__)
 
 # R1 / KTD5: split file size limits by type.
-_MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MB for images (phone photos can be 5-15 MB)
-_MAX_EXCEL_BYTES = 10 * 1024 * 1024  # 10 MB for Excel/CSV (typically <1 MB)
+_MAX_IMAGE_BYTES = MAX_IMAGE_BYTES
+_MAX_EXCEL_BYTES = MAX_EXCEL_BYTES
 
 # Image-based PDF detection threshold (chars/page).
-_MIN_CHARS_PER_PAGE_FOR_VISION = 50
-_MAX_RENDERED_PAGES = 10
+_MIN_CHARS_PER_PAGE_FOR_VISION = MIN_CHARS_PER_PAGE_FOR_VISION
+_MAX_RENDERED_PAGES = MAX_RENDERED_PAGES
 
 # Supported MIME types (R1).
 _SUPPORTED_IMAGE_TYPES = {"image/png", "image/jpeg"}
@@ -341,7 +352,54 @@ def _resolve_category_id(category_hint: str, db: Session) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-class ImportPreviewItem(BaseModel):
+class CostTagItem(BaseModel):
+    """One selected cost tag: verbatim label + priority + confidence."""
+
+    tag: str
+    priority: int
+    confidence: float
+
+    @field_validator("tag", mode="before")
+    @classmethod
+    def _check_tag(cls, value: object) -> str:
+        return validate_cost_tag_label(value)
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _check_priority(cls, value: object) -> int:
+        return validate_cost_tag_priority(value)
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _check_confidence(cls, value: object) -> float:
+        return validate_confidence(value)
+
+
+class _CostTagPayload(BaseModel):
+    """Shared cost-tag fields and boundary validation for preview/confirm items."""
+
+    cost_tag: list[CostTagItem | str] = Field(default_factory=list)
+    cost_tag_scores: dict[str, float] | None = None
+
+    @field_validator("cost_tag_scores", mode="before")
+    @classmethod
+    def _check_cost_tag_scores(cls, value: object) -> object:
+        if value is None:
+            return None
+        validate_cost_tag_scores(value)
+        return value
+
+    @model_validator(mode="after")
+    def _check_cost_tag_dimension(self) -> "_CostTagPayload":
+        raw = [
+            entry.model_dump() if isinstance(entry, CostTagItem) else entry
+            for entry in self.cost_tag
+        ]
+        normalize_cost_tag_input(raw, self.cost_tag_scores)
+        return self
+
+
+class ImportPreviewItem(_CostTagPayload):
     temp_id: str
     name: str
     target_model: str = "asset"  # "asset" | "liability" (R5)
@@ -372,7 +430,6 @@ class ImportPreviewItem(BaseModel):
     posting_date: str | None = None  # YYYY-MM-DD
     amount: str | None = None  # signed decimal string: positive in, negative out
     counterparty: str | None = None
-    cost_tag: list[str] = Field(default_factory=list)
     is_duplicate: bool = False
 
 
@@ -384,7 +441,7 @@ class ImportPreview(BaseModel):
     draft_id: str | None = None  # Draft import ID for tracking
 
 
-class ConfirmItem(BaseModel):
+class ConfirmItem(_CostTagPayload):
     temp_id: str
     name: str
     target_model: str = "asset"  # "asset" | "liability"
@@ -411,7 +468,6 @@ class ConfirmItem(BaseModel):
     posting_date: str | None = None
     amount: Decimal | None = None
     counterparty: str | None = None
-    cost_tag: list[str] = Field(default_factory=list)
 
 
 class ConfirmRequest(BaseModel):
@@ -1074,6 +1130,10 @@ def update_statement_preference(
         db.add(preference)
         db.flush()
 
+    from apps.backend.app.services.scheduled_task import (
+        ensure_statement_import_task,
+    )
+
     now = datetime.now(UTC)
     if payload.enabled:
         if payload.consent_version != CURRENT_CONSENT_VERSION:
@@ -1087,6 +1147,9 @@ def update_statement_preference(
         preference.enabled = False
         preference.revoked_at = now
 
+    ensure_statement_import_task(
+        db, family_id=current_user.family_id, enabled=payload.enabled
+    )
     db.commit()
     db.refresh(preference)
     return _preference_response(preference)

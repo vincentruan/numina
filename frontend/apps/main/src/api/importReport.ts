@@ -1,9 +1,15 @@
 import http from './index'
 
+export interface CostTagItem {
+  tag: string
+  priority: number
+  confidence: number
+}
+
 export interface ImportPreviewItem {
   temp_id: string
   name: string
-  target_model: 'asset' | 'liability'
+  target_model: 'asset' | 'liability' | 'statement_transaction'
   asset_type: string
   category_hint: string
   current_value: number | null
@@ -24,6 +30,15 @@ export interface ImportPreviewItem {
   monthly_payment: number | null
   interest_rate: number | null
   liability_category: string | null
+  // Statement transaction fields (target_model === 'statement_transaction')
+  bank: string | null
+  posting_date: string | null
+  amount: string | null
+  counterparty: string | null
+  is_duplicate: boolean
+  // Orthogonal cost-tag dimension (statement transactions)
+  cost_tag: Array<CostTagItem | string>
+  cost_tag_scores: Record<string, number> | null
 }
 
 export interface ImportPreview {

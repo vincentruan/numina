@@ -1,9 +1,5 @@
 """Isolation review queue and staged-draft read-back endpoints."""
 
-from datetime import UTC, datetime
-
-from apps.backend.app.constants.statement_tags import CURRENT_CONSENT_VERSION
-from apps.backend.app.models.statement_import import StatementImportPreference
 from apps.backend.app.services.statement_fixtures import (
     golden_balanced_statement,
     golden_unbalanced_statement,
@@ -24,23 +20,12 @@ def _me(client, headers):
     return _body(client.get("/api/v1/auth/me", headers=headers))
 
 
-def _grant_consent(db, family_id, user_id):
-    db.add(
-        StatementImportPreference(
-            family_id=family_id,
-            enabled=True,
-            consent_version=CURRENT_CONSENT_VERSION,
-            consented_at=datetime.now(UTC),
-            consented_by=user_id,
-        )
-    )
-    db.commit()
-
-
 class TestIsolationQueue:
-    def test_unbalanced_statement_is_listed_open_first(self, client, auth_headers, db):
+    def test_unbalanced_statement_is_listed_open_first(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -55,10 +40,10 @@ class TestIsolationQueue:
         assert items[0]["source_filename"] == "cmb-credit-card-2026-12.pdf"
 
     def test_isolation_response_carries_no_statement_rows(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -69,10 +54,10 @@ class TestIsolationQueue:
         assert "美团" not in serialized
 
     def test_isolation_is_family_scoped(
-        self, client, auth_headers, second_user_headers, db
+        self, client, auth_headers, second_user_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -83,9 +68,11 @@ class TestIsolationQueue:
 
 
 class TestDraftReadBack:
-    def test_pending_draft_returns_statement_candidates(self, client, auth_headers, db):
+    def test_pending_draft_returns_statement_candidates(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )
@@ -105,10 +92,10 @@ class TestDraftReadBack:
         assert first["is_duplicate"] is False
 
     def test_read_back_candidates_confirm_into_the_ledger(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )
@@ -127,10 +114,10 @@ class TestDraftReadBack:
         assert _body(resp)["created"] == 2
 
     def test_other_family_draft_is_not_found(
-        self, client, auth_headers, second_user_headers, db
+        self, client, auth_headers, second_user_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )
@@ -152,9 +139,9 @@ class TestDraftReadBack:
 
 
 class TestIsolationDeviationAndDismiss:
-    def test_list_exposes_deviation_direction_below(self, client, auth_headers, db):
+    def test_list_exposes_deviation_direction_below(self, client, auth_headers, db, grant_statement_consent):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -164,13 +151,13 @@ class TestIsolationDeviationAndDismiss:
         assert items[0]["deviation_direction"] == "below"
         assert items[0]["currency"] == "CNY"
 
-    def test_list_exposes_deviation_direction_above(self, client, auth_headers, db):
+    def test_list_exposes_deviation_direction_above(self, client, auth_headers, db, grant_statement_consent):
         from apps.backend.app.services.statement_fixtures import (
             golden_balanced_statement,
         )
 
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         statement = golden_balanced_statement()
         statement["closing_balance"] = "-200.00"
         stage_statement(db, me["family_id"], me["id"], statement)
@@ -182,12 +169,11 @@ class TestIsolationDeviationAndDismiss:
         assert items[0]["deviation_direction"] == "above"
 
     def test_dismiss_marks_review_dismissed_without_draft(
-        self, client, auth_headers, db
-    ):
+        self, client, auth_headers, db, grant_statement_consent):
         from apps.backend.app.models.draft_import import DraftImport
 
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
         review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
@@ -202,9 +188,9 @@ class TestIsolationDeviationAndDismiss:
         assert _body(resp)["status"] == "dismissed"
         assert db.query(DraftImport).count() == 0
 
-    def test_dismissing_closed_review_conflicts(self, client, auth_headers, db):
+    def test_dismissing_closed_review_conflicts(self, client, auth_headers, db, grant_statement_consent):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
         review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
@@ -222,9 +208,9 @@ class TestIsolationDeviationAndDismiss:
 
         assert resp.status_code == 409
 
-    def test_other_family_cannot_dismiss(self, client, auth_headers, second_user_headers, db):
+    def test_other_family_cannot_dismiss(self, client, auth_headers, second_user_headers, db, grant_statement_consent):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
         review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
@@ -246,13 +232,13 @@ class TestIsolationDeviationAndDismiss:
 
         assert resp.status_code == 404
 
-    def test_dismiss_does_not_touch_other_open_reviews(self, client, auth_headers, db):
+    def test_dismiss_does_not_touch_other_open_reviews(self, client, auth_headers, db, grant_statement_consent):
         from apps.backend.app.services.statement_fixtures import (
             golden_balanced_statement,
         )
 
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         other = golden_balanced_statement()
         other["closing_balance"] = "-200.00"
@@ -272,13 +258,13 @@ class TestIsolationDeviationAndDismiss:
         assert statuses[first_id] == "dismissed"
         assert sorted(statuses.values()) == ["dismissed", "open"]
 
-    def test_open_reviews_still_sort_before_dismissed(self, client, auth_headers, db):
+    def test_open_reviews_still_sort_before_dismissed(self, client, auth_headers, db, grant_statement_consent):
         from apps.backend.app.services.statement_fixtures import (
             golden_balanced_statement,
         )
 
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
         first_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
@@ -306,9 +292,9 @@ class TestIsolationDeviationAndDismiss:
 
         assert resp.status_code == 404
 
-    def test_invalid_dismiss_status_is_rejected(self, client, auth_headers, db):
+    def test_invalid_dismiss_status_is_rejected(self, client, auth_headers, db, grant_statement_consent):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
         review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
@@ -324,8 +310,7 @@ class TestIsolationDeviationAndDismiss:
 
 class TestIsolationReasonAndExactDirection:
     def test_totals_mismatch_with_zero_deviation_reports_exact_direction(
-        self, client, auth_headers, db
-    ):
+        self, client, auth_headers, db, grant_statement_consent):
         from decimal import Decimal
 
         from apps.backend.app.services.statement_fixtures import (
@@ -333,7 +318,7 @@ class TestIsolationReasonAndExactDirection:
         )
 
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         statement = golden_balanced_statement()
         statement["credit_total"] = Decimal("1.00")
         stage_statement(db, me["family_id"], me["id"], statement)
@@ -374,10 +359,9 @@ class TestIsolationReasonAndExactDirection:
         assert items[0]["reason"] == "missing_balance"
 
     def test_foreign_currency_diagnostic_carries_no_statement_rows(
-        self, client, auth_headers, db
-    ):
+        self, client, auth_headers, db, grant_statement_consent):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         statement = golden_unbalanced_statement()
         statement["currency"] = "CNY"
         statement["transactions"] = [

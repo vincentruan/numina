@@ -6,6 +6,11 @@ from apps.backend.app.errors import AppError, ErrorCode
 from packages.core.cron import compute_next_run_at, is_valid_cron
 from packages.core.scheduled_tasks import SYSTEM_SCHEDULED_TASK_DEFAULTS
 from packages.db.models.scheduled_task import ScheduledTask
+from packages.domain.scheduled_tasks import (  # noqa: F401
+    STATEMENT_IMPORT_DEFAULT_CRON,
+    STATEMENT_IMPORT_SCHEDULED_SKILL,
+    ensure_statement_import_task,
+)
 
 
 def validate_cron_expression(expression: str) -> tuple[str, object]:
@@ -26,9 +31,7 @@ def create_default_tasks_if_missing(db: Session, *, family_id: int) -> None:
     entered the customizable state, so a later delete-all stays intentional.
     """
     has_any = (
-        db.query(ScheduledTask.id)
-        .filter(ScheduledTask.family_id == family_id)
-        .first()
+        db.query(ScheduledTask.id).filter(ScheduledTask.family_id == family_id).first()
     )
     if has_any is not None:
         return
