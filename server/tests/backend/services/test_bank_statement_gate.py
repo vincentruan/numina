@@ -9,30 +9,7 @@ import pytest
 from apps.backend.app.services.bank_statement.errors import PrivacyGateError
 from apps.backend.app.services.bank_statement.gate import PrivacyGate
 from apps.backend.app.services.bank_statement.interpreter import interpret
-from apps.backend.app.services.bank_statement.registry import BankAdapterConfig
-
-
-def _config() -> BankAdapterConfig:
-    return BankAdapterConfig.model_validate(
-        {
-            "bank_id": "sample_bank",
-            "display_name": "Sample Bank",
-            "from_pattern": r"^statements@sample\.bank$",
-            "subject_pattern": "Statement",
-            "column_mapping": {
-                "date": "Transaction Date",
-                "amount": "Amount",
-                "counterparty": "Description",
-            },
-            "date_format": "%Y-%m-%d",
-            "content_formats": ["csv"],
-            "magic_signatures": ["csv"],
-        }
-    )
-
-
-def _csv() -> bytes:
-    return b"Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n"
+from tests.backend.services.bank_statement_conftest import CSV_BYTES, make_config
 
 
 class TestGateConstruction:
@@ -59,34 +36,34 @@ class TestGateConstruction:
 class TestInterpretRefusesWithoutGate:
     def test_absent_gate_refuses_and_parses_nothing(self):
         with pytest.raises(PrivacyGateError, match="not enabled"):
-            interpret(_csv(), _config())
+            interpret(CSV_BYTES, make_config())
 
     def test_closed_gate_refuses(self):
         with pytest.raises(PrivacyGateError):
             interpret(
-                _csv(),
-                _config(),
+                CSV_BYTES,
+                make_config(),
                 gate=PrivacyGate(enabled=False, consent_granted=False),
             )
 
     def test_gate_without_consent_refuses(self):
         with pytest.raises(PrivacyGateError, match="privacy agreement"):
             interpret(
-                _csv(),
-                _config(),
+                CSV_BYTES,
+                make_config(),
                 gate=PrivacyGate(enabled=True, consent_granted=False),
             )
 
     def test_refusal_has_no_parsed_artifact(self):
         with pytest.raises(PrivacyGateError) as exc_info:
-            interpret(_csv(), _config())
+            interpret(CSV_BYTES, make_config())
 
         assert exc_info.value.reason
         assert not hasattr(exc_info.value, "transactions")
 
     def test_open_gate_permits_parsing(self):
         statement = interpret(
-            _csv(), _config(), gate=PrivacyGate.enable(consent_granted=True)
+            CSV_BYTES, make_config(), gate=PrivacyGate.enable(consent_granted=True)
         )
 
-        assert statement.row_count == 1
+        assert statement.source.row_count == 1

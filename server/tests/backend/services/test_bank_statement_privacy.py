@@ -11,7 +11,6 @@ import logging
 import pytest
 
 from apps.backend.app.services.bank_statement.errors import AdapterExecutionError
-from apps.backend.app.services.bank_statement.gate import PrivacyGate
 from apps.backend.app.services.bank_statement.interpreter import interpret
 from apps.backend.app.services.bank_statement.model_payload import to_model_payload
 from apps.backend.app.services.bank_statement.password_resolver import (
@@ -22,35 +21,9 @@ from apps.backend.app.services.bank_statement.record import (
     BankStatementRecord,
     hash_bytes,
 )
-from apps.backend.app.services.bank_statement.registry import BankAdapterConfig
+from tests.backend.services.bank_statement_conftest import OPEN_GATE, make_config
 
 SENTINEL_PASSWORD = "sentinel-open-password-9f3a"
-
-
-OPEN_GATE = PrivacyGate.enable(consent_granted=True)
-
-
-def _config(**overrides) -> BankAdapterConfig:
-    base = {
-        "bank_id": "sample_bank",
-        "display_name": "Sample Bank",
-        "from_pattern": r"^statements@sample\.bank$",
-        "subject_pattern": "Statement",
-        "column_mapping": {
-            "date": "Transaction Date",
-            "amount": "Amount",
-            "counterparty": "Description",
-        },
-        "date_format": "%Y-%m-%d",
-        "content_formats": ["csv"],
-        "magic_signatures": ["csv"],
-    }
-    base.update(overrides)
-    return BankAdapterConfig.model_validate(base)
-
-
-def _csv(text: str) -> bytes:
-    return text.encode("utf-8")
 
 
 class TestBankStatementRecord:
@@ -77,10 +50,8 @@ class TestBankStatementRecord:
 class TestModelPayload:
     def test_payload_contains_only_allowlisted_fields(self):
         statement = interpret(
-            _csv(
-                "Transaction Date,Amount,Description\n2026-01-02,-12.50,Coffee Shop\n"
-            ),
-            _config(),
+            b"Transaction Date,Amount,Description\n2026-01-02,-12.50,Coffee Shop\n",
+            make_config(),
             gate=OPEN_GATE,
         )
 
@@ -92,10 +63,8 @@ class TestModelPayload:
 
     def test_payload_drops_free_text_context(self):
         statement = interpret(
-            _csv(
-                "Transaction Date,Amount,Description\n2026-01-02,-12.50,Coffee Shop\n"
-            ),
-            _config(),
+            b"Transaction Date,Amount,Description\n2026-01-02,-12.50,Coffee Shop\n",
+            make_config(),
             gate=OPEN_GATE,
         )
         context = {
@@ -115,8 +84,10 @@ class TestModelPayload:
 
     def test_payload_omits_counterparty_when_absent(self):
         statement = interpret(
-            _csv("Transaction Date,Amount\n2026-01-02,-12.50\n"),
-            _config(column_mapping={"date": "Transaction Date", "amount": "Amount"}),
+            b"Transaction Date,Amount\n2026-01-02,-12.50\n",
+            make_config(
+                column_mapping={"date": "Transaction Date", "amount": "Amount"}
+            ),
             gate=OPEN_GATE,
         )
 
@@ -141,44 +112,53 @@ class TestPasswordResolution:
     def test_resolver_satisfies_protocol(self):
         assert isinstance(StaticPasswordResolver({}), PasswordResolver)
 
-    def test_password_failure_names_field_without_echoing_credentials(self, caplog):
-        """The failure is locatable by config field and leaks no secret material.
+    def test_sentinel_password_never_leaks_on_parse_path(self, caplog):
+        """A resolved sentinel password stays out of logs, errors, and payloads.
 
-        Wave A ships no decryption engine, so nothing is decrypted here. What
-        this proves is that the failing path names the declaration field and
-        carries neither the reference key nor anything a resolver could return.
+        The resolver is actually passed into interpret() so the sentinel flows
+        through the declared password path, then the deferred-engine refusal is
+        checked for leakage and the parsed transactions feed to_model_payload().
         """
-        config = _config(
-            password_reference={"store": "config_crypto", "key": SENTINEL_PASSWORD}
+        config = make_config(
+            password_reference={"store": "config_crypto", "key": "sample_key"}
         )
+        resolver = StaticPasswordResolver(
+            {("config_crypto", "sample_key"): SENTINEL_PASSWORD}
+        )
+        csv_bytes = b"Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n"
 
         with (
             caplog.at_level(logging.DEBUG),
             pytest.raises(AdapterExecutionError) as exc_info,
         ):
-            interpret(
-                _csv("Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n"),
-                config,
-                gate=OPEN_GATE,
-            )
+            interpret(csv_bytes, config, gate=OPEN_GATE, password_resolver=resolver)
 
         assert exc_info.value.config_field == "password_reference"
         assert SENTINEL_PASSWORD not in str(exc_info.value)
         assert SENTINEL_PASSWORD not in caplog.text
 
-    def test_sentinel_password_never_reaches_model_payload(self):
-        statement = interpret(
-            _csv("Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n"),
-            _config(),
-            gate=OPEN_GATE,
-        )
-
+        statement = interpret(csv_bytes, make_config(), gate=OPEN_GATE)
         payload = to_model_payload(
             statement.transactions,
-            {"password_reference": SENTINEL_PASSWORD, "currency": "CNY"},
+            {"password": SENTINEL_PASSWORD, "currency": "CNY"},
         )
-
         assert SENTINEL_PASSWORD not in repr(payload)
+
+    def test_missing_secret_in_resolver_refuses_without_echoing_key(self):
+        config = make_config(
+            password_reference={"store": "config_crypto", "key": "sample_key"}
+        )
+        resolver = StaticPasswordResolver({})
+
+        with pytest.raises(AdapterExecutionError) as exc_info:
+            interpret(
+                b"Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n",
+                config,
+                gate=OPEN_GATE,
+                password_resolver=resolver,
+            )
+        assert exc_info.value.config_field == "password_reference"
+        assert "sample_key" not in str(exc_info.value)
 
 
 class TestNoRawRetention:
@@ -186,7 +166,7 @@ class TestNoRawRetention:
         raw_line = "2026-01-02,-1.00,RAW-BODY"
         raw = f"Transaction Date,Amount,Description\n{raw_line}\n".encode()
 
-        statement = interpret(raw, _config(), gate=OPEN_GATE)
+        statement = interpret(raw, make_config(), gate=OPEN_GATE)
 
         # The normalised fields may appear; the raw CSV line and the bytes may not.
         assert raw_line not in repr(statement)

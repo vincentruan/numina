@@ -5,13 +5,44 @@ field) that a failed parse points at the declaration that caused it, rather
 than failing silently.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
 
 class AdapterError(Exception):
     """Base class for every bank statement adapter failure."""
 
+    _context_fields: tuple[str, ...] = ()
+
+    def _with_context(self, message: str, **context: Any) -> None:
+        self.base_message = message
+        for name in self._context_fields:
+            value = context.get(name)
+            if value is not None:
+                setattr(self, name, value)
+        self._render()
+
+    def _render(self) -> None:
+        parts = [self.base_message]
+        for name in self._context_fields:
+            value = getattr(self, name, None)
+            if value is not None:
+                parts.append(f"{name}={value}")
+        super().__init__("; ".join(parts))
+
+    def bind_context(self, **context: Any) -> None:
+        """Attach locating context to an error raised deeper in the pipeline."""
+        for name in self._context_fields:
+            if name in context and context[name] is not None:
+                setattr(self, name, context[name])
+        self._render()
+
 
 class AdapterConfigError(AdapterError):
     """A declarative adapter configuration is invalid or unusable."""
+
+    _context_fields = ("bank_id", "config_path")
 
     def __init__(
         self,
@@ -20,25 +51,25 @@ class AdapterConfigError(AdapterError):
         bank_id: str | None = None,
         config_path: str | None = None,
     ) -> None:
-        self.bank_id = bank_id
-        self.config_path = config_path
-        parts = [message]
-        if bank_id:
-            parts.append(f"bank_id={bank_id}")
-        if config_path:
-            parts.append(f"config_path={config_path}")
-        super().__init__("; ".join(parts))
+        self._with_context(message, bank_id=bank_id, config_path=config_path)
 
 
 class AdapterRoutingError(AdapterError):
     """No adapter could be selected for an input file, or the input is unusable."""
 
-    def __init__(self, message: str, *, magic_signal: str | None = None) -> None:
-        self.magic_signal = magic_signal
-        parts = [message]
-        if magic_signal:
-            parts.append(f"magic_signal={magic_signal}")
-        super().__init__("; ".join(parts))
+    _context_fields = ("magic_signal", "reason", "bank_id")
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        magic_signal: str | None = None,
+        reason: str | None = None,
+        bank_id: str | None = None,
+    ) -> None:
+        self._with_context(
+            message, magic_signal=magic_signal, reason=reason, bank_id=bank_id
+        )
 
 
 class PrivacyGateError(AdapterError):
@@ -55,6 +86,8 @@ class PrivacyGateError(AdapterError):
 class AdapterExecutionError(AdapterError):
     """An adapter was selected but its declared pipeline could not run."""
 
+    _context_fields = ("bank_id", "config_field")
+
     def __init__(
         self,
         message: str,
@@ -62,11 +95,4 @@ class AdapterExecutionError(AdapterError):
         bank_id: str | None = None,
         config_field: str | None = None,
     ) -> None:
-        self.bank_id = bank_id
-        self.config_field = config_field
-        parts = [message]
-        if bank_id:
-            parts.append(f"bank_id={bank_id}")
-        if config_field:
-            parts.append(f"config_field={config_field}")
-        super().__init__("; ".join(parts))
+        self._with_context(message, bank_id=bank_id, config_field=config_field)

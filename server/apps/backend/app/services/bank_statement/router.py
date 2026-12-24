@@ -10,34 +10,24 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from enum import Enum
+from dataclasses import dataclass
 
 from .errors import AdapterRoutingError
 from .registry import BankAdapterConfig
+from .taxonomy import PDF_MAGIC, SIGNATURE_TO_SIGNAL, ZIP_MAGIC, MagicSignal
 
 # Files shorter than this cannot carry a reliable signature.
 _MIN_SIGNATURE_BYTES = 12
 
-
-class MagicSignal(Enum):
-    """The content class of an input file, decided from its leading bytes."""
-
-    PDF = "pdf"
-    ZIP = "zip"
-    XLSX = "xlsx"
-    CSV = "csv"
-
-
-# Signatures an adapter may declare, mapped to the signal they represent.
-_SIGNATURE_TO_SIGNAL: dict[str, MagicSignal] = {
-    "%PDF-": MagicSignal.PDF,
-    "PK\x03\x04": MagicSignal.ZIP,
-    "xlsx": MagicSignal.XLSX,
-    "csv": MagicSignal.CSV,
-}
-
-_ZIP_MAGIC = b"PK\x03\x04"
 _XLSX_MARKER = b"[Content_Types].xml"
+
+
+@dataclass(frozen=True, slots=True)
+class EmailHeaders:
+    """Auxiliary routing signals (never used in place of file magic bytes)."""
+
+    from_header: str | None = None
+    subject_header: str | None = None
 
 
 def sniff_magic(data: bytes) -> MagicSignal:
@@ -50,13 +40,15 @@ def sniff_magic(data: bytes) -> MagicSignal:
     if len(data) < _MIN_SIGNATURE_BYTES:
         raise AdapterRoutingError(
             f"input too short to classify ({len(data)} bytes, "
-            f"minimum {_MIN_SIGNATURE_BYTES})"
+            f"minimum {_MIN_SIGNATURE_BYTES})",
+            magic_signal=MagicSignal.UNKNOWN.value,
+            reason="input shorter than minimum signature length",
         )
 
-    if data.startswith(b"%PDF-"):
+    if data.startswith(PDF_MAGIC):
         return MagicSignal.PDF
 
-    if data.startswith(_ZIP_MAGIC):
+    if data.startswith(ZIP_MAGIC):
         # An XLSX workbook is a zip container, so the marker decides which
         # pipeline owns the file.
         if _XLSX_MARKER in data[:4096]:
@@ -67,40 +59,43 @@ def sniff_magic(data: bytes) -> MagicSignal:
         head = data[:4096].decode("utf-8-sig")
     except UnicodeDecodeError:
         raise AdapterRoutingError(
-            "unrecognised file content", magic_signal="unknown"
+            "unrecognised file content",
+            magic_signal=MagicSignal.UNKNOWN.value,
+            reason="leading bytes are not valid UTF-8 text",
         ) from None
 
     first_line = head.splitlines()[0] if head.splitlines() else ""
     if "," in first_line or "\t" in first_line or ";" in first_line:
         return MagicSignal.CSV
 
-    raise AdapterRoutingError("unrecognised file content", magic_signal="unknown")
+    raise AdapterRoutingError(
+        "unrecognised file content",
+        magic_signal=MagicSignal.UNKNOWN.value,
+        reason="leading bytes match no supported container or delimited header",
+    )
 
 
 def _declared_signals(config: BankAdapterConfig) -> set[MagicSignal]:
     return {
-        _SIGNATURE_TO_SIGNAL[signature]
+        SIGNATURE_TO_SIGNAL[signature]
         for signature in config.magic_signatures
-        if signature in _SIGNATURE_TO_SIGNAL
+        if signature in SIGNATURE_TO_SIGNAL
     }
 
 
-def _matches_sender(
-    config: BankAdapterConfig, from_header: str | None, subject_header: str | None
-) -> bool:
-    from_matches = from_header is None or bool(
-        re.search(config.from_pattern, from_header, re.IGNORECASE)
+def _matches_sender(config: BankAdapterConfig, headers: EmailHeaders) -> bool:
+    from_matches = headers.from_header is None or bool(
+        re.search(config.from_pattern, headers.from_header, re.IGNORECASE)
     )
-    subject_matches = subject_header is None or bool(
-        re.search(config.subject_pattern, subject_header, re.IGNORECASE)
+    subject_matches = headers.subject_header is None or bool(
+        re.search(config.subject_pattern, headers.subject_header, re.IGNORECASE)
     )
     return from_matches and subject_matches
 
 
 def route_adapter(
     data: bytes,
-    from_header: str | None,
-    subject_header: str | None,
+    headers: EmailHeaders,
     configs: Iterable[BankAdapterConfig],
 ) -> BankAdapterConfig:
     """Select the adapter that owns ``data``.
@@ -120,16 +115,13 @@ def route_adapter(
         raise AdapterRoutingError(
             f"no adapter declares content format {signal.value}",
             magic_signal=signal.value,
+            reason="no declaration claims the detected content signal",
         )
 
     if len(candidates) == 1:
         return candidates[0]
 
-    narrowed = [
-        config
-        for config in candidates
-        if _matches_sender(config, from_header, subject_header)
-    ]
+    narrowed = [config for config in candidates if _matches_sender(config, headers)]
     if len(narrowed) == 1:
         return narrowed[0]
 
@@ -137,4 +129,5 @@ def route_adapter(
         f"ambiguous adapter selection for {signal.value}: "
         f"candidates={sorted(config.bank_id for config in candidates)}",
         magic_signal=signal.value,
+        reason="From/Subject did not disambiguate candidate declarations",
     )

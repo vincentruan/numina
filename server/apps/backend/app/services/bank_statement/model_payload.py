@@ -14,7 +14,7 @@ from typing import Any
 from .interpreter import ParsedTransaction
 
 # The only context keys a classification model may receive.
-_ALLOWED_CONTEXT_KEYS = frozenset({"currency", "statement_month"})
+_ALLOWED_CONTEXT_KEYS = frozenset({"currency"})
 
 
 def _transaction_payload(transaction: ParsedTransaction) -> dict[str, str]:

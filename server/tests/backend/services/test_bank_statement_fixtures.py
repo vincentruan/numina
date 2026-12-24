@@ -17,19 +17,10 @@ from apps.backend.app.services.bank_statement.registry import (
     default_registry_dir,
     load_registry,
 )
+from tests.backend.services.bank_statement_conftest import FIXTURE_BANKS, baseline_entry
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "bank_statements"
 EXPECTED = json.loads((FIXTURES / "expected.json").read_text(encoding="utf-8"))
-
-# Fixture file -> the synthetic bank declaration that owns it.
-FIXTURE_BANKS = {
-    "sample_bank.csv": "sample_bank",
-    "sample_bank.pdf": "sample_bank",
-    "sample_xlsx_bank.xlsx": "sample_xlsx_bank",
-    "sample_zip_bank.zip": "sample_zip_bank",
-    "sample_pdf_twin_a.pdf": "sample_pdf_twin_a",
-    "sample_pdf_twin_b.pdf": "sample_pdf_twin_b",
-}
 
 
 OPEN_GATE = PrivacyGate.enable(consent_granted=True)
@@ -46,19 +37,7 @@ def test_fixture_matches_golden_baseline(fixture_name: str):
         (FIXTURES / fixture_name).read_bytes(), config, gate=OPEN_GATE
     )
 
-    actual = {
-        "bank_id": statement.bank_id,
-        "transactions": [
-            {
-                "date": transaction.date.isoformat(),
-                "amount": str(transaction.amount),
-                "counterparty": transaction.counterparty,
-            }
-            for transaction in statement.transactions
-        ],
-    }
-
-    assert actual == EXPECTED[fixture_name]
+    assert baseline_entry(statement) == EXPECTED[fixture_name]
 
 
 def test_every_declared_bank_has_a_fixture():
@@ -80,3 +59,31 @@ def test_registry_loads_bundled_declarations():
         "sample_pdf_twin_a",
         "sample_pdf_twin_b",
     }
+
+
+def test_golden_baseline_detects_tampered_expectation():
+    """Mutating the recorded baseline makes the regression guardrail fail."""
+    name = "sample_bank.csv"
+    tampered = dict(EXPECTED)
+    entry = dict(tampered[name])
+    entry["transactions"] = [
+        dict(row, amount="999.99") for row in entry["transactions"]
+    ]
+    tampered[name] = entry
+
+    statement = interpret(
+        (FIXTURES / name).read_bytes(), _registry()[FIXTURE_BANKS[name]], gate=OPEN_GATE
+    )
+
+    assert baseline_entry(statement) == EXPECTED[name]
+    with pytest.raises(AssertionError):
+        assert baseline_entry(statement) == tampered[name]
+
+
+def test_golden_baseline_detects_changed_fixture_bytes():
+    """A changed sample file no longer matches its recorded baseline."""
+    name = "sample_bank.csv"
+    changed = (FIXTURES / name).read_bytes().replace(b"-12.50", b"-99.99")
+    statement = interpret(changed, _registry()[FIXTURE_BANKS[name]], gate=OPEN_GATE)
+
+    assert baseline_entry(statement) != EXPECTED[name]

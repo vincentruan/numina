@@ -13,7 +13,6 @@ a log line, or a model prompt.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
 
 import yaml
 from pydantic import (
@@ -28,10 +27,14 @@ from pydantic import (
 from packages.core.logging import get_logger
 
 from .errors import AdapterConfigError
+from .taxonomy import (
+    REQUIRED_TRANSACTION_FIELDS,
+    SIGNATURE_TO_SIGNAL,
+    TRANSACTION_FIELDS,
+    ContentFormat,
+)
 
 logger = get_logger(__name__)
-
-ContentFormat = Literal["pdf_table", "csv", "xlsx", "zip"]
 
 # Secure stores a password reference may point at. An unknown store name is a
 # configuration error: it would otherwise resolve to nothing at decrypt time.
@@ -60,12 +63,11 @@ class SecretReference(BaseModel):
 
 
 class OcrSettings(BaseModel):
-    """Whether OCR is required for this bank, and which engine would provide it."""
+    """Whether OCR is required for this bank."""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
-    engine: str | None = None
 
 
 class NumberFormat(BaseModel):
@@ -96,14 +98,26 @@ class BankAdapterConfig(BaseModel):
     content_formats: list[ContentFormat]
     magic_signatures: list[str]
 
+    @field_validator(
+        "bank_id", "display_name", "from_pattern", "subject_pattern", "date_format"
+    )
+    @classmethod
+    def _require_non_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("field must not be blank")
+        return value
+
     @field_validator("column_mapping")
     @classmethod
     def _require_core_columns(cls, value: dict[str, str]) -> dict[str, str]:
-        missing = {"date", "amount"} - value.keys()
+        missing = REQUIRED_TRANSACTION_FIELDS - value.keys()
         if missing:
             raise ValueError(
                 f"column_mapping missing required fields: {sorted(missing)}"
             )
+        unknown = value.keys() - TRANSACTION_FIELDS
+        if unknown:
+            raise ValueError(f"column_mapping unknown fields: {sorted(unknown)}")
         return value
 
     @field_validator("content_formats")
@@ -111,6 +125,16 @@ class BankAdapterConfig(BaseModel):
     def _require_formats(cls, value: list[ContentFormat]) -> list[ContentFormat]:
         if not value:
             raise ValueError("content_formats must declare at least one format")
+        return value
+
+    @field_validator("magic_signatures")
+    @classmethod
+    def _require_known_signatures(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("magic_signatures must declare at least one signature")
+        unknown = set(value) - SIGNATURE_TO_SIGNAL.keys()
+        if unknown:
+            raise ValueError(f"unknown magic signatures: {sorted(unknown)}")
         return value
 
     @model_validator(mode="before")

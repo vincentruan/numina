@@ -11,6 +11,7 @@ from apps.backend.app.services.bank_statement.registry import (
     BankAdapterConfig,
     load_registry,
 )
+from tests.backend.services.bank_statement_conftest import config_dict
 
 
 def _write_adapter(directory: Path, name: str, data: dict) -> Path:
@@ -19,27 +20,9 @@ def _write_adapter(directory: Path, name: str, data: dict) -> Path:
     return path
 
 
-def _valid_config(**overrides) -> dict:
-    config = {
-        "bank_id": "sample_bank",
-        "display_name": "Sample Bank",
-        "from_pattern": r"^statements@sample\.bank$",
-        "subject_pattern": r"Monthly Statement",
-        "column_mapping": {"date": "Date", "amount": "Amount", "counterparty": "Memo"},
-        "date_format": "%Y-%m-%d",
-        "number_format": {"decimal_separator": ".", "thousands_separator": ","},
-        "zip_nesting": 0,
-        "ocr": {"enabled": False},
-        "content_formats": ["pdf_table", "csv"],
-        "magic_signatures": ["%PDF-", "csv"],
-    }
-    config.update(overrides)
-    return config
-
-
 class TestLoadRegistry:
     def test_loads_valid_yaml_configs(self, tmp_path: Path):
-        _write_adapter(tmp_path, "sample_bank.yaml", _valid_config())
+        _write_adapter(tmp_path, "sample_bank.yaml", config_dict())
 
         configs = load_registry(tmp_path)
 
@@ -49,7 +32,7 @@ class TestLoadRegistry:
         assert configs[0].zip_nesting == 0
 
     def test_rejects_missing_required_field(self, tmp_path: Path):
-        data = _valid_config()
+        data = config_dict()
         del data["column_mapping"]
         _write_adapter(tmp_path, "broken.yaml", data)
 
@@ -57,15 +40,15 @@ class TestLoadRegistry:
             load_registry(tmp_path)
 
     def test_rejects_duplicate_bank_id(self, tmp_path: Path):
-        _write_adapter(tmp_path, "a.yaml", _valid_config())
-        _write_adapter(tmp_path, "b.yaml", _valid_config())
+        _write_adapter(tmp_path, "a.yaml", config_dict())
+        _write_adapter(tmp_path, "b.yaml", config_dict())
 
         with pytest.raises(AdapterConfigError, match="bank_id"):
             load_registry(tmp_path)
 
     def test_rejects_plaintext_password_in_reference(self, tmp_path: Path):
         _write_adapter(
-            tmp_path, "plain.yaml", _valid_config(password_reference="hunter2")
+            tmp_path, "plain.yaml", config_dict(password_reference="hunter2")
         )
 
         with pytest.raises(AdapterConfigError) as exc_info:
@@ -73,7 +56,7 @@ class TestLoadRegistry:
         assert "hunter2" not in str(exc_info.value)
 
     def test_rejects_plaintext_password_key(self, tmp_path: Path):
-        _write_adapter(tmp_path, "plain.yaml", _valid_config(password="hunter2"))
+        _write_adapter(tmp_path, "plain.yaml", config_dict(password="hunter2"))
 
         with pytest.raises(AdapterConfigError) as exc_info:
             load_registry(tmp_path)
@@ -83,7 +66,7 @@ class TestLoadRegistry:
         _write_adapter(
             tmp_path,
             "secure.yaml",
-            _valid_config(
+            config_dict(
                 password_reference={"store": "config_crypto", "key": "bank_pw"}
             ),
         )
@@ -98,7 +81,7 @@ class TestLoadRegistry:
         _write_adapter(
             tmp_path,
             "bad_store.yaml",
-            _valid_config(password_reference={"store": "unknown", "key": "bank_pw"}),
+            config_dict(password_reference={"store": "unknown", "key": "bank_pw"}),
         )
 
         with pytest.raises(AdapterConfigError, match="store"):
@@ -106,4 +89,36 @@ class TestLoadRegistry:
 
     def test_bank_adapter_config_rejects_empty_formats(self):
         with pytest.raises(ValidationError):
-            BankAdapterConfig.model_validate(_valid_config(content_formats=[]))
+            BankAdapterConfig.model_validate(config_dict(content_formats=[]))
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "bank_id",
+            "display_name",
+            "from_pattern",
+            "subject_pattern",
+            "date_format",
+        ],
+    )
+    def test_rejects_blank_required_fields(self, field):
+        with pytest.raises(ValidationError, match="blank"):
+            BankAdapterConfig.model_validate(config_dict(**{field: "   "}))
+
+    def test_rejects_empty_magic_signatures(self):
+        with pytest.raises(ValidationError, match="magic_signatures"):
+            BankAdapterConfig.model_validate(config_dict(magic_signatures=[]))
+
+    def test_rejects_unknown_magic_signature(self):
+        with pytest.raises(ValidationError, match="unknown magic signatures"):
+            BankAdapterConfig.model_validate(
+                config_dict(magic_signatures=["not-a-signature"])
+            )
+
+    def test_rejects_unknown_column_mapping_field(self):
+        with pytest.raises(ValidationError, match="unknown fields"):
+            BankAdapterConfig.model_validate(
+                config_dict(
+                    column_mapping={"date": "Date", "amount": "Amount", "bogus": "X"}
+                )
+            )

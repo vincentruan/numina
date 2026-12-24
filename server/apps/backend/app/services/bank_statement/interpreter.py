@@ -15,12 +15,15 @@ Two properties are load-bearing:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from .errors import AdapterExecutionError, PrivacyGateError
+from .errors import AdapterExecutionError, AdapterRoutingError, PrivacyGateError
 from .extractors import (
+    MAX_INPUT_BYTES,
+    MAX_ZIP_NESTING,
     parse_amount,
     rows_from_csv,
     rows_from_pdf,
@@ -28,15 +31,10 @@ from .extractors import (
     unpack_zip,
 )
 from .gate import PrivacyGate
+from .password_resolver import PasswordResolver
 from .registry import BankAdapterConfig, ContentFormat
 from .router import MagicSignal, sniff_magic
-
-# The content format each magic-byte signal is parsed as.
-_FORMAT_BY_SIGNAL: dict[MagicSignal, ContentFormat] = {
-    MagicSignal.PDF: "pdf_table",
-    MagicSignal.XLSX: "xlsx",
-    MagicSignal.CSV: "csv",
-}
+from .taxonomy import SIGNAL_TO_FORMAT
 
 
 @dataclass(frozen=True)
@@ -49,6 +47,16 @@ class ParsedTransaction:
 
 
 @dataclass(frozen=True)
+class StatementSource:
+    """Which declaration and content signal produced a parsed statement."""
+
+    bank_id: str
+    content_formats: tuple[ContentFormat, ...]
+    magic_signal: str | None
+    row_count: int
+
+
+@dataclass(frozen=True)
 class ParsedStatement:
     """The normalised result of interpreting one file.
 
@@ -56,31 +64,30 @@ class ParsedStatement:
     side may retain is the filename and hash, not the statement body.
     """
 
-    bank_id: str
-    content_formats: tuple[str, ...]
-    magic_signal: str | None
+    source: StatementSource
     transactions: tuple[ParsedTransaction, ...] = field(default_factory=tuple)
     parsed_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
-    @property
-    def row_count(self) -> int:
-        return len(self.transactions)
+
+# One extractor per directly parseable content format.
+_ROW_EXTRACTORS: dict[ContentFormat, Callable[[bytes], list[list[str]]]] = {
+    "csv": rows_from_csv,
+    "xlsx": rows_from_xlsx,
+    "pdf_table": rows_from_pdf,
+}
 
 
 def _rows_for_format(
     data: bytes, adapter: BankAdapterConfig, fmt: ContentFormat
 ) -> list[list[str]]:
-    if fmt == "csv":
-        return rows_from_csv(data)
-    if fmt == "xlsx":
-        return rows_from_xlsx(data)
-    if fmt == "pdf_table":
-        return rows_from_pdf(data)
-    raise AdapterExecutionError(
-        f"content format {fmt!r} has no direct row extractor",
-        bank_id=adapter.bank_id,
-        config_field="content_formats",
-    )
+    extractor = _ROW_EXTRACTORS.get(fmt)
+    if extractor is None:
+        raise AdapterExecutionError(
+            f"content format {fmt!r} has no direct row extractor",
+            bank_id=adapter.bank_id,
+            config_field="content_formats",
+        )
+    return extractor(data)
 
 
 def _column_index(header: list[str], wanted: str, adapter: BankAdapterConfig) -> int:
@@ -126,11 +133,16 @@ def _transactions_from_rows(
         else None
     )
 
+    last_required = max(
+        index
+        for index in (date_index, amount_index, counterparty_index)
+        if index is not None
+    )
     transactions: list[ParsedTransaction] = []
     for row in body:
         if not any(cell.strip() for cell in row):
             continue
-        if len(row) <= max(date_index, amount_index):
+        if len(row) <= last_required:
             raise AdapterExecutionError(
                 "statement row is shorter than the declared column mapping",
                 bank_id=adapter.bank_id,
@@ -139,18 +151,47 @@ def _transactions_from_rows(
         counterparty = (
             row[counterparty_index].strip() if counterparty_index is not None else None
         )
+        try:
+            parsed_date = _parse_date(row[date_index], adapter)
+        except AdapterExecutionError as exc:
+            exc.bind_context(config_field="date_format")
+            raise
+        try:
+            parsed_amount = parse_amount(row[amount_index], adapter.number_format)
+        except AdapterExecutionError as exc:
+            exc.bind_context(config_field="number_format")
+            raise
         transactions.append(
             ParsedTransaction(
-                date=_parse_date(row[date_index], adapter),
-                amount=parse_amount(row[amount_index], adapter.number_format),
+                date=parsed_date,
+                amount=parsed_amount,
                 counterparty=counterparty or None,
             )
         )
     return tuple(transactions)
 
 
+def _check_password_reference(
+    adapter: BankAdapterConfig, resolver: PasswordResolver | None
+) -> None:
+    """Prove that a declared password reference resolves, without keeping it.
+
+    The resolved secret is discarded immediately; only its presence is checked.
+    Its value is never logged, returned, or placed in an exception message.
+    """
+    if resolver is None or adapter.password_reference is None:
+        return
+    ref = adapter.password_reference
+    if resolver.resolve(ref.store, ref.key) is None:
+        raise AdapterExecutionError(
+            "declaration references an open password that the resolver does not hold",
+            bank_id=adapter.bank_id,
+            config_field="password_reference",
+        )
+
+
 def _check_declared_engines(adapter: BankAdapterConfig) -> None:
-    """Fail loudly when a declaration needs an engine this build does not ship.
+    """Fail loudly when a declaration needs an engine this build cannot run.
 
     Decryption and OCR arrive with the deferred secure-store and OCR work. A
     declaration that depends on them must not quietly produce partial results.
@@ -167,6 +208,13 @@ def _check_declared_engines(adapter: BankAdapterConfig) -> None:
             bank_id=adapter.bank_id,
             config_field="ocr.enabled",
         )
+    if adapter.zip_nesting > MAX_ZIP_NESTING:
+        raise AdapterExecutionError(
+            f"declared zip_nesting={adapter.zip_nesting} exceeds the maximum of "
+            f"{MAX_ZIP_NESTING}",
+            bank_id=adapter.bank_id,
+            config_field="zip_nesting",
+        )
 
 
 def interpret(
@@ -174,6 +222,7 @@ def interpret(
     adapter: BankAdapterConfig,
     *,
     gate: PrivacyGate | None = None,
+    password_resolver: PasswordResolver | None = None,
 ) -> ParsedStatement:
     """Parse ``data`` using ``adapter``'s declaration.
 
@@ -184,6 +233,8 @@ def interpret(
         data: the statement file's bytes, held in memory only.
         adapter: the bank's declaration, already selected by the router.
         gate: proof that collection is permitted; absent means refused.
+        password_resolver: optional resolver used to validate a password
+            reference without ever echoing the resolved value.
 
     Raises:
         PrivacyGateError: the feature is off or consent is missing. Nothing
@@ -195,14 +246,30 @@ def interpret(
         raise PrivacyGateError("statement import is not enabled")
     gate.require_open()
 
+    if len(data) > MAX_INPUT_BYTES:
+        raise AdapterExecutionError(
+            f"input of {len(data)} bytes exceeds the {MAX_INPUT_BYTES} byte limit",
+            bank_id=adapter.bank_id,
+            config_field="content_formats",
+        )
+
+    _check_password_reference(adapter, password_resolver)
     _check_declared_engines(adapter)
 
     signal = sniff_magic(data)
+    try:
+        transactions = _transactions_for_signal(data, adapter, signal, depth=0)
+    except (AdapterExecutionError, AdapterRoutingError) as exc:
+        exc.bind_context(bank_id=adapter.bank_id)
+        raise
     return ParsedStatement(
-        bank_id=adapter.bank_id,
-        content_formats=tuple(adapter.content_formats),
-        magic_signal=signal.value,
-        transactions=_transactions_for_signal(data, adapter, signal, depth=0),
+        source=StatementSource(
+            bank_id=adapter.bank_id,
+            content_formats=tuple(adapter.content_formats),
+            magic_signal=signal.value,
+            row_count=len(transactions),
+        ),
+        transactions=transactions,
     )
 
 
@@ -217,7 +284,21 @@ def _transactions_for_signal(
                 bank_id=adapter.bank_id,
                 config_field="content_formats",
             )
-        payloads = unpack_zip(data, depth=depth, allowed_nesting=adapter.zip_nesting)
+        try:
+            payloads = unpack_zip(
+                data, depth=depth, allowed_nesting=adapter.zip_nesting
+            )
+        except AdapterExecutionError as exc:
+            # Nesting/expansion limits point at the declaration's nesting policy;
+            # an unreadable archive is a content-format problem, not a nesting one.
+            exc.bind_context(
+                config_field=(
+                    "zip_nesting"
+                    if "nested" in exc.base_message or "budget" in exc.base_message
+                    else "content_formats"
+                )
+            )
+            raise
         if not payloads:
             raise AdapterExecutionError(
                 "zip archive contained no statement payload",
@@ -229,18 +310,27 @@ def _transactions_for_signal(
         # second member's header read as a transaction.
         transactions: list[ParsedTransaction] = []
         for payload in payloads:
+            try:
+                member_signal = sniff_magic(payload)
+            except AdapterRoutingError as exc:
+                exc.bind_context(bank_id=adapter.bank_id)
+                raise
             member = _transactions_for_signal(
-                payload, adapter, sniff_magic(payload), depth + 1
+                payload, adapter, member_signal, depth + 1
             )
             transactions.extend(member)
         return tuple(transactions)
 
-    fmt: ContentFormat = _FORMAT_BY_SIGNAL[signal]
+    fmt: ContentFormat = SIGNAL_TO_FORMAT[signal]
     if fmt not in adapter.content_formats:
         raise AdapterExecutionError(
             f"file is {fmt} but the declaration does not declare it",
             bank_id=adapter.bank_id,
             config_field="content_formats",
         )
-    rows = _rows_for_format(data, adapter, fmt)
+    try:
+        rows = _rows_for_format(data, adapter, fmt)
+    except AdapterExecutionError as exc:
+        exc.bind_context(config_field="content_formats")
+        raise
     return _transactions_from_rows(rows, adapter)

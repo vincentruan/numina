@@ -16,12 +16,28 @@ import csv
 import io
 import json
 import re
+import sys
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 import openpyxl
 import pymupdf
+
+# Allow running directly as ``uv run python scripts/build_bank_statement_fixtures.py``
+# from server/, where sys.path[0] is scripts/ rather than the workspace root.
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from apps.backend.app.services.bank_statement.gate import PrivacyGate  # noqa: E402
+from apps.backend.app.services.bank_statement.interpreter import interpret  # noqa: E402
+from apps.backend.app.services.bank_statement.registry import (  # noqa: E402
+    default_registry_dir,
+    load_registry,
+)
+from tests.backend.services.bank_statement_conftest import (  # noqa: E402
+    FIXTURE_BANKS,
+    baseline_entry,
+)
 
 FIXTURE_DIR = (
     Path(__file__).parent.parent / "tests" / "backend" / "fixtures" / "bank_statements"
@@ -142,98 +158,44 @@ def _write_zip(path: Path, rows: list[list[str]]) -> None:
         archive.writestr(info, csv_bytes.getvalue())
 
 
+def _expected_entry(bank_id: str, data: bytes, adapters: dict) -> dict:
+    """Record what the declaration-driven interpreter produces for a fixture."""
+    statement = interpret(
+        data, adapters[bank_id], gate=PrivacyGate.enable(consent_granted=True)
+    )
+    return baseline_entry(statement)
+
+
+def _writer_for(filename: str):
+    """Pick the format writer from the fixture's extension."""
+    return {
+        ".csv": _write_csv,
+        ".xlsx": _write_xlsx,
+        ".pdf": _write_pdf,
+        ".zip": _write_zip,
+    }[Path(filename).suffix]
+
+
 def build() -> None:
     FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
-
-    _write_csv(FIXTURE_DIR / "sample_bank.csv", SAMPLE_ROWS)
-    _write_pdf(FIXTURE_DIR / "sample_bank.pdf", SAMPLE_ROWS)
-    _write_xlsx(FIXTURE_DIR / "sample_xlsx_bank.xlsx", XLSX_ROWS)
-    _write_zip(FIXTURE_DIR / "sample_zip_bank.zip", ZIP_ROWS)
-    _write_pdf(FIXTURE_DIR / "sample_pdf_twin_a.pdf", TWIN_ROWS)
-    _write_pdf(FIXTURE_DIR / "sample_pdf_twin_b.pdf", TWIN_ROWS)
-
-    golden = {
-        "sample_bank.csv": {
-            "bank_id": "sample_bank",
-            "transactions": [
-                {
-                    "date": "2026-01-02",
-                    "amount": "-12.50",
-                    "counterparty": "Coffee Shop",
-                },
-                {"date": "2026-01-05", "amount": "3250.00", "counterparty": "Salary"},
-                {
-                    "date": "2026-01-09",
-                    "amount": "-89.99",
-                    "counterparty": "Book Store",
-                },
-            ],
-        },
-        "sample_bank.pdf": {
-            "bank_id": "sample_bank",
-            "transactions": [
-                {
-                    "date": "2026-01-02",
-                    "amount": "-12.50",
-                    "counterparty": "Coffee Shop",
-                },
-                {"date": "2026-01-05", "amount": "3250.00", "counterparty": "Salary"},
-                {
-                    "date": "2026-01-09",
-                    "amount": "-89.99",
-                    "counterparty": "Book Store",
-                },
-            ],
-        },
-        "sample_xlsx_bank.xlsx": {
-            "bank_id": "sample_xlsx_bank",
-            "transactions": [
-                {"date": "2026-01-03", "amount": "-7.25", "counterparty": "Bakery"},
-                {
-                    "date": "2026-01-11",
-                    "amount": "120.00",
-                    "counterparty": "Transfer In",
-                },
-            ],
-        },
-        "sample_zip_bank.zip": {
-            "bank_id": "sample_zip_bank",
-            "transactions": [
-                {"date": "2026-01-02", "amount": "-42.10", "counterparty": "Grocer"},
-                {"date": "2026-01-15", "amount": "1000.00", "counterparty": "Refund"},
-            ],
-        },
-        "sample_pdf_twin_a.pdf": {
-            "bank_id": "sample_pdf_twin_a",
-            "transactions": [
-                {
-                    "date": "2026-02-01",
-                    "amount": "-15.00",
-                    "counterparty": "Twin A Purchase",
-                },
-                {
-                    "date": "2026-02-04",
-                    "amount": "500.00",
-                    "counterparty": "Twin A Refund",
-                },
-            ],
-        },
-        "sample_pdf_twin_b.pdf": {
-            "bank_id": "sample_pdf_twin_b",
-            "transactions": [
-                {
-                    "date": "2026-02-01",
-                    "amount": "-15.00",
-                    "counterparty": "Twin A Purchase",
-                },
-                {
-                    "date": "2026-02-04",
-                    "amount": "500.00",
-                    "counterparty": "Twin A Refund",
-                },
-            ],
-        },
+    adapters = {
+        config.bank_id: config for config in load_registry(default_registry_dir())
     }
+
+    rows_by_file = {
+        "sample_bank.csv": SAMPLE_ROWS,
+        "sample_bank.pdf": SAMPLE_ROWS,
+        "sample_xlsx_bank.xlsx": XLSX_ROWS,
+        "sample_zip_bank.zip": ZIP_ROWS,
+        "sample_pdf_twin_a.pdf": TWIN_ROWS,
+        "sample_pdf_twin_b.pdf": TWIN_ROWS,
+    }
+    golden = {}
+    for filename, bank_id in FIXTURE_BANKS.items():
+        path = FIXTURE_DIR / filename
+        _writer_for(filename)(path, rows_by_file[filename])
+        golden[filename] = _expected_entry(bank_id, path.read_bytes(), adapters)
+
     (FIXTURE_DIR / "expected.json").write_text(
         json.dumps(golden, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

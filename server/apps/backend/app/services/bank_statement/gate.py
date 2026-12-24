@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .errors import PrivacyGateError
+from .taxonomy import CONSENT_REQUIRED_MESSAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,9 +33,7 @@ class PrivacyGate:
         enable the gate by accident from a positional truthy value.
         """
         if not consent_granted:
-            raise PrivacyGateError(
-                "privacy agreement has not been accepted; statement import stays off"
-            )
+            raise PrivacyGateError(CONSENT_REQUIRED_MESSAGE)
         return cls(enabled=True, consent_granted=True)
 
     def require_open(self) -> None:
@@ -42,6 +41,4 @@ class PrivacyGate:
         if not self.enabled:
             raise PrivacyGateError("statement import is not enabled")
         if not self.consent_granted:
-            raise PrivacyGateError(
-                "privacy agreement has not been accepted; statement import stays off"
-            )
+            raise PrivacyGateError(CONSENT_REQUIRED_MESSAGE)
