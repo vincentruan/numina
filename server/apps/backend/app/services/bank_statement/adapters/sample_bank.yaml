@@ -19,3 +19,6 @@ content_formats:
 magic_signatures:
   - "%PDF-"
   - csv
+balance_summary:
+  opening_balance: "Opening Balance"
+  closing_balance: "Closing Balance"

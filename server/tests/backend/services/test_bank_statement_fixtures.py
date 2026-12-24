@@ -6,6 +6,7 @@ baseline for that bank fails loudly.
 """
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,18 @@ def test_fixture_matches_golden_baseline(fixture_name: str):
     )
 
     assert baseline_entry(statement) == EXPECTED[fixture_name]
+
+
+def test_sample_bank_fixture_extracts_open_and_close_balances():
+    statement = interpret(
+        (FIXTURES / "sample_bank.csv").read_bytes(),
+        _registry()["sample_bank"],
+        gate=OPEN_GATE,
+    )
+
+    assert statement.balance is not None
+    assert statement.balance.opening_balance == Decimal("1000.00")
+    assert statement.balance.closing_balance == Decimal("4147.51")
 
 
 def test_every_declared_bank_has_a_fixture():

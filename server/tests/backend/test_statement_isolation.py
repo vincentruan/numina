@@ -136,3 +136,243 @@ class TestDraftReadBack:
         resp = client.get(f"{DRAFTS}/not-an-id", headers=auth_headers)
 
         assert resp.status_code == 404
+
+
+class TestIsolationDeviationAndDismiss:
+    def test_list_exposes_deviation_direction_below(self, client, auth_headers, db, grant_statement_consent):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["deviation"] == "-28.40"
+        assert items[0]["deviation_direction"] == "below"
+        assert items[0]["currency"] == "CNY"
+
+    def test_list_exposes_deviation_direction_above(self, client, auth_headers, db, grant_statement_consent):
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        statement = golden_balanced_statement()
+        statement["closing_balance"] = "-200.00"
+        stage_statement(db, me["family_id"], me["id"], statement)
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["deviation"] == "71.60"
+        assert items[0]["deviation_direction"] == "above"
+
+    def test_dismiss_marks_review_dismissed_without_draft(
+        self, client, auth_headers, db, grant_statement_consent):
+        from apps.backend.app.models.draft_import import DraftImport
+
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+
+        resp = client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 200
+        assert _body(resp)["status"] == "dismissed"
+        assert db.query(DraftImport).count() == 0
+
+    def test_dismissing_closed_review_conflicts(self, client, auth_headers, db, grant_statement_consent):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+        client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        resp = client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 409
+
+    def test_other_family_cannot_dismiss(self, client, auth_headers, second_user_headers, db, grant_statement_consent):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+
+        resp = client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=second_user_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 404
+
+    def test_unknown_review_id_is_not_found(self, client, auth_headers):
+        resp = client.patch(
+            f"{ISOLATION}/999999999",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 404
+
+    def test_dismiss_does_not_touch_other_open_reviews(self, client, auth_headers, db, grant_statement_consent):
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        other = golden_balanced_statement()
+        other["closing_balance"] = "-200.00"
+        stage_statement(db, me["family_id"], me["id"], other)
+        db.commit()
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+        first_id = items[0]["id"]
+
+        client.patch(
+            f"{ISOLATION}/{first_id}",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        after = _body(client.get(ISOLATION, headers=auth_headers))
+        statuses = {item["id"]: item["status"] for item in after}
+        assert statuses[first_id] == "dismissed"
+        assert sorted(statuses.values()) == ["dismissed", "open"]
+
+    def test_open_reviews_still_sort_before_dismissed(self, client, auth_headers, db, grant_statement_consent):
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        first_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+        client.patch(
+            f"{ISOLATION}/{first_id}",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+        other = golden_balanced_statement()
+        other["closing_balance"] = "-200.00"
+        stage_statement(db, me["family_id"], me["id"], other)
+        db.commit()
+
+        after = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert [item["status"] for item in after] == ["open", "dismissed"]
+
+
+    def test_non_numeric_review_id_is_not_found(self, client, auth_headers):
+        resp = client.patch(
+            f"{ISOLATION}/not-an-id",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 404
+
+    def test_invalid_dismiss_status_is_rejected(self, client, auth_headers, db, grant_statement_consent):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+
+        resp = client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=auth_headers,
+            json={"status": "open"},
+        )
+
+        assert resp.status_code == 422
+
+
+class TestIsolationReasonAndExactDirection:
+    def test_totals_mismatch_with_zero_deviation_reports_exact_direction(
+        self, client, auth_headers, db, grant_statement_consent):
+        from decimal import Decimal
+
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        statement = golden_balanced_statement()
+        statement["credit_total"] = Decimal("1.00")
+        stage_statement(db, me["family_id"], me["id"], statement)
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "totals_mismatch"
+        assert items[0]["deviation"] == "0.00"
+        assert items[0]["deviation_direction"] == "exact"
+
+    def test_legacy_review_without_diagnostic_reason_gets_truthful_default(
+        self, client, auth_headers, db
+    ):
+        import json
+
+        from apps.backend.app.models.statement_import import (
+            StatementIsolationReview,
+        )
+
+        me = _me(client, auth_headers)
+        db.add(
+            StatementIsolationReview(
+                family_id=me["family_id"],
+                source_filename="legacy.pdf",
+                file_hash="c" * 64,
+                opening_balance=None,
+                closing_balance=None,
+                computed_balance=None,
+                diagnostic=json.dumps({"deviation": None}),
+                status="open",
+            )
+        )
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "missing_balance"
+
+    def test_foreign_currency_diagnostic_carries_no_statement_rows(
+        self, client, auth_headers, db, grant_statement_consent):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        statement = golden_unbalanced_statement()
+        statement["currency"] = "CNY"
+        statement["transactions"] = [
+            dict(tx, currency="USD") for tx in statement["transactions"]
+        ]
+        stage_statement(db, me["family_id"], me["id"], statement)
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "foreign_currency"
+        serialized = str(items[0])
+        assert "星巴克" not in serialized
+        assert "美团" not in serialized

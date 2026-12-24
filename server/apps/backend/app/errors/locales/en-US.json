@@ -166,6 +166,8 @@
   "SCHEDULED_TASK_DISABLED": "Scheduled task is disabled",
   "SCHEDULED_TASK_EXECUTE_FAILED": "Scheduled task execution failed",
   "STATEMENT_CONSENT_VERSION_INVALID": "The privacy agreement has been updated; please consent again before enabling",
+  "STATEMENT_ISOLATION_NOT_FOUND": "Isolation review not found",
+  "STATEMENT_ISOLATION_ALREADY_CLOSED": "This isolation review has already been closed",
   "CONSENT_REQUIRED": "No consent lease has been granted for email bill import",
   "CONSENT_AGREEMENT_MISMATCH": "The privacy agreement changed; re-read and accept the current version",
   "CONSENT_SCOPE_INVALID": "The consent lease scope is invalid",

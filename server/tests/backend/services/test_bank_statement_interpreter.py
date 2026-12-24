@@ -2,12 +2,16 @@
 
 import io
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from apps.backend.app.services.bank_statement.errors import AdapterExecutionError
-from apps.backend.app.services.bank_statement.interpreter import interpret
+from apps.backend.app.services.bank_statement.interpreter import (
+    StatementBalance,
+    interpret,
+)
 from tests.backend.services.bank_statement_conftest import OPEN_GATE, make_config
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "bank_statements"
@@ -56,12 +60,22 @@ class TestInterpretCsv:
 
 class TestInterpretPdf:
     def test_parses_table_from_text_pdf(self):
+        from apps.backend.app.services.bank_statement.registry import (
+            default_registry_dir,
+            load_registry,
+        )
+
+        config = {
+            item.bank_id: item for item in load_registry(default_registry_dir())
+        }["sample_bank"]
         statement = interpret(
-            (FIXTURES / "sample_bank.pdf").read_bytes(), make_config(), gate=OPEN_GATE
+            (FIXTURES / "sample_bank.pdf").read_bytes(), config, gate=OPEN_GATE
         )
 
         assert statement.source.row_count == 3
         assert str(statement.transactions[0].amount) == "-12.50"
+        assert statement.balance is not None
+        assert str(statement.balance.opening_balance) == "1000.00"
 
     def test_raises_when_pdf_has_no_table(self):
         import pymupdf
@@ -344,3 +358,92 @@ class TestShortRows:
         with pytest.raises(AdapterExecutionError) as exc_info:
             interpret(b"Date,Amount,Memo\n2026-01-02,-1.00\n", adapter, gate=OPEN_GATE)
         assert exc_info.value.config_field == "column_mapping"
+
+
+class TestBalanceSummary:
+    _LABELS = {
+        "opening_balance": "Opening Balance",
+        "closing_balance": "Closing Balance",
+        "debit_total": "Debit Total",
+        "credit_total": "Credit Total",
+    }
+
+    def test_extracts_all_four_quantities_and_skips_summary_rows(self):
+        data = _csv_bytes(
+            "Transaction Date,Amount,Description\n"
+            "2026-01-02,-12.50,Coffee Shop\n"
+            "Opening Balance,1000.00\n"
+            "Closing Balance,987.50\n"
+            "Debit Total,12.50\n"
+            "Credit Total,0.00\n"
+        )
+
+        statement = interpret(
+            data, make_config(balance_summary=self._LABELS), gate=OPEN_GATE
+        )
+
+        assert statement.source.row_count == 1
+        assert statement.transactions[0].amount == Decimal("-12.50")
+        assert statement.balance == StatementBalance(
+            opening_balance=Decimal("1000.00"),
+            closing_balance=Decimal("987.50"),
+            debit_total=Decimal("12.50"),
+            credit_total=Decimal("0.00"),
+        )
+
+    def test_label_match_ignores_case_and_whitespace_and_skips_empty_cells(self):
+        data = _csv_bytes(
+            "Transaction Date,Amount,Description\n"
+            "2026-01-02,-1.00,A\n"
+            "  closing balance ,, 5.00 \n"
+        )
+
+        statement = interpret(
+            data,
+            make_config(balance_summary={"closing_balance": "Closing Balance"}),
+            gate=OPEN_GATE,
+        )
+
+        assert statement.source.row_count == 1
+        assert statement.balance == StatementBalance(
+            closing_balance=Decimal("5.00")
+        )
+
+    def test_undeclared_balance_summary_leaves_balance_none(self):
+        data = _csv_bytes(
+            "Transaction Date,Amount,Description\n2026-01-02,-1.00,A\n"
+        )
+
+        statement = interpret(data, make_config(), gate=OPEN_GATE)
+
+        assert statement.balance is None
+
+    def test_bad_summary_value_names_number_format(self):
+        data = _csv_bytes(
+            "Transaction Date,Amount,Description\n"
+            "2026-01-02,-1.00,A\n"
+            "Opening Balance,not-a-number\n"
+        )
+
+        with pytest.raises(AdapterExecutionError) as exc_info:
+            interpret(
+                data,
+                make_config(balance_summary={"opening_balance": "Opening Balance"}),
+                gate=OPEN_GATE,
+            )
+        assert exc_info.value.config_field == "number_format"
+
+    def test_summary_label_without_a_value_names_balance_summary(self):
+        data = _csv_bytes(
+            "Transaction Date,Amount,Description\n"
+            "2026-01-02,-1.00,A\n"
+            "Opening Balance\n"
+        )
+
+        with pytest.raises(AdapterExecutionError) as exc_info:
+            interpret(
+                data,
+                make_config(balance_summary={"opening_balance": "Opening Balance"}),
+                gate=OPEN_GATE,
+            )
+        assert exc_info.value.config_field == "balance_summary"

@@ -104,3 +104,38 @@ export async function rollbackImport(draftId: string): Promise<{ status: string;
   const resp = await http.post(`/import/rollback/${draftId}`)
   return resp.data
 }
+
+export type IsolationReason =
+  | 'unbalanced'
+  | 'totals_mismatch'
+  | 'missing_balance'
+  | 'foreign_currency'
+  | 'malformed'
+
+export interface IsolationReviewItem {
+  id: string
+  source_filename: string
+  file_hash: string
+  bank: string | null
+  statement_date: string | null
+  opening_balance: string | null
+  closing_balance: string | null
+  computed_balance: string | null
+  deviation: string | null
+  deviation_direction: 'above' | 'below' | 'exact' | null
+  currency: string | null
+  reason: IsolationReason | null
+  diagnostic: Record<string, unknown> | null
+  status: 'open' | 'dismissed' | string
+  created_at: string
+}
+
+export async function getIsolationReviews(): Promise<IsolationReviewItem[]> {
+  const resp = await http.get<IsolationReviewItem[]>('/import/isolation')
+  return resp.data
+}
+
+export async function dismissIsolationReview(id: string): Promise<IsolationReviewItem> {
+  const resp = await http.patch<IsolationReviewItem>(`/import/isolation/${id}`, { status: 'dismissed' })
+  return resp.data
+}

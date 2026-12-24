@@ -53,6 +53,8 @@ SAMPLE_ROWS = [
     ["2026-01-02", "-12.50", "Coffee Shop"],
     ["2026-01-05", "3,250.00", "Salary"],
     ["2026-01-09", "-89.99", "Book Store"],
+    ["Opening Balance", "1,000.00"],
+    ["Closing Balance", "4,147.51"],
 ]
 
 ZIP_ROWS = [

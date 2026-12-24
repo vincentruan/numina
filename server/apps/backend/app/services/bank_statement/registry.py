@@ -45,6 +45,11 @@ _PLAINTEXT_PASSWORD_KEYS = frozenset(
     {"password", "open_password", "pdf_password", "passwd"}
 )
 
+# Statement-level balance roles a declaration may map to a row label.
+BALANCE_SUMMARY_FIELDS = frozenset(
+    {"opening_balance", "closing_balance", "debit_total", "credit_total"}
+)
+
 
 class SecretReference(BaseModel):
     """A pointer to a credential held in a secure store, never the credential."""
@@ -97,6 +102,9 @@ class BankAdapterConfig(BaseModel):
     password_reference: SecretReference | None = None
     content_formats: list[ContentFormat]
     magic_signatures: list[str]
+    # Maps a statement-level balance role to the label printed next to the
+    # value in the statement rows. Absent means balances are not extracted.
+    balance_summary: dict[str, str] | None = None
 
     @field_validator(
         "bank_id", "display_name", "from_pattern", "subject_pattern", "date_format"
@@ -135,6 +143,26 @@ class BankAdapterConfig(BaseModel):
         unknown = set(value) - SIGNATURE_TO_SIGNAL.keys()
         if unknown:
             raise ValueError(f"unknown magic signatures: {sorted(unknown)}")
+        return value
+
+    @field_validator("balance_summary")
+    @classmethod
+    def _require_known_balance_roles(
+        cls, value: dict[str, str] | None
+    ) -> dict[str, str] | None:
+        if value is None:
+            return value
+        unknown = value.keys() - BALANCE_SUMMARY_FIELDS
+        if unknown:
+            raise ValueError(f"balance_summary unknown roles: {sorted(unknown)}")
+        seen: set[str] = set()
+        for role, label in value.items():
+            normalized = label.strip().casefold()
+            if not normalized:
+                raise ValueError(f"balance_summary label for {role!r} must not be blank")
+            if normalized in seen:
+                raise ValueError(f"balance_summary duplicate label {label!r}")
+            seen.add(normalized)
         return value
 
     @model_validator(mode="before")

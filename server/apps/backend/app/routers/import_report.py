@@ -12,8 +12,9 @@ import hashlib
 import io
 import uuid
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Literal
 
 import httpx
 import pdfplumber
@@ -511,9 +512,17 @@ class IsolationReviewItem(SnowflakeBase):
     opening_balance: str | None = None
     closing_balance: str | None = None
     computed_balance: str | None = None
+    deviation: str | None = None
+    deviation_direction: Literal["above", "below", "exact"] | None = None
+    currency: str | None = None
+    reason: str | None = None
     diagnostic: dict | None = None
     status: str
     created_at: str
+
+
+class IsolationReviewUpdate(BaseModel):
+    status: Literal["dismissed"]
 
 
 class HistoryItem(BaseModel):
@@ -1146,6 +1155,59 @@ def update_statement_preference(
     return _preference_response(preference)
 
 
+def _deviation_direction(
+    deviation: str | None,
+) -> Literal["above", "below", "exact"] | None:
+    if deviation is None:
+        return None
+    try:
+        value = Decimal(deviation)
+    except (InvalidOperation, ValueError):
+        return None
+    if value > 0:
+        return "above"
+    if value < 0:
+        return "below"
+    return "exact"
+
+
+def _isolation_reason(
+    review: StatementIsolationReview, diagnostic: dict | None
+) -> str:
+    """Reason for this review, defaulting legacy rows to a truthful fallback."""
+    reason = diagnostic.get("reason") if diagnostic else None
+    if reason:
+        return str(reason)
+    if review.opening_balance is None or review.closing_balance is None:
+        return "missing_balance"
+    return "unbalanced"
+
+
+def _isolation_item(review: StatementIsolationReview) -> IsolationReviewItem:
+    diagnostic = review.get_diagnostic()
+    deviation = diagnostic.get("deviation") if diagnostic else None
+    currency = diagnostic.get("currency") if diagnostic else None
+    return IsolationReviewItem(
+        id=review.id,
+        source_filename=review.source_filename,
+        file_hash=review.file_hash,
+        bank=review.bank,
+        statement_date=review.statement_date.isoformat()
+        if review.statement_date
+        else None,
+        opening_balance=coerce_money_str(review.opening_balance),
+        closing_balance=coerce_money_str(review.closing_balance),
+        computed_balance=coerce_money_str(review.computed_balance),
+        deviation=str(deviation) if deviation is not None else None,
+        deviation_direction=_deviation_direction(deviation),
+        currency=str(currency) if currency is not None else None,
+        reason=_isolation_reason(review, diagnostic),
+        diagnostic=diagnostic,
+        status=review.status,
+        created_at=review.created_at.isoformat() if review.created_at else "",
+    )
+
+
 @router.get("/isolation", response_model=list[IsolationReviewItem])
 def list_isolation_reviews(
     current_user: User = Depends(require_adult),
@@ -1165,27 +1227,56 @@ def list_isolation_reviews(
         )
         .all()
     )
+    return [_isolation_item(review) for review in reviews]
 
-    items: list[IsolationReviewItem] = []
-    for review in reviews:
-        items.append(
-            IsolationReviewItem(
-                id=review.id,
-                source_filename=review.source_filename,
-                file_hash=review.file_hash,
-                bank=review.bank,
-                statement_date=review.statement_date.isoformat()
-                if review.statement_date
-                else None,
-                opening_balance=coerce_money_str(review.opening_balance),
-                closing_balance=coerce_money_str(review.closing_balance),
-                computed_balance=coerce_money_str(review.computed_balance),
-                diagnostic=review.get_diagnostic(),
-                status=review.status,
-                created_at=review.created_at.isoformat() if review.created_at else "",
-            )
+
+@router.patch("/isolation/{review_id}", response_model=IsolationReviewItem)
+def dismiss_isolation_review(
+    review_id: str,
+    payload: IsolationReviewUpdate,
+    current_user: User = Depends(require_adult),
+    db: Session = Depends(get_db),
+):
+    """Close an open isolation review so it stops being pinned for review.
+
+    Dismissal never creates a pending draft, never touches other reviews or
+    drafts, and cannot be reopened; the statement body was never retained, so
+    re-validation requires a fresh collection.
+    """
+    try:
+        parsed_id = int(review_id)
+    except ValueError:
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_NOT_FOUND) from None
+    review = (
+        db.query(StatementIsolationReview)
+        .filter(
+            StatementIsolationReview.id == parsed_id,
+            StatementIsolationReview.family_id == current_user.family_id,
         )
-    return items
+        .first()
+    )
+    if review is None:
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_NOT_FOUND)
+    if review.status != "open":
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_ALREADY_CLOSED)
+    updated = (
+        db.query(StatementIsolationReview)
+        .filter(
+            StatementIsolationReview.id == review.id,
+            StatementIsolationReview.family_id == current_user.family_id,
+            StatementIsolationReview.status == "open",
+        )
+        .update(
+            {StatementIsolationReview.status: payload.status},
+            synchronize_session=False,
+        )
+    )
+    if updated == 0:
+        db.rollback()
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_ALREADY_CLOSED)
+    db.commit()
+    db.refresh(review)
+    return _isolation_item(review)
 
 
 @router.get("/drafts/{draft_id}", response_model=ImportPreview)
