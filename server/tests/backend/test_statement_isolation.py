@@ -1,9 +1,5 @@
 """Isolation review queue and staged-draft read-back endpoints."""
 
-from datetime import UTC, datetime
-
-from apps.backend.app.constants.statement_tags import CURRENT_CONSENT_VERSION
-from apps.backend.app.models.statement_import import StatementImportPreference
 from apps.backend.app.services.statement_fixtures import (
     golden_balanced_statement,
     golden_unbalanced_statement,
@@ -24,23 +20,12 @@ def _me(client, headers):
     return _body(client.get("/api/v1/auth/me", headers=headers))
 
 
-def _grant_consent(db, family_id, user_id):
-    db.add(
-        StatementImportPreference(
-            family_id=family_id,
-            enabled=True,
-            consent_version=CURRENT_CONSENT_VERSION,
-            consented_at=datetime.now(UTC),
-            consented_by=user_id,
-        )
-    )
-    db.commit()
-
-
 class TestIsolationQueue:
-    def test_unbalanced_statement_is_listed_open_first(self, client, auth_headers, db):
+    def test_unbalanced_statement_is_listed_open_first(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -55,10 +40,10 @@ class TestIsolationQueue:
         assert items[0]["source_filename"] == "cmb-credit-card-2026-12.pdf"
 
     def test_isolation_response_carries_no_statement_rows(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -69,10 +54,10 @@ class TestIsolationQueue:
         assert "美团" not in serialized
 
     def test_isolation_is_family_scoped(
-        self, client, auth_headers, second_user_headers, db
+        self, client, auth_headers, second_user_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
         db.commit()
 
@@ -83,9 +68,11 @@ class TestIsolationQueue:
 
 
 class TestDraftReadBack:
-    def test_pending_draft_returns_statement_candidates(self, client, auth_headers, db):
+    def test_pending_draft_returns_statement_candidates(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )
@@ -105,10 +92,10 @@ class TestDraftReadBack:
         assert first["is_duplicate"] is False
 
     def test_read_back_candidates_confirm_into_the_ledger(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )
@@ -127,10 +114,10 @@ class TestDraftReadBack:
         assert _body(resp)["created"] == 2
 
     def test_other_family_draft_is_not_found(
-        self, client, auth_headers, second_user_headers, db
+        self, client, auth_headers, second_user_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _grant_consent(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], golden_balanced_statement()
         )

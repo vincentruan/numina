@@ -8,9 +8,7 @@ from apps.backend.app.constants.statement_tags import (
     COST_TAG_INVESTMENT,
     COST_TAG_SURVIVAL,
     COST_TAG_WASTE,
-    CURRENT_CONSENT_VERSION,
 )
-from apps.backend.app.models.statement_import import StatementImportPreference
 from apps.backend.app.models.statement_transaction import StatementTransaction
 from apps.backend.app.routers.import_report import ImportPreviewItem
 from apps.backend.app.services.statement_fixtures import golden_balanced_statement
@@ -37,20 +35,6 @@ def _body(resp):
 
 def _me(client, headers):
     return _body(client.get("/api/v1/auth/me", headers=headers))
-
-
-def _preference(db, family_id, user_id, **overrides):
-    values = {
-        "family_id": family_id,
-        "enabled": True,
-        "consent_version": CURRENT_CONSENT_VERSION,
-        "consented_at": datetime.now(UTC),
-        "consented_by": user_id,
-        "revoked_at": None,
-    }
-    values.update(overrides)
-    db.add(StatementImportPreference(**values))
-    db.commit()
 
 
 def _item(**overrides):
@@ -89,10 +73,10 @@ def _statement_with_cost_tags():
 
 class TestDraftPreviewReadBack:
     def test_staged_draft_round_trips_structured_cost_tag(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         staged = stage_statement(
             db, me["family_id"], me["id"], _statement_with_cost_tags()
         )
@@ -108,9 +92,11 @@ class TestDraftPreviewReadBack:
 
 
 class TestConfirmCostTagDimension:
-    def test_structured_cost_tag_persists(self, client, auth_headers, db):
+    def test_structured_cost_tag_persists(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
 
         resp = _confirm(
             client,
@@ -141,9 +127,11 @@ class TestConfirmCostTagDimension:
             COST_TAG_WASTE,
         ]
 
-    def test_legacy_string_cost_tags_still_accepted(self, client, auth_headers, db):
+    def test_legacy_string_cost_tags_still_accepted(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
 
         resp = _confirm(
             client,
@@ -158,10 +146,10 @@ class TestConfirmCostTagDimension:
         assert row.get_cost_tag_scores() == {}
 
     def test_rewritten_label_rejected_not_silently_fixed(
-        self, client, auth_headers, db
+        self, client, auth_headers, db, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
 
         resp = _confirm(
             client,
@@ -176,13 +164,14 @@ class TestConfirmCostTagDimension:
             ],
         )
 
-        assert resp.status_code == 200
-        assert _body(resp)["items"][0]["status"] == "error"
+        assert resp.status_code == 422
         assert _rows(db, me["family_id"]) == []
 
-    def test_missing_confidence_rejected_at_boundary(self, client, auth_headers, db):
+    def test_missing_confidence_rejected_at_boundary(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
 
         resp = _confirm(
             client,
@@ -209,10 +198,10 @@ class TestCostTagBoundaryStrictness:
         ],
     )
     def test_bool_or_numeric_string_priority_confidence_rejected(
-        self, client, auth_headers, db, bad_entry
+        self, client, auth_headers, db, bad_entry, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
 
         resp = _confirm(
             client,
@@ -224,12 +213,59 @@ class TestCostTagBoundaryStrictness:
 
     @pytest.mark.parametrize("bad_score", [True, "0.5"])
     def test_bool_or_numeric_string_scores_rejected(
-        self, client, auth_headers, db, bad_score
+        self, client, auth_headers, db, bad_score, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"])
+        grant_statement_consent(me["family_id"], me["id"])
         scores = dict(_SCORES)
         scores[COST_TAG_SURVIVAL] = bad_score
+
+        resp = _confirm(
+            client,
+            auth_headers,
+            [_item(cost_tag=_ITEMS, cost_tag_scores=scores)],
+        )
+
+        assert resp.status_code == 422
+
+
+class TestCostTagBoundarySemantics:
+    @pytest.mark.parametrize(
+        "bad_items",
+        [
+            [
+                {"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 0.9},
+                {"tag": COST_TAG_WASTE, "priority": 3, "confidence": 0.2},
+            ],
+            [
+                {"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 0.9},
+                {"tag": COST_TAG_WASTE, "priority": 1, "confidence": 0.2},
+            ],
+            [{"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": 1.5}],
+            [{"tag": COST_TAG_SURVIVAL, "priority": 1, "confidence": -0.1}],
+        ],
+    )
+    def test_noncontiguous_priority_or_out_of_range_confidence_rejected(
+        self, client, auth_headers, db, bad_items, grant_statement_consent
+    ):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+
+        resp = _confirm(
+            client,
+            auth_headers,
+            [_item(cost_tag=bad_items, cost_tag_scores=_SCORES)],
+        )
+
+        assert resp.status_code == 422
+
+    def test_scores_out_of_range_rejected(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
+        me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
+        scores = dict(_SCORES)
+        scores[COST_TAG_SURVIVAL] = 1.2
 
         resp = _confirm(
             client,
@@ -265,10 +301,10 @@ class TestConfirmConsentGate:
         ],
     )
     def test_disabled_or_revoked_family_writes_zero_cost_tags(
-        self, client, auth_headers, db, overrides
+        self, client, auth_headers, db, overrides, grant_statement_consent
     ):
         me = _me(client, auth_headers)
-        _preference(db, me["family_id"], me["id"], **overrides)
+        grant_statement_consent(me["family_id"], me["id"], **overrides)
 
         resp = _confirm(
             client,

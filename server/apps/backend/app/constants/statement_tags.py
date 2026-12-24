@@ -27,10 +27,9 @@ COST_TAGS: tuple[str, ...] = (
 MAX_COST_TAGS = len(COST_TAGS)
 
 # Short tokens the model may emit in its minimized payload. They map
-# deterministically to the verbatim full labels below; "未知" produces no
-# cost tag and falls back to rules/human review.
-SHORT_COST_TAGS: tuple[str, ...] = ("生存", "投资", "浪费", "未知")
-UNKNOWN_SHORT_TAG = "未知"
+# deterministically to the verbatim full labels below; "未知" (and any
+# out-of-vocabulary token) produces no cost tag and falls back to rules/human
+# review.
 SHORT_TO_FULL: dict[str, str] = {
     "生存": COST_TAG_SURVIVAL,
     "投资": COST_TAG_INVESTMENT,
@@ -43,6 +42,30 @@ FULL_TO_SHORT: dict[str, str] = {full: short for short, full in SHORT_TO_FULL.it
 CURRENT_CONSENT_VERSION = "v1"
 
 
+def validate_cost_tag_label(value: Any) -> str:
+    """Return *value* when it is one of the three verbatim cost labels."""
+    if not isinstance(value, str) or value not in COST_TAGS:
+        raise ValueError(f"unknown cost tag: {value!r}")
+    return value
+
+
+def validate_cost_tag_priority(value: Any) -> int:
+    """Return *value* when it is a real integer priority (bool is rejected)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("cost tag priority must be an integer")
+    return value
+
+
+def validate_confidence(value: Any) -> float:
+    """Return *value* as a 0–1 finite float (bool and numeric strings rejected)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("cost tag confidence must be a number")
+    confidence = float(value)
+    if not math.isfinite(confidence) or confidence < 0 or confidence > 1:
+        raise ValueError("cost tag confidence must be within [0, 1]")
+    return confidence
+
+
 def validate_cost_tags(values: list[str] | None) -> list[str]:
     """Validate 0–3 verbatim cost labels.
 
@@ -51,9 +74,8 @@ def validate_cost_tags(values: list[str] | None) -> list[str]:
     """
     if not values:
         return []
-    unknown = [value for value in values if value not in COST_TAGS]
-    if unknown:
-        raise ValueError(f"unknown cost tag: {unknown[0]!r}")
+    for value in values:
+        validate_cost_tag_label(value)
     if len(set(values)) != len(values):
         raise ValueError("duplicate cost tag")
     if len(values) > MAX_COST_TAGS:
@@ -111,15 +133,6 @@ def map_full_to_short(tags: Iterable[str]) -> list[str]:
     return result
 
 
-def _validate_confidence(value: Any) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("cost tag confidence must be a number")
-    confidence = float(value)
-    if not math.isfinite(confidence) or confidence < 0 or confidence > 1:
-        raise ValueError("cost tag confidence must be within [0, 1]")
-    return confidence
-
-
 def validate_cost_tag_items(items: Any) -> list[dict[str, Any]]:
     """Validate structured cost-tag entries and normalize to priority order.
 
@@ -139,19 +152,15 @@ def validate_cost_tag_items(items: Any) -> list[dict[str, Any]]:
     for raw in items:
         if not isinstance(raw, Mapping):
             raise ValueError("cost_tag entries must be objects")
-        tag = raw.get("tag")
-        if not isinstance(tag, str) or tag not in COST_TAGS:
-            raise ValueError(f"unknown cost tag: {tag!r}")
+        tag = validate_cost_tag_label(raw.get("tag"))
         if tag in seen_tags:
             raise ValueError("duplicate cost tag")
         seen_tags.add(tag)
-        priority = raw.get("priority")
-        if isinstance(priority, bool) or not isinstance(priority, int):
-            raise ValueError("cost tag priority must be an integer")
+        priority = validate_cost_tag_priority(raw.get("priority"))
         if priority in seen_priorities:
             raise ValueError("duplicate cost tag priority")
         seen_priorities.add(priority)
-        confidence = _validate_confidence(raw.get("confidence"))
+        confidence = validate_confidence(raw.get("confidence"))
         normalized.append({"tag": tag, "priority": priority, "confidence": confidence})
     expected = set(range(1, len(normalized) + 1))
     if seen_priorities != expected:
@@ -178,7 +187,7 @@ def validate_cost_tag_scores(
         raise ValueError("cost_tag_scores must be an object")
     if set(scores.keys()) != set(COST_TAGS):
         raise ValueError("cost_tag_scores must cover the three cost tags")
-    return {tag: _validate_confidence(scores[tag]) for tag in COST_TAGS}
+    return {tag: validate_confidence(scores[tag]) for tag in COST_TAGS}
 
 
 def normalize_cost_tag_input(
@@ -187,9 +196,12 @@ def normalize_cost_tag_input(
 ) -> tuple[list[dict[str, Any]] | list[str], dict[str, float] | None]:
     """Normalize boundary input into the two storage shapes.
 
-    Accepts the new structured entry list or the legacy list of verbatim
-    label strings (A7). Legacy strings keep their legacy shape and carry no
-    priority/confidence; structured entries require a scores vector.
+    The structured entry list is the write shape produced by classification.
+    For backward compatibility the legacy list of verbatim label strings is
+    still accepted on the confirm boundary, and is persisted in its legacy
+    shape unchanged: it carries no priority/confidence and does not invent
+    defaults (KTD2). This legacy passthrough is the explicit exception to
+    A7's "structured write path" rule.
     """
     if cost_tag is None or (isinstance(cost_tag, (list, tuple)) and not cost_tag):
         scores = validate_cost_tag_scores(cost_tag_scores, [])
@@ -228,9 +240,7 @@ def build_cost_tag_items(classifier_output: Iterable[Any]) -> list[dict[str, Any
         full = SHORT_TO_FULL.get(token)
         if full is None:
             continue
-        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
-            raise ValueError("cost tag confidence must be a number")
-        score = _validate_confidence(confidence)
+        score = validate_confidence(confidence)
         if full in candidates:
             raise ValueError("duplicate cost tag")
         candidates[full] = score

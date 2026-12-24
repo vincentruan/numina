@@ -193,7 +193,7 @@ cost_tag 维度 = {
 
 - A5. 相邻分类级联（规则→本地模型→LLM）由 #2/#5 工作区提供，本方案只固定 `cost_tag` 维度的产出契约与校验，不实现级联本身（沿用 A2）。
 - A6. 既有 `statement_transactions.cost_tag` 列为 Text JSON 数组（Wave A 已落），本方案在该列上扩展其元素为结构化条目，并新增同表 Text 列承载软分数向量，无需新表（KTD3）。
-- A7. 历史已落库的行中 `cost_tag` 为纯字符串数组（旧形态），读取时按"无优先级/置信度"的旧形态兼容，不阻断读取；写路径一律产出新结构化形态（KTD3）。
+- A7. 历史已落库的行中 `cost_tag` 为纯字符串数组（旧形态），读取时按"无优先级/置信度"的旧形态兼容，不阻断读取。结构化写入路径（分类产出/新确认请求）产出结构化形态（KTD3）；为向后兼容，U4/confirm 仍接受旧纯字符串数组输入，并原样按旧形态持久化、不虚构 priority/confidence（KTD2）——这是唯一的显式 legacy 写路径例外。
 - A8. R7 的封闭载荷投影（商户令牌、金额桶、月份、封闭词表）与 PIIRedactor 失败关闭闸门由相邻 `docs/plans/2026-12-22-1937-feat-privacy-minimal-llm-fallback-plan.md` 提供；既有 `minimize_transaction_for_model` 仍送精确金额与原始对手方，不能单独作为 R7 满足证据。本方案不实现投影本身，只在成本标签载荷形态上约束（短令牌、无逐字全标签、无优先级/置信度/软分数）。
 
 ### System-Wide Impact
@@ -205,7 +205,7 @@ cost_tag 维度 = {
 
 ### Risks & Dependencies
 
-- **形态升级的兼容性风险**：已落库的旧纯字符串数组在读取路径按旧形态规范化返回（不拒绝），写路径只产新形态（A7）；测试覆盖旧行可读。
+- **形态升级的兼容性风险**：已落库的旧纯字符串数组在读取路径按旧形态规范化返回（不拒绝）；结构化写入产出新形态，legacy 字符串输入原样按旧形态持久化（A7 例外）；测试覆盖旧行可读与 legacy 输入兼容。
 - **优先级连续性**：priority 不连续（如 1,3）或重复会被视为无效。缓解：校验器显式拒绝并给出错误，不静默重排。
 - **依赖相邻工作区的映射决策**：KTD4 的短→全映射必须与 #2 的 R18 逐字一致，否则模型输出映射失败。缓解：映射表单一来源放 `constants/statement_tags.py`，测试逐条断言三条映射。
 - **不新建同意/开关**：R8/R10 复用 Wave A 的 `is_active(preference)`，若相邻工作区改了闸门语义，本方案的门控断言会先失败。缓解：测试用 `is_active` 既有语义断言零产物路径（collect 与 confirm 两条写入路径）。
@@ -229,7 +229,7 @@ cost_tag 维度 = {
 **Approach.**
 - 短→全 / 全→短映射表（单一来源，U5 消费）：`生存→生存成本：体面活着的底线`、`投资→投资成本：未来能变现的种子`、`浪费→浪费成本：为情绪买单`；`未知` 映射为空（不产标签）。映射终点必须是 `COST_TAGS` 中逐字常量（KTD4）。
 - 维度形态：`items`（0–3 条 `{tag, priority, confidence}`，tag 逐字命中 `COST_TAGS`，priority 1 基且连续、不超过条数，confidence ∈ [0,1]）+ `scores`（三标签逐字名为键、值 ∈ [0,1] 的软分数向量）。两者互相独立——软分数可以对未被选中的标签给分（KTD1）。
-- 校验入口：沿用既有 `validate_cost_tags` 作为"被选标签"入口并扩展为接受结构化条目；新增对软分数向量与短标签映射的校验。旧纯字符串数组读取时按无优先级/置信度兼容（A7），写路径只产结构化条目。
+- 校验入口：沿用既有 `validate_cost_tags` 作为"被选标签"入口并扩展为接受结构化条目；新增对软分数向量与短标签映射的校验。旧纯字符串数组读取时按无优先级/置信度兼容（A7）；结构化写入产出结构化条目，legacy 字符串输入按旧形态原样兼容（A7 例外）。
 - 优先级赋值规则：priority 由上游分类产出方赋值（按 confidence 降序，同分按 `COST_TAGS` 顺序），校验器只校验 1 基连续唯一，不重排、不补默认值（KTD2）。
 - 硬选中权威：`items` 是下游选择的权威，`scores` 仅表达模糊归属；校验器不要求两者一致，不反推硬选中（KTD1）。
 
@@ -311,7 +311,7 @@ cost_tag 维度 = {
 **Files.** Modify `server/apps/backend/app/routers/import_report.py`（`ImportPreviewItem`, `ConfirmItem`）；modify `frontend/apps/main/src/api/importReport.ts`；add `server/tests/backend/test_statement_cost_tag_api.py`；add `frontend/apps/main/src/api/__tests__/importReport.costTag.spec.ts` (若既有 spec 模式存在则扩展)。
 
 **Approach.**
-- 后端 schema：`cost_tag` 从 `list[str]` 升级为接受结构化条目（tag/priority/confidence）列表；新增 `cost_tag_scores` 字段。保持向后兼容接受纯字符串数组（A7）。
+- 后端 schema：`cost_tag` 从 `list[str]` 升级为接受结构化条目（tag/priority/confidence）列表；新增 `cost_tag_scores` 字段。请求校验拒绝非法条目（422）：逐字命中 `COST_TAGS`、confidence/scores 在 0–1、priority 从 1 连续唯一。保持向后兼容接受纯字符串数组（A7），legacy 输入按旧形态持久化（不虚构 priority/confidence；A7 例外）。
 - 读回路径：`/parse` 预览与既有 `GET /import/drafts/{draft_id}` 都经 `ImportPreviewItem` 校验，结构化条目必须可往返。
 - 前端 `ImportPreviewItem` 新增对应 type（逐字标签 union 或 string，priority/confidence/scores 字段）使契约编译通过；不改 `category_hint`/`liability_category` type，不做预览页 UI 呈现。
 - 不加新 endpoint，不新建维度表（KTD3）。
@@ -371,5 +371,5 @@ cost_tag 维度 = {
 - `cost_tag` 与 `category_hint`/`liability_category` 并存、互不覆盖；成本标签不进 `category_hint`。
 - 三个全标签在库中与边界响应里都是逐字原文；短→全映射确定性且 `未知` 不产标签。
 - 模型载荷只含成本标签短令牌，不含逐字全标签、优先级/置信度/软分数；未开启或未同意时成本标签维度零产物（collect 与 confirm 两条写入路径均覆盖）。
-- 旧形态（纯字符串 `cost_tag` 数组）行仍可读；`GET /import/drafts/{draft_id}` 对结构化条目的读回可往返；迁移从两个 head 汇合为单一 head 且可往返。
+- 旧形态（纯字符串 `cost_tag` 数组）行仍可读、legacy 输入仍被接受并按旧形态持久化（A7 例外）；非法结构化条目在边界以 422 拒绝；`GET /import/drafts/{draft_id}` 对结构化条目的读回可往返；迁移从两个 head 汇合为单一 head 且可往返。
 - 已清理：无遗留的实验代码、TODO/占位分支或 `test.skip`；每个新增分支都有对应测试。
