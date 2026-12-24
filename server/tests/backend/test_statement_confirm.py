@@ -140,8 +140,11 @@ class TestConfirmStatementTransaction:
         assert draft.status == "committed"
         assert len(draft.get_committed_record_ids()) == 1
 
-    def test_cost_tags_are_stored_verbatim(self, client, auth_headers, db):
+    def test_cost_tags_are_stored_verbatim(
+        self, client, auth_headers, db, grant_statement_consent
+    ):
         me = _me(client, auth_headers)
+        grant_statement_consent(me["family_id"], me["id"])
 
         _confirm(
             client,

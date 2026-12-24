@@ -1,5 +1,6 @@
 import os
 import tempfile
+from datetime import UTC, datetime
 
 # Force DATABASE_URL to a writable temp file BEFORE any app modules import settings.
 # The lifespan handler in app.main runs schema migration against the production
@@ -424,3 +425,25 @@ def archived_asset(db, test_family, test_user):
     db.commit()
     db.refresh(asset)
     return asset
+
+
+@pytest.fixture
+def grant_statement_consent(db):
+    """Return a helper that inserts an active statement-import consent row."""
+    from apps.backend.app.constants.statement_tags import CURRENT_CONSENT_VERSION
+    from apps.backend.app.models.statement_import import StatementImportPreference
+
+    def _grant(family_id: int, user_id: int, **overrides) -> None:
+        values = {
+            "family_id": family_id,
+            "enabled": True,
+            "consent_version": CURRENT_CONSENT_VERSION,
+            "consented_at": datetime.now(UTC),
+            "consented_by": user_id,
+            "revoked_at": None,
+        }
+        values.update(overrides)
+        db.add(StatementImportPreference(**values))
+        db.commit()
+
+    return _grant
