@@ -20,6 +20,7 @@ import tempfile
 
 os.environ.setdefault("AI_ENCRYPTION_KEY", "TWkvLCaoHF_ZlwIUzytBOveIw5wmZj4ggVjWMgJr9BM=")
 os.environ.setdefault("CONSENT_KEK", "hK9sV3rTq2LmW8xN4pZbY6cF1dJ7gA0eU5iOnQwRtXs=")
+os.environ.setdefault("STATEMENT_MERCHANT_TOKEN_KEY", "test-statement-merchant-token-key-01")
 
 # Isolate settings before any test module imports the singleton. Subdirectory
 # conftests load lazily during collection, so settings imported by earlier test

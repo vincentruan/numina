@@ -887,6 +887,27 @@ Assertions:
 
 > **备注:** 限流配置通常在环境变量或配置文件中（如 `RATE_LIMIT_PER_FAMILY=5`）。此测试验证限流机制的正确性，而非具体数值。如果无法触发 429，可能是限流阈值较高或限流未启用。
 
+### C11.26 Privacy-minimal statement classification closed payload（idea #3）
+
+> 后端服务认证路径（`POST /statement/classify`），非浏览器直接可达；用 `tests/agent/unit/test_statement_classify.py` 做离线对抗验证，Area 11 记录手工/自动化断言。
+
+- **关闭字段注入**：在 `transactions[0]` 加入 `counterparty`、`amount`、`source_filename`、`notes`、`body` 任意一项 → 必须 422（`ConfigDict(extra="forbid")`），绝不进入模型 prompt。
+- **原始值伪装令牌**：`merchant_token` 传 `星巴克咖啡` / `4111111111111111` / `mt_` + 33 位字母 → 必须 422（`^mt_[a-z]{1,32}$`）。
+- **精确金额伪装桶**：`amount_bucket` 传 `58.40` / `out_4111111111111111` → 必须 422（封闭桶枚举）。
+- **月份与词表篡改**：`month` 传 `2026-11-03` / `2026-13`，`candidate_labels` 加入 `生存成本：体面活着的底线` 或第 5 个标签 → 必须 422。
+- **模型输出投毒**：mock LLM 返回词表外标签、`NaN`/`Infinity`/`999`/`-1` 置信度、数量不匹配、非 JSON、markdown 包裹 → 端点返回 `results: []`，不产生任何成本标签。
+- **跨家庭令牌隔离**：同一商户在两个家庭的 `merchant_token` 必须不同，且令牌中不含数字或原商户子串。
+- **鉴权与限流**：无 `X-Agent-Token` → 401/422；不同家庭 token 与 `X-Family-Id` 不匹配 → 403；同一家庭/用户超过 60s 窗口 10 次 → 429；另一家庭不受影响。
+
+Assertions:
+- [ ] 全部畸形/越界载荷被 422 拒绝，日志与 prompt 中无原始商户/卡号/精确金额
+- [ ] 模型投毒输出返回空结果，不写入任何成本标签
+- [ ] 跨家庭令牌不同且不可反解
+- [ ] 鉴权与 per-family + per-user 限流生效（429 且不影响其他家庭）
+- [ ] `[console]` zero errors
+
+---
+
 ---
 
 ## Evaluation notes (评估说明)

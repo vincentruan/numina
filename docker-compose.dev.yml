@@ -36,6 +36,7 @@ services:
       - DATABASE_URL=sqlite:////app/.numina/data/db/numina.db
       - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
       - ALTCHA_HMAC_KEY=${ALTCHA_HMAC_KEY:-dev-altcha-key}
+      - STATEMENT_MERCHANT_TOKEN_KEY=${STATEMENT_MERCHANT_TOKEN_KEY:-dev-statement-merchant-token-key}
       - AI_ENCRYPTION_KEY=${AI_ENCRYPTION_KEY:-dGV2LWFlcy1rZXktY2hhbmdlLWluLXByb2Q=}
       - STORAGE_ENCRYPTION_KEY=${STORAGE_ENCRYPTION_KEY:-dGV2LXN0b3JhZ2Uta2V5LWNoYW5nZS1pbi1wcm9k}
       - ENVIRONMENT=${ENVIRONMENT:-development}

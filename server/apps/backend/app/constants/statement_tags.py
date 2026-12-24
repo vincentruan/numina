@@ -14,6 +14,8 @@ import math
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from packages.core.statement_labels import MODEL_SHORT_LABELS as MODEL_SHORT_LABELS
+
 COST_TAG_SURVIVAL = "生存成本：体面活着的底线"
 COST_TAG_INVESTMENT = "投资成本：未来能变现的种子"
 COST_TAG_WASTE = "浪费成本：为情绪买单"
@@ -36,6 +38,10 @@ SHORT_TO_FULL: dict[str, str] = {
     "浪费": COST_TAG_WASTE,
 }
 FULL_TO_SHORT: dict[str, str] = {full: short for short, full in SHORT_TO_FULL.items()}
+
+# Closed short-token vocabulary and rule confidence threshold for the
+# privacy-minimal LLM fallback.
+LOW_CONFIDENCE_THRESHOLD: float = 0.6
 
 # Current privacy-agreement version a family must have consented to before
 # statement collection may run. Bump when the agreement text changes.

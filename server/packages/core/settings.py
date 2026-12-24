@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     # Consent lease key-encryption key: wraps each lease's Fernet key.
     # Must be independent of SECRET_KEY; never derived from it.
     CONSENT_KEK: str = ""
+    # Stable key for family-scoped merchant tokens in privacy-minimal model
+    # payloads. Must be independent of SECRET_KEY; rotating it changes tokens.
+    STATEMENT_MERCHANT_TOKEN_KEY: str = ""
     # Default consent-lease duration; explicit renewals are required (no silent extension).
     CONSENT_LEASE_DEFAULT_DAYS: int = 180
     AGENT_BASE_URL: str = "http://agent:8001"
@@ -341,6 +344,12 @@ if settings.ENVIRONMENT == "production":
             "CONSENT_KEK 格式无效！生产环境必须配置合法的 Fernet 密钥，"
             "生成方式: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
         ) from exc
+
+if settings.ENVIRONMENT == "production" and not settings.STATEMENT_MERCHANT_TOKEN_KEY:
+    raise RuntimeError(
+        "STATEMENT_MERCHANT_TOKEN_KEY 未配置！生产环境必须设置独立的商户令牌密钥，"
+        "用于按家庭派生不可反解的商户令牌；不得由 SECRET_KEY 派生。"
+    )
 
 # Storage encryption key validation
 if settings.ENVIRONMENT == "production" and not settings.STORAGE_ENCRYPTION_KEY:

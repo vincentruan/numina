@@ -23,6 +23,7 @@ from apps.agent.routers import input_polish as input_polish_router
 from apps.agent.routers import model_test as model_test_router
 from apps.agent.routers import run_events as run_events_router
 from apps.agent.routers import runs_stream as runs_stream_router
+from apps.agent.routers import statement_classify as statement_classify_router
 from apps.agent.routers import suggest as suggest_router
 from apps.agent.routers import threads as threads_router
 from apps.agent.routers import translate as translate_router
@@ -330,6 +331,7 @@ app.include_router(input_polish_router.router)
 app.include_router(model_test_router.router)
 app.include_router(threads_router.router)
 app.include_router(runs_stream_router.router)
+app.include_router(statement_classify_router.router)
 app.include_router(translate_router.router)
 app.include_router(run_events_router.router)
 

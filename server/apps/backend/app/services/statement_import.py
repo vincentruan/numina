@@ -11,7 +11,7 @@ temporary path (when a future collector provides one) is destroyed.
 
 import json
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation, Overflow
 from enum import StrEnum
 from pathlib import Path
@@ -56,7 +56,11 @@ from apps.backend.app.services.statement_zero_disk import (
 )
 from apps.backend.app.utils.snowflake import next_id
 from packages.core.logging import get_logger
-from packages.domain.consent.service import evaluate_gate, revalidate_gate
+from packages.domain.consent.service import (
+    LeaseGateResult,
+    evaluate_gate,
+    revalidate_gate,
+)
 
 if TYPE_CHECKING:
     from apps.backend.app.services.bank_statement.interpreter import ParsedStatement
@@ -568,6 +572,100 @@ def _stage_isolation_review(
     }
 
 
+def _will_stage_balance(data: StatementData) -> bool:
+    """Mirror ``stage_statement``'s balance/currency/candidate decision on ``data``."""
+    transactions = list(data.transactions)
+    currency = _statement_currency(
+        Statement(
+            source_filename=data.source_filename,
+            file_hash=data.file_hash,
+            bank=data.bank,
+            opening_balance=data.opening_balance,
+            closing_balance=data.closing_balance,
+            transactions=transactions,
+            statement_date=data.statement_date,
+            currency=None,
+        ),
+        transactions,
+    )
+    balance = validate_balance(
+        data.opening_balance,
+        transactions,
+        data.closing_balance,
+    )
+    if not balance.balanced or _has_foreign_currency(transactions, currency):
+        return False
+    try:
+        for transaction in transactions:
+            enriched = dict(transaction)
+            enriched["bank"] = data.bank
+            if not str(enriched.get("currency") or "").strip():
+                enriched["currency"] = currency
+            _build_candidate(enriched)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _prepare_classification(
+    db: Session,
+    family_id: int,
+    user_id: int,
+    lease_gate: LeaseGateResult,
+    *,
+    agent_client: AsyncAgentClient | None = None,
+):
+    """Classify a balanced statement in memory before staging.
+
+    Runs only inside the periodic batch after the opt-in and consent gates,
+    immediately before the DB savepoint. Unbalanced statements never reach the
+    model; neither do families without a configured provider.
+    """
+    from apps.backend.app.services.bank_statement.classification import (
+        classify_transactions,
+    )
+    from apps.backend.app.services.bank_statement.model_client import (
+        has_configured_llm,
+        make_model_caller,
+    )
+
+    def _prepare(data: StatementData) -> StatementData:
+        transactions = list(data.transactions)
+        if not _will_stage_balance(data):
+            return data
+        if not revalidate_gate(db, lease_gate):
+            return data
+        preference = get_preference(db, family_id)
+        if preference is None or not is_active(preference):
+            return data
+        if not has_configured_llm(db, family_id):
+            return data
+        try:
+            outcomes = classify_transactions(
+                transactions,
+                family_id=family_id,
+                gate=PrivacyGate(
+                    enabled=bool(preference.enabled),
+                    consent_granted=bool(preference.consented_at and preference.revoked_at is None),
+                ),
+                has_configured_llm=True,
+                call_model=make_model_caller(family_id, user_id, agent_client=agent_client),
+                db=db,
+                lease_id=getattr(lease_gate, "lease_id", None),
+            )
+        except Exception:
+            logger.warning(
+                "statement classification failed closed family=%s", family_id, exc_info=True
+            )
+            return data
+        for index, (cost_tag, cost_tag_scores) in outcomes.items():
+            transactions[index]["cost_tag"] = cost_tag
+            transactions[index]["cost_tag_scores"] = cost_tag_scores
+        return replace(data, transactions=tuple(transactions))
+
+    return _prepare
+
+
 def stage_statement(
     db: Session,
     family_id: int,
@@ -781,6 +879,13 @@ def collect_and_stage(
                 bank=stmt.bank,
                 statement_date=stmt.statement_date,
                 scanned_pdf_handler=scanned_pdf_handler,
+                prepare=_prepare_classification(
+                    db,
+                    family_id,
+                    user_id,
+                    lease_gate,
+                    agent_client=agent_client,
+                ),
             )
         except AttachmentValidationError as exc:
             logger.warning(

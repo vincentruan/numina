@@ -420,6 +420,7 @@ setup-keys:
 	@echo "  AI_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "  STORAGE_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "  CONSENT_KEK=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+	@echo "  STATEMENT_MERCHANT_TOKEN_KEY=$$($(OPENSSL) rand -hex 32)"
 	@echo "✓ 密钥生成完成"
 
 setup-env:
@@ -489,6 +490,16 @@ _validate-env:
 			sed -i.bak "s/^CONSENT_KEK=.*/CONSENT_KEK=$$CONSENT_KEK/" .env; \
 		else \
 			echo "CONSENT_KEK=$$CONSENT_KEK" >> .env; \
+		fi; \
+		NEED_UPDATE=1; \
+	fi; \
+	if ! grep -q "^STATEMENT_MERCHANT_TOKEN_KEY=." .env; then \
+		echo "⚠ STATEMENT_MERCHANT_TOKEN_KEY 需要配置"; \
+		STATEMENT_MERCHANT_TOKEN_KEY=$$($(OPENSSL) rand -hex 32); \
+		if grep -q "^STATEMENT_MERCHANT_TOKEN_KEY=" .env; then \
+			sed -i.bak "s/^STATEMENT_MERCHANT_TOKEN_KEY=.*/STATEMENT_MERCHANT_TOKEN_KEY=$$STATEMENT_MERCHANT_TOKEN_KEY/" .env; \
+		else \
+			echo "STATEMENT_MERCHANT_TOKEN_KEY=$$STATEMENT_MERCHANT_TOKEN_KEY" >> .env; \
 		fi; \
 		NEED_UPDATE=1; \
 	fi; \

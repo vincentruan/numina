@@ -19,6 +19,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_LIFESPAN_DIR}/lifespan.db"
 # Set AI_ENCRYPTION_KEY for tests that need encryption (web search providers, AI config)
 os.environ["AI_ENCRYPTION_KEY"] = "TWkvLCaoHF_ZlwIUzytBOveIw5wmZj4ggVjWMgJr9BM="
 os.environ["CONSENT_KEK"] = "hK9sV3rTq2LmW8xN4pZbY6cF1dJ7gA0eU5iOnQwRtXs="
+os.environ["STATEMENT_MERCHANT_TOKEN_KEY"] = "test-statement-merchant-token-key-01"
 
 # Force the cache backend to in-memory BEFORE settings is imported.
 # Root .env sets CACHE_BACKEND=redis, and the app lifespan calls

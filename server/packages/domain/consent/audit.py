@@ -25,6 +25,7 @@ CONSENT_EVENT_TYPES = frozenset(
         "consent.revoked",
         "consent.expired",
         "consent.statement_processed",
+        "consent.statement_llm_blocked",
     }
 )
 
