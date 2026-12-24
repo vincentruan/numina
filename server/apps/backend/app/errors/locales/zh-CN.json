@@ -165,6 +165,7 @@
   "SCHEDULED_TASK_CRON_INVALID": "cron 表达式无效，请使用 5 字段格式（分 时 日 月 周）",
   "SCHEDULED_TASK_DISABLED": "定时任务已禁用",
   "SCHEDULED_TASK_EXECUTE_FAILED": "定时任务执行失败",
+  "STATEMENT_CONSENT_VERSION_INVALID": "隐私协议版本已更新，请重新同意后再开启",
   "CONSENT_REQUIRED": "尚未授予邮件账单导入的同意租约",
   "CONSENT_AGREEMENT_MISMATCH": "隐私协议已更新，请重新阅读并同意当前版本",
   "CONSENT_SCOPE_INVALID": "同意租约的授权范围无效",

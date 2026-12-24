@@ -1,0 +1,578 @@
+"""Statement import orchestration.
+
+Order matters: consent gate -> collect -> balance gate -> stage. A statement
+that does not reconcile never becomes a pending draft, because a pending
+draft is the thing the user is asked to confirm.
+
+The statement body is never written anywhere: the collected statement is an
+in-memory ``Statement``; only its filename and hash are persisted, and a
+temporary path (when a future collector provides one) is destroyed.
+"""
+
+import json
+import uuid
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from apps.backend.app.constants.statement_tags import (
+    CURRENT_CONSENT_VERSION,
+    validate_cost_tags,
+)
+from apps.backend.app.models.draft_import import DraftImport
+from apps.backend.app.models.statement_import import (
+    StatementImportPreference,
+    StatementIsolationReview,
+)
+from apps.backend.app.models.statement_transaction import StatementTransaction
+from apps.backend.app.services.statement_fingerprint import (
+    compute_fingerprint,
+    normalize_amount,
+    normalize_bank,
+    normalize_counterparty,
+    normalize_posting_date,
+    parse_decimal,
+)
+from apps.backend.app.utils.snowflake import next_id
+from packages.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+TARGET_MODEL = "statement_transaction"
+SOURCE_FORMAT = "statement"
+
+
+@dataclass(frozen=True)
+class BalanceResult:
+    """Exact reconciliation outcome — no cent rounding or tolerance."""
+
+    balanced: bool
+    computed: Decimal | None
+    deviation: Decimal | None
+
+
+@dataclass(frozen=True)
+class StageOutcome:
+    """Typed view over the stage result dict.
+
+    The dict keys (``staged``, ``reason``, ``draft_id``, ``isolation_review_id``,
+    ``deviation``, ``item_count``) are the spec's contract; this wrapper lets
+    callers decide what was persisted without sniffing ids out of raw strings.
+    """
+
+    staged: bool
+    reason: str
+    draft_id: str | None = None
+    isolation_review_id: str | None = None
+
+    @classmethod
+    def from_result(cls, result: dict) -> "StageOutcome":
+        return cls(
+            staged=bool(result.get("staged")),
+            reason=str(result.get("reason") or ""),
+            draft_id=result.get("draft_id"),
+            isolation_review_id=result.get("isolation_review_id"),
+        )
+
+    @property
+    def has_persisted_row(self) -> bool:
+        """True when staging wrote anything that a commit must not discard."""
+        return self.staged or self.isolation_review_id is not None
+
+
+@dataclass(frozen=True)
+class Statement:
+    """Validated shape of a collected statement."""
+
+    source_filename: str
+    file_hash: str
+    bank: str
+    opening_balance: object
+    closing_balance: object
+    transactions: list[dict]
+    statement_date: object = None
+    local_path: str | Path | None = None
+
+
+def _coerce_statement(value: Statement | dict) -> Statement:
+    """Accept the typed Statement or a plain collector dict."""
+    if isinstance(value, Statement):
+        return value
+    return Statement(
+        source_filename=str(value["source_filename"]),
+        file_hash=str(value["file_hash"]),
+        bank=str(value.get("bank") or ""),
+        opening_balance=value.get("opening_balance"),
+        closing_balance=value.get("closing_balance"),
+        transactions=list(value.get("transactions") or []),
+        statement_date=value.get("statement_date"),
+        local_path=value.get("local_path"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Consent gate
+# ---------------------------------------------------------------------------
+
+
+def get_preference(db: Session, family_id: int) -> StatementImportPreference | None:
+    return (
+        db.query(StatementImportPreference)
+        .filter(StatementImportPreference.family_id == family_id)
+        .first()
+    )
+
+
+def is_active(preference: StatementImportPreference | None) -> bool:
+    """True only for an enabled, consented, unrevoked, current-version row."""
+    if preference is None:
+        return False
+    return bool(
+        preference.enabled
+        and preference.consented_at is not None
+        and preference.consented_by is not None
+        and preference.revoked_at is None
+        and preference.consent_version == CURRENT_CONSENT_VERSION
+    )
+
+
+# ---------------------------------------------------------------------------
+# Balance gate
+# ---------------------------------------------------------------------------
+
+
+def validate_balance(
+    opening_balance: Decimal | str,
+    transactions: list[dict],
+    closing_balance: Decimal | str,
+) -> BalanceResult:
+    """Check ``opening + sum(amounts) == closing`` exactly, with no rounding.
+
+    Amounts are signed, so the sum of the rows is the net movement and no
+    separate income/expense split is needed. Malformed, non-finite, or
+    unrepresentably large input is not reconcilable: it returns a failed
+    result with None deviations so the statement goes to isolation instead of
+    crashing the caller.
+    """
+    try:
+        opening = parse_decimal(opening_balance)
+        closing = parse_decimal(closing_balance)
+        amounts = [
+            parse_decimal(tx["amount"])
+            if isinstance(tx, dict) and "amount" in tx
+            else None
+            for tx in transactions
+        ]
+    except ValueError:
+        return BalanceResult(False, None, None)
+    if any(amount is None for amount in amounts):
+        return BalanceResult(False, None, None)
+    # Align decimal places without rounding (common scale = finest scale
+    # present), then compare exactly. This rejects sub-cent imbalances while
+    # accepting equal values written with different trailing zeros.
+    decimals = [opening, closing, *(a for a in amounts if a is not None)]
+    try:
+        scale = max(-v.as_tuple().exponent for v in decimals)
+        quantum = Decimal(1).scaleb(-scale)
+        opening = opening.quantize(quantum)
+        closing = closing.quantize(quantum)
+        computed = opening + sum(
+            (a.quantize(quantum) for a in amounts if a is not None), Decimal("0")
+        )
+    except InvalidOperation:
+        # Exponents beyond the decimal context (e.g. ``1e50``) are not
+        # reconcilable money; route them to isolation rather than 500.
+        return BalanceResult(False, None, None)
+    deviation = computed - closing
+    return BalanceResult(deviation == 0, computed, deviation)
+
+
+# ---------------------------------------------------------------------------
+# Collection
+# ---------------------------------------------------------------------------
+
+
+def collect_statement() -> Statement:
+    """Wave A collection: a golden fixture, never a mailbox.
+
+    Real IMAP collection lives in a separate workspace. The return shape is
+    what a real collector would produce.
+    """
+    from apps.backend.app.services.statement_fixtures import (
+        golden_balanced_statement,
+    )
+
+    return _coerce_statement(golden_balanced_statement())
+
+
+def _local_path(collected: Statement | dict) -> str | Path | None:
+    """Temporary file of a collected statement, whether typed or a plain dict."""
+    if isinstance(collected, Statement):
+        return collected.local_path
+    return collected.get("local_path")
+
+
+def _destroy_statement_file(path: str | Path | None) -> None:
+    """Remove a temporary statement file (R13/R14).
+
+    Not best-effort: if the body cannot be destroyed the run must fail loudly
+    rather than leave a statement file on disk.
+    """
+    if not path:
+        return
+    Path(path).unlink(missing_ok=True)
+
+
+def _build_candidate(transaction: dict) -> dict:
+    """One preview candidate, with the amount kept exact as a string."""
+    return {
+        "target_model": TARGET_MODEL,
+        "temp_id": f"tmp_{uuid.uuid4().hex[:8]}",
+        "name": str(transaction["counterparty"]),
+        "bank": str(transaction.get("bank") or ""),
+        "posting_date": normalize_posting_date(transaction["posting_date"]).isoformat(),
+        "amount": normalize_amount(transaction["amount"]),
+        "counterparty": str(transaction["counterparty"]),
+        "currency": str(transaction.get("currency") or "CNY"),
+        "cost_tag": validate_cost_tags(transaction.get("cost_tag")),
+        "notes": transaction.get("notes"),
+        "is_duplicate": False,
+    }
+
+
+def candidate_fingerprint(item: dict) -> str:
+    """Compute the family-scoped dedup identity of one preview candidate."""
+    return compute_fingerprint(
+        item["bank"],
+        item["posting_date"],
+        item["amount"],
+        item["counterparty"],
+    )
+
+
+def _mark_duplicates(db: Session, family_id: int, items: list[dict]) -> None:
+    """Flag candidates whose fingerprint already exists for this family."""
+    for item in items:
+        item["fingerprint"] = candidate_fingerprint(item)
+    fingerprints = list({item["fingerprint"] for item in items})
+    if not fingerprints:
+        return
+    existing = {
+        row[0]
+        for row in db.query(StatementTransaction.fingerprint)
+        .filter(
+            StatementTransaction.family_id == family_id,
+            StatementTransaction.fingerprint.in_(fingerprints),
+        )
+        .all()
+    }
+    for item in items:
+        item["is_duplicate"] = item["fingerprint"] in existing
+
+
+def minimize_transaction_for_model(transaction: dict) -> dict:
+    """Only the fields a classifier needs — nothing that identifies a person.
+
+    Account numbers, statement filenames, full notes, and message metadata
+    stay out.
+
+    This is the AE6/R8 boundary helper: the classification cascade that calls
+    it lives in an adjacent workspace, so there is no production caller on
+    this branch.
+    """
+    return {
+        "bank": transaction.get("bank"),
+        "posting_date": transaction.get("posting_date"),
+        "amount": transaction.get("amount"),
+        "counterparty": transaction.get("counterparty"),
+        "currency": transaction.get("currency"),
+        "cost_tag_hint": validate_cost_tags(transaction.get("cost_tag")),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Staging
+# ---------------------------------------------------------------------------
+
+
+def _isolation_diagnostic(
+    opening: Decimal | None,
+    closing: Decimal | None,
+    computed: Decimal | None,
+    deviation: Decimal | None,
+) -> str:
+    """Non-identifying balance deltas only — never statement rows."""
+    return json.dumps(
+        {
+            "opening_balance": str(opening) if opening is not None else None,
+            "closing_balance": str(closing) if closing is not None else None,
+            "computed_balance": str(computed) if computed is not None else None,
+            "deviation": str(deviation) if deviation is not None else None,
+        },
+        ensure_ascii=False,
+    )
+
+
+def _safe_decimal(value: object) -> Decimal | None:
+    try:
+        return parse_decimal(value)
+    except ValueError:
+        return None
+
+
+def _stage_isolation_review(
+    db: Session,
+    family_id: int,
+    statement: Statement,
+    opening: object,
+    closing: object,
+    computed: Decimal | None,
+    deviation: Decimal | None,
+    reason: str = "unbalanced",
+) -> dict:
+    """Write a non-identifying isolation review and return the stage result."""
+    opening_dec = _safe_decimal(opening)
+    closing_dec = _safe_decimal(closing)
+    try:
+        statement_date_value = (
+            normalize_posting_date(statement.statement_date)
+            if statement.statement_date
+            else None
+        )
+    except ValueError:
+        statement_date_value = None
+    try:
+        bank_value = normalize_bank(statement.bank) if statement.bank else None
+    except ValueError:
+        bank_value = None
+    review = StatementIsolationReview(
+        family_id=family_id,
+        source_filename=statement.source_filename,
+        file_hash=statement.file_hash,
+        bank=bank_value,
+        statement_date=statement_date_value,
+        opening_balance=opening_dec,
+        closing_balance=closing_dec,
+        computed_balance=computed,
+        diagnostic=_isolation_diagnostic(opening_dec, closing_dec, computed, deviation),
+        status="open",
+    )
+    db.add(review)
+    db.flush()
+    logger.info(
+        "statement held for review family=%s reason=%s deviation=%s",
+        family_id,
+        reason,
+        deviation,
+    )
+    return {
+        "staged": False,
+        "reason": reason,
+        "isolation_review_id": str(review.id),
+        "deviation": str(deviation) if deviation is not None else None,
+    }
+
+
+def stage_statement(
+    db: Session,
+    family_id: int,
+    user_id: int,
+    statement: Statement | dict,
+) -> dict:
+    """Balance-gate a statement and stage it.
+
+    Balanced -> one ``pending`` draft holding the transaction candidates.
+    Unbalanced -> one isolation review, and no pending draft at all.
+    """
+    stmt = _coerce_statement(statement)
+    opening = stmt.opening_balance
+    closing = stmt.closing_balance
+    transactions = stmt.transactions
+    if opening is not None and closing is not None:
+        balance = validate_balance(opening, transactions, closing)
+        computed, deviation = balance.computed, balance.deviation
+        balanced = balance.balanced
+    else:
+        balanced, computed, deviation = False, None, None
+
+    if not balanced:
+        return _stage_isolation_review(
+            db, family_id, stmt, opening, closing, computed, deviation
+        )
+
+    items = []
+    try:
+        for transaction in transactions:
+            enriched = dict(transaction)
+            enriched["bank"] = stmt.bank
+            items.append(_build_candidate(enriched))
+    except (KeyError, TypeError, ValueError):
+        # A row we cannot normalize cannot be confirmed; hold the statement
+        # for review rather than failing the whole run.
+        return _stage_isolation_review(
+            db,
+            family_id,
+            stmt,
+            opening,
+            closing,
+            computed,
+            deviation,
+            reason="malformed",
+        )
+    _mark_duplicates(db, family_id, items)
+
+    draft = DraftImport(
+        family_id=family_id,
+        user_id=user_id,
+        source_filename=stmt.source_filename,
+        source_format=SOURCE_FORMAT,
+        file_hash=stmt.file_hash,
+        status="pending",
+    )
+    draft.set_parsed_items(items)
+    db.add(draft)
+    db.flush()
+
+    logger.info(
+        "statement staged family=%s draft=%s candidates=%s",
+        family_id,
+        draft.id,
+        len(items),
+    )
+    return {
+        "staged": True,
+        "reason": "balanced",
+        "draft_id": str(draft.id),
+        "item_count": len(items),
+    }
+
+
+def collect_and_stage(db: Session, family_id: int, user_id: int) -> dict:
+    """Scheduler entry point: gate, collect, stage, destroy."""
+    preference = get_preference(db, family_id)
+    if not is_active(preference):
+        return {"staged": False, "reason": "not_enabled"}
+
+    collected = collect_statement()
+    try:
+        return stage_statement(db, family_id, user_id, _coerce_statement(collected))
+    finally:
+        _destroy_statement_file(_local_path(collected))
+
+
+def commit_stage_result(db: Session, result: dict) -> StageOutcome:
+    """Commit whatever staging persisted (draft or isolation review).
+
+    A staged draft and an isolation review are both flushed, never committed,
+    inside ``collect_and_stage``. The caller that hands the session back to the
+    pool must commit or the row is lost; this helper owns that decision so the
+    scheduler router does not have to know which stages write what.
+    """
+    outcome = StageOutcome.from_result(result)
+    if outcome.has_persisted_row:
+        db.commit()
+    return outcome
+
+
+def insert_statement_transaction(db: Session, values: dict) -> bool:
+    """Insert one ledger row in its own savepoint, ignoring a duplicate fingerprint.
+
+    ``UNIQUE(family_id, fingerprint)`` is the dedup source of truth. Each row
+    is flushed in a ``db.begin_nested()`` savepoint so an IntegrityError marks
+    only that row duplicate and never aborts the rest of the batch (KTD1 / R7).
+    """
+    row = StatementTransaction(**values)
+    savepoint = db.begin_nested()
+    try:
+        db.add(row)
+        db.flush()
+    except IntegrityError:
+        savepoint.rollback()
+        return False
+    else:
+        savepoint.commit()
+    return True
+
+
+def confirm_statement_items(
+    db: Session,
+    family_id: int,
+    draft_id: int | None,
+    items: list[dict],
+) -> tuple[list[int], list[dict]]:
+    """Persist confirmed statement candidates; duplicates are skipped, not fatal.
+
+    Returns ``(created_row_ids, results)`` where each result is
+    ``{"temp_id", "status", "id", "name", "error"}`` in request order and
+    every ``id`` is the int row id. Serialization to strings is the job of
+    the response boundary (``ConfirmResultItem`` on ``SnowflakeBase`` /
+    ``EnvelopeResponse``), never this service.
+    """
+    created_ids: list[int] = []
+    results: list[dict] = []
+    for item in items:
+        temp_id = item.get("temp_id", "")
+        name = item.get("name")
+        if item.get("amount") is None:
+            results.append(
+                {"temp_id": temp_id, "status": "error", "error": "流水字段无效"}
+            )
+            continue
+        try:
+            fingerprint = candidate_fingerprint(item)
+            values = {
+                "id": next_id(),
+                "family_id": family_id,
+                "draft_import_id": draft_id,
+                "bank": normalize_bank(item.get("bank") or ""),
+                "posting_date": normalize_posting_date(item.get("posting_date") or ""),
+                "amount": Decimal(normalize_amount(item["amount"])),
+                "currency": item.get("currency") or "CNY",
+                "counterparty": normalize_counterparty(item.get("counterparty") or ""),
+                "fingerprint": fingerprint,
+                "cost_tag": json.dumps(
+                    validate_cost_tags(item.get("cost_tag")), ensure_ascii=False
+                ),
+            }
+        except (KeyError, TypeError, ValueError):
+            results.append(
+                {"temp_id": temp_id, "status": "error", "error": "流水字段无效"}
+            )
+            continue
+
+        if not insert_statement_transaction(db, values):
+            results.append({"temp_id": temp_id, "status": "duplicate", "name": name})
+            continue
+        created_ids.append(values["id"])
+        results.append(
+            {
+                "temp_id": temp_id,
+                "status": "created",
+                "id": values["id"],
+                "name": name,
+            }
+        )
+    return created_ids, results
+
+
+__all__ = [
+    "TARGET_MODEL",
+    "SOURCE_FORMAT",
+    "BalanceResult",
+    "StageOutcome",
+    "Statement",
+    "candidate_fingerprint",
+    "collect_and_stage",
+    "commit_stage_result",
+    "confirm_statement_items",
+    "collect_statement",
+    "get_preference",
+    "insert_statement_transaction",
+    "is_active",
+    "minimize_transaction_for_model",
+    "stage_statement",
+    "validate_balance",
+]

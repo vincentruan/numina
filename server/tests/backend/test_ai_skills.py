@@ -19,6 +19,7 @@ def test_reserved_names_contains_chat_and_time_machine():
         # DeerFlow public skills introduced as builtin
         "deep-research", "chart-visualization", "data-analysis",
         "bootstrap", "finance-digest", "financial-deep-analysis", "surprise-me",
+        "statement-import",
     ]
 
 

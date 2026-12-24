@@ -66,6 +66,7 @@ RESERVED_NAMES = [
     "finance-digest",
     "financial-deep-analysis",
     "surprise-me",
+    "statement-import",
 ]
 
 # Internal-only skills excluded from user-facing catalog and creation.

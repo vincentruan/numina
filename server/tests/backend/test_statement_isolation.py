@@ -1,0 +1,151 @@
+"""Isolation review queue and staged-draft read-back endpoints."""
+
+from datetime import UTC, datetime
+
+from apps.backend.app.constants.statement_tags import CURRENT_CONSENT_VERSION
+from apps.backend.app.models.statement_import import StatementImportPreference
+from apps.backend.app.services.statement_fixtures import (
+    golden_balanced_statement,
+    golden_unbalanced_statement,
+)
+from apps.backend.app.services.statement_import import stage_statement
+
+ISOLATION = "/api/v1/import/isolation"
+DRAFTS = "/api/v1/import/drafts"
+CONFIRM = "/api/v1/import/confirm"
+
+
+def _body(resp):
+    body = resp.json()
+    return body.get("data") if body.get("data") is not None else body
+
+
+def _me(client, headers):
+    return _body(client.get("/api/v1/auth/me", headers=headers))
+
+
+def _grant_consent(db, family_id, user_id):
+    db.add(
+        StatementImportPreference(
+            family_id=family_id,
+            enabled=True,
+            consent_version=CURRENT_CONSENT_VERSION,
+            consented_at=datetime.now(UTC),
+            consented_by=user_id,
+        )
+    )
+    db.commit()
+
+
+class TestIsolationQueue:
+    def test_unbalanced_statement_is_listed_open_first(self, client, auth_headers, db):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+
+        resp = client.get(ISOLATION, headers=auth_headers)
+
+        assert resp.status_code == 200
+        items = _body(resp)
+        assert len(items) == 1
+        assert items[0]["status"] == "open"
+        assert items[0]["computed_balance"] == "-128.40"
+        assert items[0]["closing_balance"] == "-100.00"
+        assert items[0]["source_filename"] == "cmb-credit-card-2026-12.pdf"
+
+    def test_isolation_response_carries_no_statement_rows(
+        self, client, auth_headers, db
+    ):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        serialized = str(items[0])
+        assert "星巴克" not in serialized
+        assert "美团" not in serialized
+
+    def test_isolation_is_family_scoped(
+        self, client, auth_headers, second_user_headers, db
+    ):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+
+        assert _body(client.get(ISOLATION, headers=second_user_headers)) == []
+
+    def test_empty_queue_returns_empty_list(self, client, auth_headers):
+        assert _body(client.get(ISOLATION, headers=auth_headers)) == []
+
+
+class TestDraftReadBack:
+    def test_pending_draft_returns_statement_candidates(self, client, auth_headers, db):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        staged = stage_statement(
+            db, me["family_id"], me["id"], golden_balanced_statement()
+        )
+        db.commit()
+
+        resp = client.get(f"{DRAFTS}/{staged['draft_id']}", headers=auth_headers)
+
+        assert resp.status_code == 200
+        preview = _body(resp)
+        assert preview["draft_id"] == staged["draft_id"]
+        assert len(preview["items"]) == 2
+        first = preview["items"][0]
+        assert first["target_model"] == "statement_transaction"
+        assert first["bank"] == "招商银行"
+        assert first["amount"] == "-58.40"
+        assert first["posting_date"] == "2026-11-03"
+        assert first["is_duplicate"] is False
+
+    def test_read_back_candidates_confirm_into_the_ledger(
+        self, client, auth_headers, db
+    ):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        staged = stage_statement(
+            db, me["family_id"], me["id"], golden_balanced_statement()
+        )
+        db.commit()
+        preview = _body(
+            client.get(f"{DRAFTS}/{staged['draft_id']}", headers=auth_headers)
+        )
+
+        resp = client.post(
+            CONFIRM,
+            headers=auth_headers,
+            json={"items": preview["items"], "draft_id": preview["draft_id"]},
+        )
+
+        assert resp.status_code == 200
+        assert _body(resp)["created"] == 2
+
+    def test_other_family_draft_is_not_found(
+        self, client, auth_headers, second_user_headers, db
+    ):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        staged = stage_statement(
+            db, me["family_id"], me["id"], golden_balanced_statement()
+        )
+        db.commit()
+
+        resp = client.get(f"{DRAFTS}/{staged['draft_id']}", headers=second_user_headers)
+
+        assert resp.status_code == 404
+
+    def test_unknown_draft_is_not_found(self, client, auth_headers):
+        resp = client.get(f"{DRAFTS}/999999999", headers=auth_headers)
+
+        assert resp.status_code == 404
+
+    def test_malformed_draft_id_is_not_found(self, client, auth_headers):
+        resp = client.get(f"{DRAFTS}/not-an-id", headers=auth_headers)
+
+        assert resp.status_code == 404
