@@ -2,6 +2,38 @@
   <div class="import-report-page">
     <PageHeader :title="t('importReport.pageTitle')" />
 
+    <!-- Balance-gate isolation reviews: pinned at the top, open ones only -->
+    <div v-if="isolationLoading || isolationError || openIsolationReviews.length > 0" class="isolation-section">
+      <div class="section-header">
+        <van-icon name="warning-o" />
+        <span>{{ t('importReport.isolationTitle', { count: openIsolationReviews.length }) }}</span>
+      </div>
+      <van-loading v-if="isolationLoading" size="24px" />
+      <van-cell-group v-else-if="isolationError" inset class="isolation-error">
+        <span>{{ t('importReport.isolationLoadFailed') }}</span>
+        <van-button size="small" @click="loadIsolationReviews">{{ t('importReport.isolationRetry') }}</van-button>
+      </van-cell-group>
+      <van-cell-group v-else inset>
+        <div v-for="r in openIsolationReviews" :key="r.id" class="isolation-card">
+          <div class="isolation-head">
+            <span class="isolation-filename">{{ r.source_filename }}</span>
+            <van-button size="small" plain @click="handleDismissIsolation(r)">
+              {{ t('importReport.isolationDismiss') }}
+            </van-button>
+          </div>
+          <p v-if="r.bank || r.statement_date || r.currency" class="isolation-meta">
+            {{ [r.bank, r.statement_date, r.currency].filter(Boolean).join(' · ') }}
+          </p>
+          <p class="isolation-detail">
+            {{ t('importReport.isolationBalances', { computed: r.computed_balance ?? '—', closing: r.closing_balance ?? '—', currency: r.currency || '' }) }}
+          </p>
+          <p class="isolation-deviation">{{ isolationDeviationText(r) }}</p>
+          <p class="isolation-reason">{{ isolationReasonText(r) }}</p>
+          <p class="isolation-help">{{ t('importReport.isolationNotImportedHint') }}</p>
+        </div>
+      </van-cell-group>
+    </div>
+
     <!-- Upload step -->
     <div v-if="step === 'upload'" class="upload-section">
       <van-cell-group inset class="upload-card">
@@ -178,9 +210,22 @@ import { showToast, showSuccessToast, showFailToast } from 'vant'
 import type { UploaderFileListItem } from 'vant'
 import PageHeader from '@/components/common/PageHeader.vue'
 import PreviewItem from '@/components/import/PreviewItem.vue'
-import { parseFile, confirmImport, getImportHistory, rollbackImport } from '@/api/importReport'
+import {
+  parseFile,
+  confirmImport,
+  getImportHistory,
+  rollbackImport,
+  getIsolationReviews,
+  dismissIsolationReview,
+} from '@/api/importReport'
 import { parseApiDate } from '@/utils/format'
-import type { ImportPreview, ImportPreviewItem, ConfirmResponse, HistoryItem } from '@/api/importReport'
+import type {
+  ImportPreview,
+  ImportPreviewItem,
+  ConfirmResponse,
+  HistoryItem,
+  IsolationReviewItem,
+} from '@/api/importReport'
 
 defineOptions({ name: 'ImportReportPage' })
 
@@ -200,6 +245,14 @@ const historyItems = ref<HistoryItem[]>([])
 const historyLoading = ref(false)
 const showHistoryDetail = ref(false)
 const selectedHistory = ref<HistoryItem | null>(null)
+
+// Balance-gate isolation reviews (R5/R6): pinned at page top, open ones only.
+const isolationReviews = ref<IsolationReviewItem[]>([])
+const isolationLoading = ref(false)
+const isolationError = ref(false)
+const openIsolationReviews = computed(() =>
+  isolationReviews.value.filter((item) => item.status === 'open')
+)
 
 function formatDate(iso: string): string {
   if (!iso) return ''
@@ -228,6 +281,59 @@ async function loadHistory() {
     // Silent fail — history is non-critical.
   } finally {
     historyLoading.value = false
+  }
+}
+
+async function loadIsolationReviews() {
+  isolationLoading.value = true
+  isolationError.value = false
+  try {
+    isolationReviews.value = await getIsolationReviews()
+  } catch {
+    // Explicit, not silent: an unbalanced statement must never look absent.
+    isolationError.value = true
+  } finally {
+    isolationLoading.value = false
+  }
+}
+
+function isolationReasonText(review: IsolationReviewItem): string {
+  const reason = typeof review.diagnostic?.reason === 'string' ? review.diagnostic.reason : ''
+  const labels: Record<string, string> = {
+    unbalanced: t('importReport.isolationReasonUnbalanced'),
+    totals_mismatch: t('importReport.isolationReasonTotalsMismatch'),
+    missing_balance: t('importReport.isolationReasonMissingBalance'),
+    foreign_currency: t('importReport.isolationReasonForeignCurrency'),
+    malformed: t('importReport.isolationReasonMalformed'),
+  }
+  return labels[reason] || reason || t('importReport.isolationReasonUnbalanced')
+}
+
+function isolationDeviationText(review: IsolationReviewItem): string {
+  if (!review.deviation) return t('importReport.isolationNoDeviation')
+  const magnitude = review.deviation.startsWith('-') ? review.deviation.slice(1) : review.deviation
+  if (review.deviation_direction === 'above') {
+    return t('importReport.isolationAbove', { amount: magnitude })
+  }
+  if (review.deviation_direction === 'below') {
+    return t('importReport.isolationBelow', { amount: magnitude })
+  }
+  return t('importReport.isolationExact')
+}
+
+async function handleDismissIsolation(review: IsolationReviewItem) {
+  const { showConfirmDialog } = await import('vant')
+  try {
+    await showConfirmDialog({
+      title: t('importReport.isolationDismissTitle'),
+      message: t('importReport.isolationDismissMsg', { filename: review.source_filename }),
+    })
+    await dismissIsolationReview(review.id)
+    isolationReviews.value = isolationReviews.value.filter((item) => item.id !== review.id)
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message !== 'cancel') {
+      showFailToast(t('importReport.isolationDismissFailed'))
+    }
   }
 }
 
@@ -326,6 +432,7 @@ function handlePaste(e: ClipboardEvent) {
 onMounted(() => {
   document.addEventListener('paste', handlePaste)
   loadHistory()
+  loadIsolationReviews()
 })
 onUnmounted(() => {
   document.removeEventListener('paste', handlePaste)
@@ -347,6 +454,50 @@ async function handleConfirm() {
 </script>
 
 <style scoped>
+
+.isolation-section {
+  padding: 12px 16px 0;
+}
+.isolation-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  gap: 12px;
+}
+.isolation-card {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--van-border-color, #ebedf0);
+}
+.isolation-card:last-child {
+  border-bottom: none;
+}
+.isolation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.isolation-filename {
+  font-weight: 600;
+  word-break: break-all;
+}
+.isolation-meta,
+.isolation-detail,
+.isolation-deviation,
+.isolation-reason,
+.isolation-help {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--van-text-color-2, #646566);
+}
+.isolation-deviation {
+  color: var(--van-danger-color, #ee0a24);
+}
+.isolation-help {
+  font-size: 12px;
+}
+
 .import-report-page {
   min-height: 100vh;
   background: var(--van-background);

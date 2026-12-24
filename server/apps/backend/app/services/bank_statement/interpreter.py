@@ -57,6 +57,21 @@ class StatementSource:
 
 
 @dataclass(frozen=True)
+class StatementBalance:
+    """Statement-level balance figures extracted from summary rows.
+
+    Each field is ``None`` when the declaration does not name a label for it
+    or the statement does not print it; a missing opening/closing balance makes
+    the statement unverifiable rather than balanced.
+    """
+
+    opening_balance: Decimal | None = None
+    closing_balance: Decimal | None = None
+    debit_total: Decimal | None = None
+    credit_total: Decimal | None = None
+
+
+@dataclass(frozen=True)
 class ParsedStatement:
     """The normalised result of interpreting one file.
 
@@ -66,6 +81,7 @@ class ParsedStatement:
 
     source: StatementSource
     transactions: tuple[ParsedTransaction, ...] = field(default_factory=tuple)
+    balance: StatementBalance | None = None
     parsed_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -113,9 +129,60 @@ def _parse_date(raw: str, adapter: BankAdapterConfig) -> date:
         ) from None
 
 
+def _split_summary_rows(
+    body: list[list[str]], adapter: BankAdapterConfig
+) -> tuple[list[list[str]], StatementBalance | None]:
+    """Separate declared balance-summary rows from transaction rows.
+
+    Returns the remaining transaction rows and the extracted balance. When the
+    declaration names no ``balance_summary``, every row stays a transaction row
+    and the balance is ``None``.
+    """
+    if not adapter.balance_summary:
+        return body, None
+
+    labels = {
+        label.strip().casefold(): role
+        for role, label in adapter.balance_summary.items()
+    }
+    values: dict[str, Decimal] = {}
+    transaction_rows: list[list[str]] = []
+    for row in body:
+        matched_index: int | None = None
+        for index, cell in enumerate(row):
+            if cell.strip().casefold() in labels:
+                matched_index = index
+                break
+        if matched_index is None:
+            transaction_rows.append(row)
+            continue
+        role = labels[row[matched_index].strip().casefold()]
+        value_cell = next(
+            (cell for cell in row[matched_index + 1 :] if cell.strip()), None
+        )
+        if value_cell is None:
+            raise AdapterExecutionError(
+                f"balance summary label for {role!r} has no value",
+                bank_id=adapter.bank_id,
+                config_field="balance_summary",
+            )
+        try:
+            values[role] = parse_amount(value_cell, adapter.number_format)
+        except AdapterExecutionError as exc:
+            exc.bind_context(bank_id=adapter.bank_id, config_field="number_format")
+            raise
+
+    return transaction_rows, StatementBalance(
+        opening_balance=values.get("opening_balance"),
+        closing_balance=values.get("closing_balance"),
+        debit_total=values.get("debit_total"),
+        credit_total=values.get("credit_total"),
+    )
+
+
 def _transactions_from_rows(
     rows: list[list[str]], adapter: BankAdapterConfig
-) -> tuple[ParsedTransaction, ...]:
+) -> tuple[tuple[ParsedTransaction, ...], StatementBalance | None]:
     if not rows:
         raise AdapterExecutionError(
             "statement contains no rows",
@@ -124,6 +191,7 @@ def _transactions_from_rows(
         )
 
     header, body = rows[0], rows[1:]
+    body, balance = _split_summary_rows(body, adapter)
     date_index = _column_index(header, adapter.column_mapping["date"], adapter)
     amount_index = _column_index(header, adapter.column_mapping["amount"], adapter)
     counterparty_header = adapter.column_mapping.get("counterparty")
@@ -168,7 +236,7 @@ def _transactions_from_rows(
                 counterparty=counterparty or None,
             )
         )
-    return tuple(transactions)
+    return tuple(transactions), balance
 
 
 def _check_password_reference(
@@ -258,7 +326,9 @@ def interpret(
 
     signal = sniff_magic(data)
     try:
-        transactions = _transactions_for_signal(data, adapter, signal, depth=0)
+        transactions, balance = _transactions_for_signal(
+            data, adapter, signal, depth=0
+        )
     except (AdapterExecutionError, AdapterRoutingError) as exc:
         exc.bind_context(bank_id=adapter.bank_id)
         raise
@@ -270,13 +340,14 @@ def interpret(
             row_count=len(transactions),
         ),
         transactions=transactions,
+        balance=balance,
     )
 
 
 def _transactions_for_signal(
     data: bytes, adapter: BankAdapterConfig, signal: MagicSignal, depth: int
-) -> tuple[ParsedTransaction, ...]:
-    """Parse ``data`` into transactions, following the declaration's formats."""
+) -> tuple[tuple[ParsedTransaction, ...], StatementBalance | None]:
+    """Parse ``data`` into transactions and optional balance summary."""
     if signal is MagicSignal.ZIP:
         if "zip" not in adapter.content_formats:
             raise AdapterExecutionError(
@@ -309,17 +380,22 @@ def _transactions_for_signal(
         # so it is parsed on its own. Concatenating the raw rows would make the
         # second member's header read as a transaction.
         transactions: list[ParsedTransaction] = []
+        member_balances: list[StatementBalance | None] = []
         for payload in payloads:
             try:
                 member_signal = sniff_magic(payload)
             except AdapterRoutingError as exc:
                 exc.bind_context(bank_id=adapter.bank_id)
                 raise
-            member = _transactions_for_signal(
+            member, member_balance = _transactions_for_signal(
                 payload, adapter, member_signal, depth + 1
             )
             transactions.extend(member)
-        return tuple(transactions)
+            member_balances.append(member_balance)
+        # Statement-level totals cannot be combined across separate statements;
+        # only a single-member archive carries a meaningful summary.
+        balance = member_balances[0] if len(member_balances) == 1 else None
+        return tuple(transactions), balance
 
     fmt: ContentFormat = SIGNAL_TO_FORMAT[signal]
     if fmt not in adapter.content_formats:

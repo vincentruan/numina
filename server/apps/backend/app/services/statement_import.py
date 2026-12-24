@@ -14,6 +14,7 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -39,6 +40,9 @@ from apps.backend.app.services.statement_fingerprint import (
 from apps.backend.app.utils.snowflake import next_id
 from packages.core.logging import get_logger
 
+if TYPE_CHECKING:
+    from apps.backend.app.services.bank_statement.interpreter import ParsedStatement
+
 logger = get_logger(__name__)
 
 TARGET_MODEL = "statement_transaction"
@@ -52,6 +56,9 @@ class BalanceResult:
     balanced: bool
     computed: Decimal | None
     deviation: Decimal | None
+    credit_total: Decimal | None = None
+    debit_total: Decimal | None = None
+    reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,9 @@ class Statement:
     transactions: list[dict]
     statement_date: object = None
     local_path: str | Path | None = None
+    currency: str | None = None
+    credit_total: object = None
+    debit_total: object = None
 
 
 def _coerce_statement(value: Statement | dict) -> Statement:
@@ -110,6 +120,42 @@ def _coerce_statement(value: Statement | dict) -> Statement:
         transactions=list(value.get("transactions") or []),
         statement_date=value.get("statement_date"),
         local_path=value.get("local_path"),
+        currency=value.get("currency"),
+        credit_total=value.get("credit_total"),
+        debit_total=value.get("debit_total"),
+    )
+
+
+def statement_from_parsed(
+    parsed: "ParsedStatement",
+    *,
+    source_filename: str,
+    file_hash: str,
+    bank: str,
+    statement_date: object = None,
+    currency: str | None = None,
+) -> Statement:
+    """Map a declarative adapter result into the shape the gate consumes."""
+    balance = parsed.balance
+    return Statement(
+        source_filename=source_filename,
+        file_hash=file_hash,
+        bank=bank,
+        opening_balance=balance.opening_balance if balance else None,
+        closing_balance=balance.closing_balance if balance else None,
+        transactions=[
+            {
+                "posting_date": transaction.date,
+                "amount": transaction.amount,
+                "counterparty": transaction.counterparty,
+                "currency": currency,
+            }
+            for transaction in parsed.transactions
+        ],
+        statement_date=statement_date,
+        currency=currency,
+        credit_total=balance.credit_total if balance else None,
+        debit_total=balance.debit_total if balance else None,
     )
 
 
@@ -144,50 +190,100 @@ def is_active(preference: StatementImportPreference | None) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _is_missing_balance(value: object) -> bool:
+    if value is None:
+        return True
+    return isinstance(value, str) and not value.strip()
+
+
 def validate_balance(
     opening_balance: Decimal | str,
     transactions: list[dict],
     closing_balance: Decimal | str,
+    *,
+    credit_total: object = None,
+    debit_total: object = None,
 ) -> BalanceResult:
-    """Check ``opening + sum(amounts) == closing`` exactly, with no rounding.
+    """Check ``opening + credit - debit == closing`` exactly, with no rounding.
 
-    Amounts are signed, so the sum of the rows is the net movement and no
-    separate income/expense split is needed. Malformed, non-finite, or
-    unrepresentably large input is not reconcilable: it returns a failed
-    result with None deviations so the statement goes to isolation instead of
-    crashing the caller.
+    Amounts are signed: credits are positive rows and debits are the absolute
+    value of negative rows. When the statement declares its own debit/credit
+    totals they must match the row-derived totals, otherwise the statement is
+    not reconcilable. Malformed, non-finite, or unrepresentably large input is
+    not reconcilable: it returns a failed result with a reason code so the
+    statement goes to isolation instead of crashing the caller.
     """
+    if _is_missing_balance(opening_balance) or _is_missing_balance(closing_balance):
+        return BalanceResult(False, None, None, reason="missing_balance")
     try:
         opening = parse_decimal(opening_balance)
         closing = parse_decimal(closing_balance)
-        amounts = [
-            parse_decimal(tx["amount"])
-            if isinstance(tx, dict) and "amount" in tx
-            else None
-            for tx in transactions
-        ]
+        declared_credit = None if credit_total is None else parse_decimal(credit_total)
+        declared_debit = None if debit_total is None else parse_decimal(debit_total)
+        amounts: list[Decimal] = []
+        for tx in transactions:
+            if not isinstance(tx, dict) or "amount" not in tx:
+                return BalanceResult(False, None, None, reason="malformed")
+            amounts.append(parse_decimal(tx["amount"]))
     except ValueError:
-        return BalanceResult(False, None, None)
-    if any(amount is None for amount in amounts):
-        return BalanceResult(False, None, None)
+        return BalanceResult(False, None, None, reason="malformed")
+
+    derived_credit = sum((a for a in amounts if a > 0), Decimal("0"))
+    derived_debit = sum((-a for a in amounts if a < 0), Decimal("0"))
+    totals_mismatch = (
+        declared_credit is not None and declared_credit != derived_credit
+    ) or (declared_debit is not None and declared_debit != derived_debit)
+
     # Align decimal places without rounding (common scale = finest scale
     # present), then compare exactly. This rejects sub-cent imbalances while
     # accepting equal values written with different trailing zeros.
-    decimals = [opening, closing, *(a for a in amounts if a is not None)]
+    decimals = [opening, closing, derived_credit, derived_debit]
     try:
-        scale = max(-v.as_tuple().exponent for v in decimals)
+        scale = max(-int(v.as_tuple().exponent) for v in decimals)
         quantum = Decimal(1).scaleb(-scale)
         opening = opening.quantize(quantum)
         closing = closing.quantize(quantum)
-        computed = opening + sum(
-            (a.quantize(quantum) for a in amounts if a is not None), Decimal("0")
-        )
+        credit = derived_credit.quantize(quantum)
+        debit = derived_debit.quantize(quantum)
     except InvalidOperation:
         # Exponents beyond the decimal context (e.g. ``1e50``) are not
         # reconcilable money; route them to isolation rather than 500.
-        return BalanceResult(False, None, None)
+        return BalanceResult(False, None, None, reason="malformed")
+
+    computed = opening + credit - debit
     deviation = computed - closing
-    return BalanceResult(deviation == 0, computed, deviation)
+    if totals_mismatch:
+        return BalanceResult(
+            False, computed, deviation, derived_credit, derived_debit, "totals_mismatch"
+        )
+    balanced = deviation == 0
+    reason = "balanced" if balanced else "unbalanced"
+    return BalanceResult(
+        balanced, computed, deviation, derived_credit, derived_debit, reason
+    )
+
+
+def _statement_currency(stmt: Statement, transactions: list[dict]) -> str:
+    """Settlement currency of the statement (explicit, unique row, else CNY)."""
+    if stmt.currency and stmt.currency.strip():
+        return stmt.currency.strip().upper()
+    currencies = {
+        str(tx.get("currency")).strip().upper()
+        for tx in transactions
+        if isinstance(tx, dict) and tx.get("currency")
+    }
+    if len(currencies) == 1:
+        return next(iter(currencies))
+    return "CNY"
+
+
+def _has_foreign_currency(transactions: list[dict], statement_currency: str) -> bool:
+    for tx in transactions:
+        if not isinstance(tx, dict) or not tx.get("currency"):
+            continue
+        if str(tx["currency"]).strip().upper() != statement_currency:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -303,14 +399,19 @@ def _isolation_diagnostic(
     closing: Decimal | None,
     computed: Decimal | None,
     deviation: Decimal | None,
+    *,
+    reason: str = "unbalanced",
+    currency: str | None = None,
 ) -> str:
-    """Non-identifying balance deltas only — never statement rows."""
+    """Non-identifying balance deltas, reason and currency — never statement rows."""
     return json.dumps(
         {
             "opening_balance": str(opening) if opening is not None else None,
             "closing_balance": str(closing) if closing is not None else None,
             "computed_balance": str(computed) if computed is not None else None,
             "deviation": str(deviation) if deviation is not None else None,
+            "reason": reason,
+            "currency": currency,
         },
         ensure_ascii=False,
     )
@@ -332,6 +433,7 @@ def _stage_isolation_review(
     computed: Decimal | None,
     deviation: Decimal | None,
     reason: str = "unbalanced",
+    currency: str | None = None,
 ) -> dict:
     """Write a non-identifying isolation review and return the stage result."""
     opening_dec = _safe_decimal(opening)
@@ -357,7 +459,14 @@ def _stage_isolation_review(
         opening_balance=opening_dec,
         closing_balance=closing_dec,
         computed_balance=computed,
-        diagnostic=_isolation_diagnostic(opening_dec, closing_dec, computed, deviation),
+        diagnostic=_isolation_diagnostic(
+            opening_dec,
+            closing_dec,
+            computed,
+            deviation,
+            reason=reason,
+            currency=currency,
+        ),
         status="open",
     )
     db.add(review)
@@ -391,16 +500,51 @@ def stage_statement(
     opening = stmt.opening_balance
     closing = stmt.closing_balance
     transactions = stmt.transactions
-    if opening is not None and closing is not None:
-        balance = validate_balance(opening, transactions, closing)
-        computed, deviation = balance.computed, balance.deviation
-        balanced = balance.balanced
-    else:
-        balanced, computed, deviation = False, None, None
+    currency = _statement_currency(stmt, transactions)
+    balance = validate_balance(
+        opening,
+        transactions,
+        closing,
+        credit_total=stmt.credit_total,
+        debit_total=stmt.debit_total,
+    )
+    computed, deviation = balance.computed, balance.deviation
 
-    if not balanced:
+    if balance.reason in {"missing_balance", "malformed"}:
         return _stage_isolation_review(
-            db, family_id, stmt, opening, closing, computed, deviation
+            db,
+            family_id,
+            stmt,
+            opening,
+            closing,
+            computed,
+            deviation,
+            reason=balance.reason,
+            currency=currency,
+        )
+    if _has_foreign_currency(transactions, currency):
+        return _stage_isolation_review(
+            db,
+            family_id,
+            stmt,
+            opening,
+            closing,
+            None,
+            None,
+            reason="foreign_currency",
+            currency=currency,
+        )
+    if not balance.balanced:
+        return _stage_isolation_review(
+            db,
+            family_id,
+            stmt,
+            opening,
+            closing,
+            computed,
+            deviation,
+            reason=balance.reason,
+            currency=currency,
         )
 
     items = []
@@ -421,6 +565,7 @@ def stage_statement(
             computed,
             deviation,
             reason="malformed",
+            currency=currency,
         )
     _mark_duplicates(db, family_id, items)
 
@@ -574,5 +719,6 @@ __all__ = [
     "is_active",
     "minimize_transaction_for_model",
     "stage_statement",
+    "statement_from_parsed",
     "validate_balance",
 ]

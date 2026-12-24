@@ -122,3 +122,32 @@ class TestLoadRegistry:
                     column_mapping={"date": "Date", "amount": "Amount", "bogus": "X"}
                 )
             )
+
+
+class TestBalanceSummaryConfig:
+    def test_accepts_known_balance_roles(self):
+        config = BankAdapterConfig.model_validate(
+            config_dict(
+                balance_summary={
+                    "opening_balance": "Opening Balance",
+                    "closing_balance": "Closing Balance",
+                    "debit_total": "Debit Total",
+                    "credit_total": "Credit Total",
+                }
+            )
+        )
+
+        assert config.balance_summary is not None
+        assert config.balance_summary["opening_balance"] == "Opening Balance"
+
+    def test_rejects_unknown_balance_role(self):
+        with pytest.raises(ValidationError, match="balance_summary unknown roles"):
+            BankAdapterConfig.model_validate(
+                config_dict(balance_summary={"ending_balance": "Ending"})
+            )
+
+    def test_rejects_blank_balance_label(self):
+        with pytest.raises(ValidationError, match="must not be blank"):
+            BankAdapterConfig.model_validate(
+                config_dict(balance_summary={"opening_balance": "   "})
+            )
