@@ -11,6 +11,7 @@ payload carries only whitelisted fields, and the three cost tags are verbatim.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -304,10 +305,17 @@ def test_revocation_preserves_history_and_stops_new_rows(packages_db):
 
 
 def test_consent_code_has_no_mailbox_import():
-    banned = ("imaplib", "poplib", "aioimaplib", "imapclient")
+    banned = frozenset(("imaplib", "poplib", "aioimaplib", "imapclient"))
     for source in CONSENT_SOURCES:
         paths = [source] if source.is_file() else list(source.rglob("*.py"))
         for path in paths:
-            text = path.read_text(encoding="utf-8")
-            for name in banned:
-                assert f"import {name}" not in text, f"{name} imported in {path}"
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = (alias.name.split(".")[0] for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = (node.module.split(".")[0],)
+                else:
+                    continue
+                for name in names:
+                    assert name not in banned, f"{name} imported in {path}"

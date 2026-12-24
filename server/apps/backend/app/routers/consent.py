@@ -107,6 +107,8 @@ def _raise_for(exc: Exception) -> NoReturn:
         raise AppError(ErrorCode.CONSENT_SCOPE_INVALID, details=str(exc)) from exc
     if isinstance(exc, ConsentCryptoError):
         raise AppError(ErrorCode.CONSENT_ENCRYPTION_KEY_NOT_CONFIGURED) from exc
+    if isinstance(exc, ConsentError):
+        raise AppError(ErrorCode.CONSENT_SCOPE_INVALID, details=str(exc)) from exc
     raise AppError(ErrorCode.CONSENT_LEASE_NOT_FOUND) from exc
 
 

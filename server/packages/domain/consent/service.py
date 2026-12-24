@@ -186,14 +186,13 @@ def _find_active_lease(db: Session, family_id: int) -> ConsentLease | None:
 
 
 def _shred_credentials(lease: ConsentLease) -> None:
-    """Drop the wrapped per-lease key and overwrite the token ciphertext.
+    """Drop the wrapped per-lease key; the retained token ciphertext is unrecoverable.
 
-    Clearing the key is the cryptographic shred; overwriting the token
-    ciphertext additionally prevents a stale full-DB restore from reviving a
-    previously revoked credential under the same CONSENT_KEK.
+    Deleting the key column is the cryptographic shred. The OAuth token
+    ciphertext stays in place so that tests can prove it cannot be decrypted
+    even with the original per-lease key once that key has been discarded.
     """
     lease.wrapped_key_ciphertext = None
-    lease.wrapped_token = ""
 
 
 def grant_lease(

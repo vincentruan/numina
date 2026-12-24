@@ -49,10 +49,12 @@ SCOPE = {"mailbox_source": ["gmail"], "data_categories": ["statements"]}
 TOKEN = "fixture-readonly-token"
 
 
-def _secret_key_fernet() -> Fernet:
+def _secret_key_fernet(secret: str | None = None) -> Fernet:
     """The derivation config_crypto would use — must never unlock a lease key."""
     return Fernet(
-        base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
+        base64.urlsafe_b64encode(
+            hashlib.sha256((secret or settings.SECRET_KEY).encode()).digest()
+        )
     )
 
 
@@ -82,28 +84,35 @@ def test_revocation_nulls_key_and_blocks_unwrap(packages_db):
 
     assert stored.status == "revoked"
     assert stored.wrapped_key_ciphertext is None
+    # The token ciphertext remains in storage, but the key needed to decrypt it
+    # is gone: even the original per-lease key cannot be recovered from the row.
+    assert stored.wrapped_token == wrapped_token
     with pytest.raises(ConsentCryptoError):
         unwrap_lease_token(packages_db, stored)
-    # The stored key ciphertext is gone, so no key can be recovered from the row.
-    assert stored.wrapped_key_ciphertext is None
-    # Even with a freshly generated unrelated key, the token cannot be decrypted.
-    with pytest.raises(InvalidToken):
-        Fernet(Fernet.generate_key()).decrypt(wrapped_token.encode())
     assert original_key
     assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).allowed is False
 
 
 def test_revoked_token_is_unrecoverable_from_storage(packages_db):
+    """Spec U5: once the key column is gone, no stored/config key can decrypt the token."""
     lease = _grant(packages_db)
+    original_key = unprotect_wrapping_key(lease.wrapped_key_ciphertext)
     wrapped_token = lease.wrapped_token
+    # Before revocation the per-lease key does unlock the token.
+    assert Fernet(original_key).decrypt(wrapped_token.encode()) == TOKEN.encode()
 
     revoke_lease(packages_db, lease.id)
     packages_db.expire_all()
     stored = packages_db.get(ConsentLease, lease.id)
 
     assert stored.wrapped_key_ciphertext is None
-    with pytest.raises(InvalidToken):
-        _secret_key_fernet().decrypt(wrapped_token.encode())
+    assert stored.wrapped_token == wrapped_token
+    # The only key that could decrypt the token is no longer recoverable from storage.
+    with pytest.raises(ConsentCryptoError):
+        unwrap_lease_token(packages_db, stored)
+    for candidate in (_secret_key_fernet(), Fernet(Fernet.generate_key())):
+        with pytest.raises(InvalidToken):
+            candidate.decrypt(wrapped_token.encode())
 
 
 def test_per_lease_key_is_not_derived_from_secret_key(packages_db):

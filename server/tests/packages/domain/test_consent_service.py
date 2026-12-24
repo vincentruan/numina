@@ -137,6 +137,7 @@ def test_gate_denies_when_granted_dimension_missing(packages_db):
 def test_grant_replaces_active_lease_and_shreds_previous(packages_db):
     first = _grant(packages_db)
     first_key_ciphertext = first.wrapped_key_ciphertext
+    first_token = first.wrapped_token
 
     second = _grant(packages_db, user_id=USER_ID + 1)
 
@@ -151,7 +152,7 @@ def test_grant_replaces_active_lease_and_shreds_previous(packages_db):
     packages_db.refresh(first)
     assert first.status == "revoked"
     assert first.wrapped_key_ciphertext is None
-    assert first.wrapped_token == ""
+    assert first.wrapped_token == first_token
     assert second.wrapped_key_ciphertext != first_key_ciphertext
 
 

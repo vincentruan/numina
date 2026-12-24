@@ -156,7 +156,7 @@ def test_revoke_marks_lease_revoked(client, auth_headers):
             db.query(ConsentLease).filter(ConsentLease.id == int(lease["id"])).first()
         )
         assert after.wrapped_key_ciphertext is None
-        assert after.wrapped_token == ""
+        assert after.wrapped_token == before.wrapped_token
     finally:
         db.close()
     assert (
@@ -232,6 +232,16 @@ def test_revoke_after_expiry_keeps_expired_status(client, auth_headers):
     assert resp.json()["code"] == "CONSENT_REQUIRED"
     status = client.get("/api/v1/consent", headers=auth_headers).json()["data"]
     assert status["lease"]["status"] == "expired"
+
+
+def test_grant_rejects_past_expires_at_as_400(client, auth_headers):
+    from datetime import UTC, datetime, timedelta
+
+    expires_at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    resp = _grant(client, auth_headers, expires_at=expires_at)
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "CONSENT_SCOPE_INVALID"
 
 
 def test_grant_rejects_malformed_scope(client, auth_headers):

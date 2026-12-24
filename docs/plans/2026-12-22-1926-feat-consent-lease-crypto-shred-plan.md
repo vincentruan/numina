@@ -327,7 +327,7 @@ U1 → U2 → U3 → U4 → U5 → U6. U1 creates the schema and settings shared
   - `server/apps/backend/alembic/env.py` (modify)
   - `server/apps/backend/alembic/versions/<rev>_add_consent_lease_tables.py` (create)
   - `server/packages/core/settings.py` (modify)
-  - `server/tests/packages/db/test_consent_lease_model.py` (create)
+  - `server/tests/packages/db/models/test_consent_lease_model.py` (create)
   - `server/tests/backend/conftest.py` (modify — set test `CONSENT_KEK`, import the three consent models so `Base.metadata.create_all()` creates their tables)
   - `server/tests/conftest.py` (modify — set test `CONSENT_KEK` before settings import)
 - **Approach:**
@@ -345,7 +345,7 @@ U1 → U2 → U3 → U4 → U5 → U6. U1 creates the schema and settings shared
   - Missing `CONSENT_KEK` fails fast in `ENVIRONMENT=production` and never falls back to `SECRET_KEY`.
   - Inserting a second `status='active'` lease for the same family violates `uq_consent_leases_family_active`; after the first is set to `expired` or `revoked` a new active lease inserts cleanly.
   - `export_family_data(db, family_id)` payload contains no `wrapped_key_ciphertext` and no `wrapped_token` (A7).
-- **Verification:** Models registered in `Base.metadata`, Alembic upgrade succeeds on both fresh and existing DB, and `uv run pytest tests/packages/db/test_consent_lease_model.py` passes.
+- **Verification:** Models registered in `Base.metadata`, Alembic upgrade succeeds on both fresh and existing DB, and `uv run pytest tests/packages/db/models/test_consent_lease_model.py` passes.
 
 ### U2. Consent domain service: grant, gate, audit, minimal payload
 
@@ -497,7 +497,7 @@ Wave A is offline/fixture verification only: no live mailbox, no real IMAP conne
 | Gate | Command | Pass criterion |
 |------|---------|----------------|
 | Domain unit + privacy lifecycle | `cd server && uv run pytest tests/packages/domain/test_consent_service.py tests/packages/domain/test_consent_shred.py tests/packages/domain/test_consent_privacy_lifecycle.py -v` | All pass, zero disk artifacts |
-| DB/model tests | `cd server && uv run pytest tests/packages/db/test_consent_lease_model.py -v` | All pass |
+| DB/model tests | `cd server && uv run pytest tests/packages/db/models/test_consent_lease_model.py -v` | All pass |
 | Router tests | `cd server && uv run pytest tests/backend/test_consent_router.py -v` | All pass, no 307, IDs as str |
 | Expiry sweep tests | `cd server && uv run pytest tests/scheduler_worker/test_consent_expire_job.py -v` | All pass |
 | Backup exclusion | `cd server && uv run pytest tests/packages/domain/test_backup_export.py -v` | Payload contains no consent credential columns |
