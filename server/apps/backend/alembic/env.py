@@ -58,6 +58,11 @@ from packages.db.models import (
 )
 from packages.db.models.ai_task import AITask
 from packages.db.models.asset_snapshot import AssetSnapshot
+from packages.db.models.consent_lease import (
+    ConsentAuditEvent,
+    ConsentLease,
+    ConsentStatementRecord,
+)
 from packages.db.models.currency import Currency
 from packages.db.models.device_session import DeviceSession
 from packages.db.models.exchange_rate import ExchangeRate

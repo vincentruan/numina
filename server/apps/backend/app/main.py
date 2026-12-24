@@ -134,6 +134,7 @@ from apps.backend.app.routers import child_wishes as child_wishes_router
 from apps.backend.app.routers import children as children_router
 from apps.backend.app.routers import chores as chores_router
 from apps.backend.app.routers import coins as coins_router
+from apps.backend.app.routers import consent as consent_router
 from apps.backend.app.routers import currencies as currencies_router
 from apps.backend.app.routers import device as device_router
 from apps.backend.app.routers import expense_categories as expense_categories_router
@@ -620,6 +621,7 @@ app.include_router(family.router, prefix="/api/v1")
 app.include_router(export_router.router, prefix="/api/v1")
 app.include_router(import_router.router, prefix="/api/v1")
 app.include_router(import_report_router.router, prefix="/api/v1")
+app.include_router(consent_router.router, prefix="/api/v1")
 app.include_router(wishes.router, prefix="/api/v1")
 app.include_router(currencies_router.router, prefix="/api/v1")
 app.include_router(activities_router.router, prefix="/api/v1")

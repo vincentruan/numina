@@ -276,3 +276,42 @@ class TestSecretHandling:
         payload = export_family_data(packages_db, FAMILY_ID)
 
         assert payload["ai_provider_configs"][0]["api_key_encrypted"] == "ENCRYPTED-KEY"
+
+    def test_consent_credentials_are_absent_from_backup(self, packages_db, family):
+        """A7 / Verification Contract: no consent credential columns in payload."""
+        from packages.db.models.consent_lease import (
+            ConsentLease,
+            ConsentStatementRecord,
+        )
+
+        lease = ConsentLease(
+            id=930001,
+            family_id=FAMILY_ID,
+            user_id=900002,
+            agreement_version="v1",
+            agreement_text_hash="a" * 64,
+            scope_json='{"mailbox_source": ["gmail"]}',
+            expires_at=date(2027, 1, 1),
+            status="active",
+            wrapped_key_ciphertext="ENCRYPTED-LEASE-KEY",
+            wrapped_token="ENCRYPTED-MAILBOX-TOKEN",
+        )
+        packages_db.add(lease)
+        packages_db.add(
+            ConsentStatementRecord(
+                family_id=FAMILY_ID,
+                lease_id=930001,
+                source_filename="statement.pdf",
+                file_hash_sha256="b" * 64,
+                cost_tag="生存成本：体面活着的底线",
+            )
+        )
+        packages_db.flush()
+
+        payload = export_family_data(packages_db, FAMILY_ID)
+        serialized = json.dumps(payload, ensure_ascii=False)
+
+        assert "wrapped_key_ciphertext" not in serialized
+        assert "wrapped_token" not in serialized
+        assert "ENCRYPTED-LEASE-KEY" not in serialized
+        assert "ENCRYPTED-MAILBOX-TOKEN" not in serialized

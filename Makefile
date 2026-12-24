@@ -419,6 +419,7 @@ setup-keys:
 	@echo "  ALTCHA_HMAC_KEY=$$($(OPENSSL) rand -hex 32)"
 	@echo "  AI_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "  STORAGE_ENCRYPTION_KEY=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+	@echo "  CONSENT_KEK=$$($(PYTHON) -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 	@echo "✓ 密钥生成完成"
 
 setup-env:
@@ -478,6 +479,16 @@ _validate-env:
 			sed -i.bak "s/^STORAGE_ENCRYPTION_KEY=.*/STORAGE_ENCRYPTION_KEY=$$STORAGE_ENCRYPTION_KEY/" .env; \
 		else \
 			echo "STORAGE_ENCRYPTION_KEY=$$STORAGE_ENCRYPTION_KEY" >> .env; \
+		fi; \
+		NEED_UPDATE=1; \
+	fi; \
+	if ! $(PYTHON) -c "from cryptography.fernet import Fernet; Fernet('$$(grep "^CONSENT_KEK=" .env 2>/dev/null | cut -d= -f2-)'.encode())" 2>/dev/null; then \
+		echo "⚠ CONSENT_KEK 无效或未配置（需要 Fernet 格式）"; \
+		CONSENT_KEK=$$($(PYTHON) -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"); \
+		if grep -q "^CONSENT_KEK=" .env; then \
+			sed -i.bak "s/^CONSENT_KEK=.*/CONSENT_KEK=$$CONSENT_KEK/" .env; \
+		else \
+			echo "CONSENT_KEK=$$CONSENT_KEK" >> .env; \
 		fi; \
 		NEED_UPDATE=1; \
 	fi; \
