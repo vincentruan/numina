@@ -8,6 +8,7 @@ outputs, and unconfigured LLMs all leave those transactions unclassified
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable
 from typing import Any
@@ -87,7 +88,7 @@ def _record_block(
         family_id=family_id,
         event_type="consent.statement_llm_blocked",
         lease_id=lease_id,
-        scope_json=reason,
+        scope_json=json.dumps({"blocked": True}, sort_keys=True),
     )
 
 

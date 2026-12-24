@@ -15,14 +15,13 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from apps.agent.core.backend_client import _extract_llm_error_info, classify_error_type
-from apps.agent.schemas.policy import CapabilityPolicy
 from apps.agent.services.orchestrator import _select_stream_run_provider
-from apps.agent.services.policy_guard import policy_guard
 from apps.agent.services.runtime.run_extras import (
     _create_lightweight_llm,
     _extract_text_from_content_blocks,
 )
 from packages.core.logging import get_logger
+from packages.core.statement_labels import MODEL_CANDIDATE_LABELS
 
 logger = get_logger(__name__)
 
@@ -34,7 +33,6 @@ _SYSTEM_PROMPT = (
     "不确定时输出 未知。不要输出解释、markdown 或额外字段。"
 )
 
-_ALLOWED_LABELS = frozenset({"生存", "投资", "浪费", "未知"})
 
 
 def _parse_response(content: str, count: int) -> list[dict[str, Any]]:
@@ -58,7 +56,7 @@ def _parse_response(content: str, count: int) -> list[dict[str, Any]]:
             return []
         label = entry.get("label")
         confidence = entry.get("confidence")
-        if not isinstance(label, str) or label not in _ALLOWED_LABELS:
+        if not isinstance(label, str) or label not in MODEL_CANDIDATE_LABELS:
             return []
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
             return []
@@ -105,15 +103,6 @@ async def classify_with_family_llm(
         ai_config = await client.get_family_ai_config()
     except Exception:
         logger.warning("statement classify config lookup failed", exc_info=True)
-        return []
-
-    policy = CapabilityPolicy(
-        ai_enabled=ai_config.get("ai_enabled", True),
-        allowed_capabilities=ai_config.get("allowed_capabilities", []),
-        admin_only_capabilities=ai_config.get("admin_only_capabilities", []),
-        member_role=ai_config.get("member_role", "member"),
-    )
-    if not policy_guard.check(policy, "statement/classify").allowed:
         return []
 
     providers = [

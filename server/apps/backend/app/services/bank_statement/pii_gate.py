@@ -134,11 +134,6 @@ class PIIRedactor:
                 if projected is not None and projected in (exact, signless_exact):
                     hits.add("exact_amount")
                     break
-            bucket_value = item.get("amount_bucket", "")
-            for token in re.findall(r"(?<![\d_])(\d+(?:\.\d+)?)(?![\d_])", bucket_value):
-                if _decimal_or_none(token) == signless_exact:
-                    hits.add("exact_amount")
-                    break
 
 
 pii_redactor = PIIRedactor()

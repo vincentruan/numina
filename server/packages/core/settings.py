@@ -315,12 +315,6 @@ elif not settings.ALTCHA_HMAC_KEY:
     settings.ALTCHA_HMAC_KEY = secrets.token_urlsafe(32)
     logger.warning("ALTCHA_HMAC_KEY 未配置，已自动生成随机密钥（仅限开发环境）。")
 
-if not settings.STATEMENT_MERCHANT_TOKEN_KEY:
-    settings.STATEMENT_MERCHANT_TOKEN_KEY = secrets.token_urlsafe(32)
-    logger.warning(
-        "STATEMENT_MERCHANT_TOKEN_KEY 未配置，已自动生成随机密钥（仅限开发环境）。"
-    )
-
 # CORS production validation - must configure specific domains
 if settings.ENVIRONMENT == "production" and settings.CORS_ORIGINS == ["*"]:
     raise RuntimeError(

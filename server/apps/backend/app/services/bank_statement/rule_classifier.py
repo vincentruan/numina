@@ -58,7 +58,7 @@ class KeywordRuleClassifier:
                 ("生存", 0.85),
                 ("浪费", 0.75),
             )
-            if any(keyword in text for keyword in _KEYWORDS_by_token(token))
+            if any(keyword in text for keyword in _keywords_by_token(token))
         ]
         if len(matched) == 1:
             token, confidence = matched[0]
@@ -67,7 +67,7 @@ class KeywordRuleClassifier:
         return RulePrediction("未知", 0.0)
 
 
-def _KEYWORDS_by_token(token: str) -> tuple[str, ...]:
+def _keywords_by_token(token: str) -> tuple[str, ...]:
     for name, keywords in _KEYWORDS:
         if name == token:
             return keywords

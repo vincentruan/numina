@@ -7,9 +7,6 @@ from typing import Any, cast
 from sqlalchemy.orm import Session
 
 from apps.backend.app.models.ai_provider_config import AIProviderConfig
-from apps.backend.app.services.bank_statement.classification import (
-    classify_transactions,
-)
 from apps.backend.app.services.statement_zero_disk import (
     AsyncAgentClient,
     _run_agent_call,
@@ -63,7 +60,6 @@ def make_model_caller(
 
 
 __all__ = [
-    "classify_transactions",
     "has_configured_llm",
     "make_model_caller",
 ]

@@ -27,6 +27,17 @@ VALID_PAYLOAD = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _clear_rate_limits():
+    import apps.agent.routers.statement_classify as router_mod
+
+    router_mod._family_windows.clear()
+    router_mod._user_windows.clear()
+    yield
+    router_mod._family_windows.clear()
+    router_mod._user_windows.clear()
+
+
 @pytest.fixture()
 def client():
     return TestClient(app)
@@ -189,30 +200,6 @@ class TestStatementClassify:
         assert resp.json()["results"] == []
         backend.report_circuit_event.assert_awaited_once()
 
-    def test_policy_guard_blocks_disabled_family(self, client):
-        backend = MagicMock()
-        backend.get_family_ai_config = AsyncMock(
-            return_value={"ai_enabled": False, "providers": [{"config_id": "42"}]}
-        )
-        llm = MagicMock()
-        llm.ainvoke = AsyncMock()
-        with (
-            patch(
-                "apps.agent.routers.statement_classify.BackendClient",
-                return_value=backend,
-            ),
-            patch(
-                "apps.agent.services.statement_classify._create_lightweight_llm",
-                return_value=llm,
-            ),
-        ):
-            resp = client.post(
-                "/statement/classify", json=VALID_PAYLOAD, headers=HEADERS
-            )
-        assert resp.status_code == 200
-        assert resp.json()["results"] == []
-        llm.ainvoke.assert_not_awaited()
-
     def test_fenced_json_response_parsed(self, client):
         backend = MagicMock()
         backend.get_family_ai_config = AsyncMock(
@@ -357,3 +344,54 @@ class TestStatementClassify:
     def test_auth_missing_token_rejected(self, client):
         resp = client.post("/statement/classify", json=VALID_PAYLOAD)
         assert resp.status_code in (401, 422)
+
+    def test_rate_limit_per_family_and_user(self, client):
+        import apps.agent.routers.statement_classify as router_mod
+
+        router_mod._family_windows.clear()
+        router_mod._user_windows.clear()
+        backend = MagicMock()
+        backend.get_family_ai_config = AsyncMock(return_value={"providers": []})
+        with patch(
+            "apps.agent.routers.statement_classify.BackendClient",
+            return_value=backend,
+        ):
+            statuses = [
+                client.post("/statement/classify", json=VALID_PAYLOAD, headers=HEADERS).status_code
+                for _ in range(router_mod._RATE_LIMIT_MAX_REQUESTS + 1)
+            ]
+        assert statuses[: router_mod._RATE_LIMIT_MAX_REQUESTS] == [200] * router_mod._RATE_LIMIT_MAX_REQUESTS
+        assert statuses[-1] == 429
+        other_family = "8100999"
+        other_headers = {
+            "X-Family-Id": other_family,
+            "X-Agent-Token": create_agent_token(other_family),
+            "X-User-Id": "other-user",
+        }
+        with patch(
+            "apps.agent.routers.statement_classify.BackendClient",
+            return_value=backend,
+        ):
+            assert (
+                client.post(
+                    "/statement/classify", json=VALID_PAYLOAD, headers=other_headers
+                ).status_code
+                == 200
+            )
+        router_mod._family_windows.clear()
+        router_mod._user_windows.clear()
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {**VALID_PAYLOAD, "counterparty": "星巴克咖啡"},
+            {**VALID_PAYLOAD, "transactions": [{"merchant_token": "4111111111111111", "amount_bucket": "out_50_200", "month": "2026-11"}]},
+            {**VALID_PAYLOAD, "transactions": [{"merchant_token": "mt_" + "a" * 33, "amount_bucket": "out_50_200", "month": "2026-11"}]},
+            {**VALID_PAYLOAD, "transactions": [{"merchant_token": "mt_abcdef", "amount_bucket": "58.40", "month": "2026-11"}]},
+            {**VALID_PAYLOAD, "transactions": [{"merchant_token": "mt_abcdef", "amount_bucket": "out_50_200", "month": "2026-13"}]},
+            {**VALID_PAYLOAD, "candidate_labels": ["生存成本：体面活着的底线", "投资", "浪费", "未知"]},
+        ],
+    )
+    def test_adversarial_closed_payload_rejected(self, client, payload):
+        resp = client.post("/statement/classify", json=payload, headers=HEADERS)
+        assert resp.status_code == 422

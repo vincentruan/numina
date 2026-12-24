@@ -16,8 +16,9 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from packages.core.settings import settings
+from packages.core.statement_labels import MODEL_SHORT_LABELS
 
-MODEL_LABELS: tuple[str, ...] = ("生存", "投资", "浪费", "未知")
+MODEL_LABELS = MODEL_SHORT_LABELS
 
 PAYLOAD_TOP_LEVEL_KEYS = frozenset({"transactions", "candidate_labels"})
 PAYLOAD_TRANSACTION_KEYS = frozenset({"merchant_token", "amount_bucket", "month"})

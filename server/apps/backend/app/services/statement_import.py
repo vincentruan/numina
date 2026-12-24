@@ -572,35 +572,45 @@ def _stage_isolation_review(
     }
 
 
-def _will_stage_balance(
-    stmt: Statement, transactions: list[dict]
-) -> BalanceResult:
-    """Return the balance/currency decision that ``stage_statement`` will apply."""
-    currency = _statement_currency(stmt, transactions)
-    balance = validate_balance(
-        stmt.opening_balance,
+def _will_stage_balance(data: StatementData) -> bool:
+    """Mirror ``stage_statement``'s balance/currency/candidate decision on ``data``."""
+    transactions = list(data.transactions)
+    currency = _statement_currency(
+        Statement(
+            source_filename=data.source_filename,
+            file_hash=data.file_hash,
+            bank=data.bank,
+            opening_balance=data.opening_balance,
+            closing_balance=data.closing_balance,
+            transactions=transactions,
+            statement_date=data.statement_date,
+            currency=None,
+        ),
         transactions,
-        stmt.closing_balance,
-        credit_total=stmt.credit_total,
-        debit_total=stmt.debit_total,
     )
-    if balance.reason in (
-        StatementIsolationReason.MISSING_BALANCE,
-        StatementIsolationReason.MALFORMED,
-    ):
-        return balance
-    if _has_foreign_currency(transactions, currency):
-        return BalanceResult(
-            False, None, None, reason=StatementIsolationReason.FOREIGN_CURRENCY
-        )
-    return balance
+    balance = validate_balance(
+        data.opening_balance,
+        transactions,
+        data.closing_balance,
+    )
+    if not balance.balanced or _has_foreign_currency(transactions, currency):
+        return False
+    try:
+        for transaction in transactions:
+            enriched = dict(transaction)
+            enriched["bank"] = data.bank
+            if not str(enriched.get("currency") or "").strip():
+                enriched["currency"] = currency
+            _build_candidate(enriched)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
 
 
 def _prepare_classification(
     db: Session,
     family_id: int,
     user_id: int,
-    stmt: Statement,
     lease_gate: LeaseGateResult,
     *,
     agent_client: AsyncAgentClient | None = None,
@@ -611,15 +621,17 @@ def _prepare_classification(
     immediately before the DB savepoint. Unbalanced statements never reach the
     model; neither do families without a configured provider.
     """
-    from apps.backend.app.services.bank_statement.model_client import (
+    from apps.backend.app.services.bank_statement.classification import (
         classify_transactions,
+    )
+    from apps.backend.app.services.bank_statement.model_client import (
         has_configured_llm,
         make_model_caller,
     )
 
     def _prepare(data: StatementData) -> StatementData:
         transactions = list(data.transactions)
-        if not _will_stage_balance(stmt, transactions).balanced:
+        if not _will_stage_balance(data):
             return data
         if not revalidate_gate(db, lease_gate):
             return data
@@ -632,7 +644,10 @@ def _prepare_classification(
             outcomes = classify_transactions(
                 transactions,
                 family_id=family_id,
-                gate=PrivacyGate.enable(consent_granted=True),
+                gate=PrivacyGate(
+                    enabled=bool(preference.enabled),
+                    consent_granted=bool(preference.consented_at and preference.revoked_at is None),
+                ),
                 has_configured_llm=True,
                 call_model=make_model_caller(family_id, user_id, agent_client=agent_client),
                 db=db,
@@ -868,7 +883,6 @@ def collect_and_stage(
                     db,
                     family_id,
                     user_id,
-                    stmt,
                     lease_gate,
                     agent_client=agent_client,
                 ),

@@ -343,6 +343,7 @@ update this section and add adversarial test cases to `numina-sim-test` Area 11.
 8. **Agent-layer rate limiting.** All external AI endpoints must have
    per-family + per-user rate limits. Until a centralized limiter exists, add
    in-memory sliding windows in `runs_stream.py` / `sse_gateway.py`.
+8a. **Privacy-minimal statement classification endpoint (`POST /statement/classify`).** Service-auth only; accepts a closed Pydantic allowlist (`extra="forbid"` + strict `^mt_[a-z]{1,32}$`, bucket enum, `YYYY-MM`, fixed short-label vocabulary) with per-family + per-user in-memory sliding-window rate limits. Server-side fail-closed PII gate and `policy_guard` scope remain on backend/scheduler path. Adversarial cases live in `server/tests/agent/unit/test_statement_classify.py` and `.claude/skills/numina-sim-test/test-cases/groups/g1-adult-stable/area11-ai-security-adversarial.md` (C11.26).
 9. **No new AI path without security review.** When adding a new runner,
    router, skill, or MCP tool, update this section and add adversarial test
    cases to `numina-sim-test` Area 11.

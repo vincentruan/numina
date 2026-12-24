@@ -1,5 +1,6 @@
 """Tests for rule-first classification and the privacy-minimal LLM fallback."""
 
+import json
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
@@ -141,6 +142,7 @@ class TestClassification:
         )
         assert len(events) == 1
         assert "4111111111111111" not in repr(events[0].__dict__)
+        assert json.loads(events[0].scope_json) == {"blocked": True}
 
     def test_gate_exception_fails_closed_and_audits(self, db):
         calls = []
