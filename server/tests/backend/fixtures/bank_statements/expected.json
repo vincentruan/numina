@@ -1,0 +1,102 @@
+{
+  "sample_bank.csv": {
+    "bank_id": "sample_bank",
+    "transactions": [
+      {
+        "amount": "-12.50",
+        "counterparty": "Coffee Shop",
+        "date": "2026-01-02"
+      },
+      {
+        "amount": "3250.00",
+        "counterparty": "Salary",
+        "date": "2026-01-05"
+      },
+      {
+        "amount": "-89.99",
+        "counterparty": "Book Store",
+        "date": "2026-01-09"
+      }
+    ]
+  },
+  "sample_bank.pdf": {
+    "bank_id": "sample_bank",
+    "transactions": [
+      {
+        "amount": "-12.50",
+        "counterparty": "Coffee Shop",
+        "date": "2026-01-02"
+      },
+      {
+        "amount": "3250.00",
+        "counterparty": "Salary",
+        "date": "2026-01-05"
+      },
+      {
+        "amount": "-89.99",
+        "counterparty": "Book Store",
+        "date": "2026-01-09"
+      }
+    ]
+  },
+  "sample_pdf_twin_a.pdf": {
+    "bank_id": "sample_pdf_twin_a",
+    "transactions": [
+      {
+        "amount": "-15.00",
+        "counterparty": "Twin A Purchase",
+        "date": "2026-02-01"
+      },
+      {
+        "amount": "500.00",
+        "counterparty": "Twin A Refund",
+        "date": "2026-02-04"
+      }
+    ]
+  },
+  "sample_pdf_twin_b.pdf": {
+    "bank_id": "sample_pdf_twin_b",
+    "transactions": [
+      {
+        "amount": "-15.00",
+        "counterparty": "Twin A Purchase",
+        "date": "2026-02-01"
+      },
+      {
+        "amount": "500.00",
+        "counterparty": "Twin A Refund",
+        "date": "2026-02-04"
+      }
+    ]
+  },
+  "sample_xlsx_bank.xlsx": {
+    "bank_id": "sample_xlsx_bank",
+    "transactions": [
+      {
+        "amount": "-7.25",
+        "counterparty": "Bakery",
+        "date": "2026-01-03"
+      },
+      {
+        "amount": "120.00",
+        "counterparty": "Transfer In",
+        "date": "2026-01-11"
+      }
+    ]
+  },
+  "sample_zip_bank.zip": {
+    "bank_id": "sample_zip_bank",
+    "transactions": [
+      {
+        "amount": "-42.10",
+        "counterparty": "Grocer",
+        "date": "2026-01-02"
+      },
+      {
+        "amount": "1000.00",
+        "counterparty": "Refund",
+        "date": "2026-01-15"
+      }
+    ]
+  }
+}
