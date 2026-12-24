@@ -3451,6 +3451,7 @@ export default {
     isolationAbove: '计算余额比期末多 {amount}',
     isolationBelow: '计算余额比期末少 {amount}',
     isolationExact: '计算余额与期末一致',
+    isolationExactTotalsMismatch: '计算余额与期末一致，但账单声明合计与明细不一致',
     isolationNoDeviation: '差异不可计算',
     isolationReasonUnbalanced: '借贷合计与期末余额不平',
     isolationReasonTotalsMismatch: '账单声明合计与明细不一致',

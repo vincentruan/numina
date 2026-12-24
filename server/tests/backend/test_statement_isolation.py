@@ -295,3 +295,100 @@ class TestIsolationDeviationAndDismiss:
         after = _body(client.get(ISOLATION, headers=auth_headers))
 
         assert [item["status"] for item in after] == ["open", "dismissed"]
+
+
+    def test_non_numeric_review_id_is_not_found(self, client, auth_headers):
+        resp = client.patch(
+            f"{ISOLATION}/not-an-id",
+            headers=auth_headers,
+            json={"status": "dismissed"},
+        )
+
+        assert resp.status_code == 404
+
+    def test_invalid_dismiss_status_is_rejected(self, client, auth_headers, db):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        stage_statement(db, me["family_id"], me["id"], golden_unbalanced_statement())
+        db.commit()
+        review_id = _body(client.get(ISOLATION, headers=auth_headers))[0]["id"]
+
+        resp = client.patch(
+            f"{ISOLATION}/{review_id}",
+            headers=auth_headers,
+            json={"status": "open"},
+        )
+
+        assert resp.status_code == 422
+
+
+class TestIsolationReasonAndExactDirection:
+    def test_totals_mismatch_with_zero_deviation_reports_exact_direction(
+        self, client, auth_headers, db
+    ):
+        from decimal import Decimal
+
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        statement = golden_balanced_statement()
+        statement["credit_total"] = Decimal("1.00")
+        stage_statement(db, me["family_id"], me["id"], statement)
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "totals_mismatch"
+        assert items[0]["deviation"] == "0.00"
+        assert items[0]["deviation_direction"] == "exact"
+
+    def test_legacy_review_without_diagnostic_reason_gets_truthful_default(
+        self, client, auth_headers, db
+    ):
+        import json
+
+        from apps.backend.app.models.statement_import import (
+            StatementIsolationReview,
+        )
+
+        me = _me(client, auth_headers)
+        db.add(
+            StatementIsolationReview(
+                family_id=me["family_id"],
+                source_filename="legacy.pdf",
+                file_hash="c" * 64,
+                opening_balance=None,
+                closing_balance=None,
+                computed_balance=None,
+                diagnostic=json.dumps({"deviation": None}),
+                status="open",
+            )
+        )
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "missing_balance"
+
+    def test_foreign_currency_diagnostic_carries_no_statement_rows(
+        self, client, auth_headers, db
+    ):
+        me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
+        statement = golden_unbalanced_statement()
+        statement["currency"] = "CNY"
+        statement["transactions"] = [
+            dict(tx, currency="USD") for tx in statement["transactions"]
+        ]
+        stage_statement(db, me["family_id"], me["id"], statement)
+        db.commit()
+
+        items = _body(client.get(ISOLATION, headers=auth_headers))
+
+        assert items[0]["reason"] == "foreign_currency"
+        serialized = str(items[0])
+        assert "星巴克" not in serialized
+        assert "美团" not in serialized

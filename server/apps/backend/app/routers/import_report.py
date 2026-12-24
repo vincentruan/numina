@@ -457,8 +457,9 @@ class IsolationReviewItem(SnowflakeBase):
     closing_balance: str | None = None
     computed_balance: str | None = None
     deviation: str | None = None
-    deviation_direction: Literal["above", "below"] | None = None
+    deviation_direction: Literal["above", "below", "exact"] | None = None
     currency: str | None = None
+    reason: str | None = None
     diagnostic: dict | None = None
     status: str
     created_at: str
@@ -1091,7 +1092,9 @@ def update_statement_preference(
     return _preference_response(preference)
 
 
-def _deviation_direction(deviation: str | None) -> Literal["above", "below"] | None:
+def _deviation_direction(
+    deviation: str | None,
+) -> Literal["above", "below", "exact"] | None:
     if deviation is None:
         return None
     try:
@@ -1102,7 +1105,19 @@ def _deviation_direction(deviation: str | None) -> Literal["above", "below"] | N
         return "above"
     if value < 0:
         return "below"
-    return None
+    return "exact"
+
+
+def _isolation_reason(
+    review: StatementIsolationReview, diagnostic: dict | None
+) -> str:
+    """Reason for this review, defaulting legacy rows to a truthful fallback."""
+    reason = diagnostic.get("reason") if diagnostic else None
+    if reason:
+        return str(reason)
+    if review.opening_balance is None or review.closing_balance is None:
+        return "missing_balance"
+    return "unbalanced"
 
 
 def _isolation_item(review: StatementIsolationReview) -> IsolationReviewItem:
@@ -1123,6 +1138,7 @@ def _isolation_item(review: StatementIsolationReview) -> IsolationReviewItem:
         deviation=str(deviation) if deviation is not None else None,
         deviation_direction=_deviation_direction(deviation),
         currency=str(currency) if currency is not None else None,
+        reason=_isolation_reason(review, diagnostic),
         diagnostic=diagnostic,
         status=review.status,
         created_at=review.created_at.isoformat() if review.created_at else "",
@@ -1180,7 +1196,21 @@ def dismiss_isolation_review(
         raise AppError(ErrorCode.STATEMENT_ISOLATION_NOT_FOUND)
     if review.status != "open":
         raise AppError(ErrorCode.STATEMENT_ISOLATION_ALREADY_CLOSED)
-    review.status = payload.status
+    updated = (
+        db.query(StatementIsolationReview)
+        .filter(
+            StatementIsolationReview.id == review.id,
+            StatementIsolationReview.family_id == current_user.family_id,
+            StatementIsolationReview.status == "open",
+        )
+        .update(
+            {StatementIsolationReview.status: payload.status},
+            synchronize_session=False,
+        )
+    )
+    if updated == 0:
+        db.rollback()
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_ALREADY_CLOSED)
     db.commit()
     db.refresh(review)
     return _isolation_item(review)

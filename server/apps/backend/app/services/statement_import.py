@@ -12,7 +12,8 @@ temporary path (when a future collector provides one) is destroyed.
 import json
 import uuid
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, Overflow
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -49,6 +50,17 @@ TARGET_MODEL = "statement_transaction"
 SOURCE_FORMAT = "statement"
 
 
+class StatementIsolationReason(StrEnum):
+    """Reason codes recorded on an isolation review diagnostic."""
+
+    BALANCED = "balanced"
+    UNBALANCED = "unbalanced"
+    MISSING_BALANCE = "missing_balance"
+    TOTALS_MISMATCH = "totals_mismatch"
+    FOREIGN_CURRENCY = "foreign_currency"
+    MALFORMED = "malformed"
+
+
 @dataclass(frozen=True)
 class BalanceResult:
     """Exact reconciliation outcome — no cent rounding or tolerance."""
@@ -58,7 +70,7 @@ class BalanceResult:
     deviation: Decimal | None
     credit_total: Decimal | None = None
     debit_total: Decimal | None = None
-    reason: str = ""
+    reason: StatementIsolationReason | str = ""
 
 
 @dataclass(frozen=True)
@@ -148,7 +160,7 @@ def statement_from_parsed(
                 "posting_date": transaction.date,
                 "amount": transaction.amount,
                 "counterparty": transaction.counterparty,
-                "currency": currency,
+                "currency": transaction.currency or currency,
             }
             for transaction in parsed.transactions
         ],
@@ -214,7 +226,9 @@ def validate_balance(
     statement goes to isolation instead of crashing the caller.
     """
     if _is_missing_balance(opening_balance) or _is_missing_balance(closing_balance):
-        return BalanceResult(False, None, None, reason="missing_balance")
+        return BalanceResult(
+            False, None, None, reason=StatementIsolationReason.MISSING_BALANCE
+        )
     try:
         opening = parse_decimal(opening_balance)
         closing = parse_decimal(closing_balance)
@@ -223,48 +237,73 @@ def validate_balance(
         amounts: list[Decimal] = []
         for tx in transactions:
             if not isinstance(tx, dict) or "amount" not in tx:
-                return BalanceResult(False, None, None, reason="malformed")
+                return BalanceResult(
+                    False, None, None, reason=StatementIsolationReason.MALFORMED
+                )
             amounts.append(parse_decimal(tx["amount"]))
     except ValueError:
-        return BalanceResult(False, None, None, reason="malformed")
+        return BalanceResult(
+            False, None, None, reason=StatementIsolationReason.MALFORMED
+        )
 
-    derived_credit = sum((a for a in amounts if a > 0), Decimal("0"))
-    derived_debit = sum((-a for a in amounts if a < 0), Decimal("0"))
-    totals_mismatch = (
-        declared_credit is not None and declared_credit != derived_credit
-    ) or (declared_debit is not None and declared_debit != derived_debit)
-
-    # Align decimal places without rounding (common scale = finest scale
-    # present), then compare exactly. This rejects sub-cent imbalances while
-    # accepting equal values written with different trailing zeros.
-    decimals = [opening, closing, derived_credit, derived_debit]
     try:
+        derived_credit = sum((a for a in amounts if a > 0), Decimal("0"))
+        derived_debit = sum((-a for a in amounts if a < 0), Decimal("0"))
+        totals_mismatch = (
+            declared_credit is not None and declared_credit != derived_credit
+        ) or (declared_debit is not None and declared_debit != derived_debit)
+
+        # Align decimal places without rounding (common scale = finest scale
+        # present), then compare exactly. This rejects sub-cent imbalances while
+        # accepting equal values written with different trailing zeros.
+        decimals = [opening, closing, derived_credit, derived_debit]
         scale = max(-int(v.as_tuple().exponent) for v in decimals)
         quantum = Decimal(1).scaleb(-scale)
         opening = opening.quantize(quantum)
         closing = closing.quantize(quantum)
         credit = derived_credit.quantize(quantum)
         debit = derived_debit.quantize(quantum)
-    except InvalidOperation:
+        computed = opening + credit - debit
+        deviation = computed - closing
+    except (InvalidOperation, Overflow):
         # Exponents beyond the decimal context (e.g. ``1e50``) are not
         # reconcilable money; route them to isolation rather than 500.
-        return BalanceResult(False, None, None, reason="malformed")
+        return BalanceResult(
+            False, None, None, reason=StatementIsolationReason.MALFORMED
+        )
 
-    computed = opening + credit - debit
-    deviation = computed - closing
     if totals_mismatch:
         return BalanceResult(
-            False, computed, deviation, derived_credit, derived_debit, "totals_mismatch"
+            balanced=False,
+            computed=computed,
+            deviation=deviation,
+            credit_total=derived_credit,
+            debit_total=derived_debit,
+            reason=StatementIsolationReason.TOTALS_MISMATCH,
         )
     balanced = deviation == 0
-    reason = "balanced" if balanced else "unbalanced"
+    reason = (
+        StatementIsolationReason.BALANCED
+        if balanced
+        else StatementIsolationReason.UNBALANCED
+    )
     return BalanceResult(
-        balanced, computed, deviation, derived_credit, derived_debit, reason
+        balanced=balanced,
+        computed=computed,
+        deviation=deviation,
+        credit_total=derived_credit,
+        debit_total=derived_debit,
+        reason=reason,
     )
 
 
-def _statement_currency(stmt: Statement, transactions: list[dict]) -> str:
-    """Settlement currency of the statement (explicit, unique row, else CNY)."""
+def _statement_currency(stmt: Statement, transactions: list[dict]) -> str | None:
+    """Settlement currency of the statement.
+
+    Explicit declaration wins; otherwise a single row currency; rows carrying no
+    currency at all fall back to CNY. Mixed row currencies with no explicit
+    settlement currency return ``None`` because no currency is truthful.
+    """
     if stmt.currency and stmt.currency.strip():
         return stmt.currency.strip().upper()
     currencies = {
@@ -274,13 +313,19 @@ def _statement_currency(stmt: Statement, transactions: list[dict]) -> str:
     }
     if len(currencies) == 1:
         return next(iter(currencies))
-    return "CNY"
+    if not currencies:
+        return "CNY"
+    return None
 
 
-def _has_foreign_currency(transactions: list[dict], statement_currency: str) -> bool:
+def _has_foreign_currency(
+    transactions: list[dict], statement_currency: str | None
+) -> bool:
     for tx in transactions:
         if not isinstance(tx, dict) or not tx.get("currency"):
             continue
+        if statement_currency is None:
+            return True
         if str(tx["currency"]).strip().upper() != statement_currency:
             return True
     return False
@@ -294,8 +339,9 @@ def _has_foreign_currency(transactions: list[dict], statement_currency: str) -> 
 def collect_statement() -> Statement:
     """Wave A collection: a golden fixture, never a mailbox.
 
-    Real IMAP collection lives in a separate workspace. The return shape is
-    what a real collector would produce.
+    Real IMAP collection lives in a separate workspace; it maps its declarative
+    ``ParsedStatement`` through ``statement_from_parsed`` and returns the same
+    shape a real collector produces.
     """
     from apps.backend.app.services.statement_fixtures import (
         golden_balanced_statement,
@@ -430,9 +476,10 @@ def _stage_isolation_review(
     statement: Statement,
     opening: object,
     closing: object,
+    *,
     computed: Decimal | None,
     deviation: Decimal | None,
-    reason: str = "unbalanced",
+    reason: StatementIsolationReason | str = StatementIsolationReason.UNBALANCED,
     currency: str | None = None,
 ) -> dict:
     """Write a non-identifying isolation review and return the stage result."""
@@ -509,41 +556,30 @@ def stage_statement(
         debit_total=stmt.debit_total,
     )
     computed, deviation = balance.computed, balance.deviation
-
-    if balance.reason in {"missing_balance", "malformed"}:
-        return _stage_isolation_review(
-            db,
-            family_id,
-            stmt,
-            opening,
-            closing,
-            computed,
-            deviation,
-            reason=balance.reason,
-            currency=currency,
-        )
-    if _has_foreign_currency(transactions, currency):
-        return _stage_isolation_review(
-            db,
-            family_id,
-            stmt,
-            opening,
-            closing,
+    reason: StatementIsolationReason | str = balance.reason
+    if balance.reason in (
+        StatementIsolationReason.MISSING_BALANCE,
+        StatementIsolationReason.MALFORMED,
+    ):
+        pass
+    elif _has_foreign_currency(transactions, currency):
+        reason, computed, deviation = (
+            StatementIsolationReason.FOREIGN_CURRENCY,
             None,
             None,
-            reason="foreign_currency",
-            currency=currency,
         )
-    if not balance.balanced:
+    elif balance.balanced:
+        reason = StatementIsolationReason.BALANCED
+    if not balance.balanced or reason == StatementIsolationReason.FOREIGN_CURRENCY:
         return _stage_isolation_review(
             db,
             family_id,
             stmt,
             opening,
             closing,
-            computed,
-            deviation,
-            reason=balance.reason,
+            computed=computed,
+            deviation=deviation,
+            reason=reason,
             currency=currency,
         )
 
@@ -552,6 +588,8 @@ def stage_statement(
         for transaction in transactions:
             enriched = dict(transaction)
             enriched["bank"] = stmt.bank
+            if not str(enriched.get("currency") or "").strip():
+                enriched["currency"] = currency
             items.append(_build_candidate(enriched))
     except (KeyError, TypeError, ValueError):
         # A row we cannot normalize cannot be confirmed; hold the statement
@@ -562,9 +600,9 @@ def stage_statement(
             stmt,
             opening,
             closing,
-            computed,
-            deviation,
-            reason="malformed",
+            computed=computed,
+            deviation=deviation,
+            reason=StatementIsolationReason.MALFORMED,
             currency=currency,
         )
     _mark_duplicates(db, family_id, items)
@@ -707,6 +745,7 @@ __all__ = [
     "TARGET_MODEL",
     "SOURCE_FORMAT",
     "BalanceResult",
+    "StatementIsolationReason",
     "StageOutcome",
     "Statement",
     "candidate_fingerprint",

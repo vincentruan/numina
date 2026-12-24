@@ -11,13 +11,13 @@
       <van-loading v-if="isolationLoading" size="24px" />
       <van-cell-group v-else-if="isolationError" inset class="isolation-error">
         <span>{{ t('importReport.isolationLoadFailed') }}</span>
-        <van-button size="small" @click="loadIsolationReviews">{{ t('importReport.isolationRetry') }}</van-button>
+        <van-button @click="loadIsolationReviews">{{ t('importReport.isolationRetry') }}</van-button>
       </van-cell-group>
       <van-cell-group v-else inset>
         <div v-for="r in openIsolationReviews" :key="r.id" class="isolation-card">
           <div class="isolation-head">
             <span class="isolation-filename">{{ r.source_filename }}</span>
-            <van-button size="small" plain @click="handleDismissIsolation(r)">
+            <van-button plain @click="handleDismissIsolation(r)">
               {{ t('importReport.isolationDismiss') }}
             </van-button>
           </div>
@@ -298,7 +298,7 @@ async function loadIsolationReviews() {
 }
 
 function isolationReasonText(review: IsolationReviewItem): string {
-  const reason = typeof review.diagnostic?.reason === 'string' ? review.diagnostic.reason : ''
+  const reason = review.reason ?? ''
   const labels: Record<string, string> = {
     unbalanced: t('importReport.isolationReasonUnbalanced'),
     totals_mismatch: t('importReport.isolationReasonTotalsMismatch'),
@@ -318,7 +318,13 @@ function isolationDeviationText(review: IsolationReviewItem): string {
   if (review.deviation_direction === 'below') {
     return t('importReport.isolationBelow', { amount: magnitude })
   }
-  return t('importReport.isolationExact')
+  if (review.deviation_direction === 'exact') {
+    if (review.reason === 'totals_mismatch') {
+      return t('importReport.isolationExactTotalsMismatch')
+    }
+    return t('importReport.isolationExact')
+  }
+  return t('importReport.isolationNoDeviation')
 }
 
 async function handleDismissIsolation(review: IsolationReviewItem) {

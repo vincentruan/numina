@@ -155,9 +155,14 @@ class BankAdapterConfig(BaseModel):
         unknown = value.keys() - BALANCE_SUMMARY_FIELDS
         if unknown:
             raise ValueError(f"balance_summary unknown roles: {sorted(unknown)}")
+        seen: set[str] = set()
         for role, label in value.items():
-            if not label.strip():
+            normalized = label.strip().casefold()
+            if not normalized:
                 raise ValueError(f"balance_summary label for {role!r} must not be blank")
+            if normalized in seen:
+                raise ValueError(f"balance_summary duplicate label {label!r}")
+            seen.add(normalized)
         return value
 
     @model_validator(mode="before")

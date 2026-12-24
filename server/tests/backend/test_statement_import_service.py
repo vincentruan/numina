@@ -353,7 +353,7 @@ class TestBalanceGateInputRobustness:
         assert _drafts(db) == []
         assert db.query(StatementIsolationReview).count() == 1
 
-    @pytest.mark.parametrize("huge", ["1e30", "1e50", "-1e50"])
+    @pytest.mark.parametrize("huge", ["1e30", "1e50", "-1e50", "1e1000000"])
     def test_extreme_exponent_routes_to_isolation_not_crash(self, db, huge):
         """Exponents beyond the decimal context must not raise InvalidOperation."""
         result = validate_balance(huge, [{"amount": huge}], "0")
@@ -610,3 +610,120 @@ class TestBalanceInvariantExtension:
         assert item["posting_date"] == "2026-01-02"
         assert item["amount"] == "-12.50"
         assert item["bank"] == "sample_bank"
+
+
+class TestReviewFixes:
+    def test_extreme_exponent_overflow_is_isolated_not_raised(self, db):
+        result = validate_balance("0", [{"amount": "1e1000000"}], "0")
+
+        assert result.balanced is False
+        assert result.reason == "malformed"
+
+        _preference(db)
+        statement = golden_balanced_statement()
+        statement["transactions"] = [{"amount": "1e1000000", "counterparty": "X"}]
+        staged = stage_statement(db, FAMILY_ID, USER_ID, statement)
+        assert staged["staged"] is False
+        assert staged["reason"] == "malformed"
+
+    def test_statement_currency_used_for_candidates_without_row_currency(self, db):
+        _preference(db)
+        statement = golden_balanced_statement()
+        statement["currency"] = "USD"
+        statement["transactions"] = [
+            {k: v for k, v in tx.items() if k != "currency"}
+            for tx in statement["transactions"]
+        ]
+
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is True
+        items = _drafts(db)[0].get_parsed_items()
+        assert {item["currency"] for item in items} == {"USD"}
+
+    def test_statement_from_parsed_keeps_per_row_currency(self, db):
+        parsed = ParsedStatement(
+            source=StatementSource(
+                bank_id="sample_bank",
+                content_formats=("csv",),
+                magic_signal="csv",
+                row_count=1,
+            ),
+            transactions=(
+                ParsedTransaction(
+                    date=date(2026, 1, 2),
+                    amount=Decimal("-12.50"),
+                    counterparty="Coffee Shop",
+                    currency="USD",
+                ),
+            ),
+            balance=StatementBalance(
+                opening_balance=Decimal("100.00"),
+                closing_balance=Decimal("87.50"),
+            ),
+        )
+        statement = statement_from_parsed(
+            parsed,
+            source_filename="sample.csv",
+            file_hash="a" * 64,
+            bank="sample_bank",
+            currency="CNY",
+        )
+
+        _preference(db)
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is False
+        assert result["reason"] == "foreign_currency"
+
+    def test_mixed_row_currencies_without_statement_currency_report_no_currency(
+        self, db
+    ):
+        _preference(db)
+        statement = golden_balanced_statement()
+        statement["transactions"] = [
+            dict(statement["transactions"][0], currency="CNY"),
+            dict(statement["transactions"][1], currency="USD"),
+        ]
+
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is False
+        assert result["reason"] == "foreign_currency"
+        diagnostic = json.loads(db.query(StatementIsolationReview).one().diagnostic)
+        assert diagnostic["currency"] is None
+
+    def test_adapter_fixture_maps_through_statement_from_parsed(self, db):
+        from pathlib import Path as _Path
+
+        from apps.backend.app.services.bank_statement.gate import PrivacyGate
+        from apps.backend.app.services.bank_statement.interpreter import interpret
+        from apps.backend.app.services.bank_statement.registry import (
+            default_registry_dir,
+            load_registry,
+        )
+
+        fixtures = (
+            _Path(__file__).parent / "fixtures" / "bank_statements"
+        )
+        config = {
+            item.bank_id: item for item in load_registry(default_registry_dir())
+        }["sample_bank"]
+        parsed = interpret(
+            (fixtures / "sample_bank.csv").read_bytes(),
+            config,
+            gate=PrivacyGate.enable(consent_granted=True),
+        )
+        statement = statement_from_parsed(
+            parsed,
+            source_filename="sample_bank.csv",
+            file_hash="b" * 64,
+            bank=config.bank_id,
+            currency="CNY",
+        )
+
+        _preference(db)
+        result = stage_statement(db, FAMILY_ID, USER_ID, statement)
+
+        assert result["staged"] is True
+        assert result["item_count"] == 3

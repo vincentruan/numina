@@ -90,6 +90,13 @@ export async function rollbackImport(draftId: string): Promise<{ status: string;
   return resp.data
 }
 
+export type IsolationReason =
+  | 'unbalanced'
+  | 'totals_mismatch'
+  | 'missing_balance'
+  | 'foreign_currency'
+  | 'malformed'
+
 export interface IsolationReviewItem {
   id: string
   source_filename: string
@@ -100,10 +107,11 @@ export interface IsolationReviewItem {
   closing_balance: string | null
   computed_balance: string | null
   deviation: string | null
-  deviation_direction: 'above' | 'below' | null
+  deviation_direction: 'above' | 'below' | 'exact' | null
   currency: string | null
+  reason: IsolationReason | null
   diagnostic: Record<string, unknown> | null
-  status: string
+  status: 'open' | 'dismissed' | string
   created_at: string
 }
 

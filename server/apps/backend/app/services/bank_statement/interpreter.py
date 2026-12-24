@@ -44,6 +44,7 @@ class ParsedTransaction:
     date: date
     amount: Decimal
     counterparty: str | None = None
+    currency: str | None = None
 
 
 @dataclass(frozen=True)

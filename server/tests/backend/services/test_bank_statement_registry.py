@@ -151,3 +151,15 @@ class TestBalanceSummaryConfig:
             BankAdapterConfig.model_validate(
                 config_dict(balance_summary={"opening_balance": "   "})
             )
+
+
+    def test_rejects_duplicate_balance_labels(self):
+        with pytest.raises(ValidationError, match="duplicate label"):
+            BankAdapterConfig.model_validate(
+                config_dict(
+                    balance_summary={
+                        "opening_balance": "Balance",
+                        "closing_balance": "balance ",
+                    }
+                )
+            )

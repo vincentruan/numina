@@ -72,6 +72,7 @@ function makeReview(overrides: Record<string, unknown> = {}) {
     deviation: '-28.40',
     deviation_direction: 'below',
     currency: 'CNY',
+    reason: 'unbalanced',
     diagnostic: { reason: 'unbalanced', currency: 'CNY', deviation: '-28.40' },
     status: 'open',
     created_at: '2026-12-31T00:00:00Z',
@@ -151,6 +152,39 @@ describe('ImportReportPage isolation review section', () => {
     )
     expect(apiMocks.dismissIsolationReview).toHaveBeenCalledWith('1001')
     expect(wrapper.find('.isolation-card').exists()).toBe(false)
+  })
+
+  it('renders above, exact and unavailable deviation states and reason labels', async () => {
+    apiMocks.getIsolationReviews.mockResolvedValue([
+      makeReview({ id: '1', source_filename: 'above.pdf', deviation: '12.00', deviation_direction: 'above' }),
+      makeReview({
+        id: '2',
+        source_filename: 'exact.pdf',
+        deviation: '0.00',
+        deviation_direction: 'exact',
+        reason: 'totals_mismatch',
+        diagnostic: { reason: 'totals_mismatch' },
+      }),
+      makeReview({
+        id: '3',
+        source_filename: 'missing.pdf',
+        deviation: null,
+        deviation_direction: null,
+        reason: 'missing_balance',
+        diagnostic: { reason: 'missing_balance' },
+      }),
+    ])
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('above.pdf')
+    expect(text).toContain('importReport.isolationAbove')
+    expect(text).toContain('importReport.isolationExactTotalsMismatch')
+    expect(text).toContain('importReport.isolationReasonTotalsMismatch')
+    expect(text).toContain('importReport.isolationNoDeviation')
+    expect(text).toContain('importReport.isolationReasonMissingBalance')
   })
 
   it('shows a failure toast when dismissing fails', async () => {
