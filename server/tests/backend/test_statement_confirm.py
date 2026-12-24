@@ -1,14 +1,17 @@
 """Statement transaction confirm and rollback behaviour."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from apps.backend.app.constants.statement_tags import (
     COST_TAG_SURVIVAL,
     COST_TAG_WASTE,
+    CURRENT_CONSENT_VERSION,
 )
 from apps.backend.app.models.asset import Asset
 from apps.backend.app.models.category import Category
 from apps.backend.app.models.draft_import import DraftImport
+from apps.backend.app.models.statement_import import StatementImportPreference
 from apps.backend.app.models.statement_transaction import StatementTransaction
 
 CONFIRM = "/api/v1/import/confirm"
@@ -52,6 +55,19 @@ def _rows(db, family_id):
         .filter(StatementTransaction.family_id == family_id)
         .all()
     )
+
+
+def _grant_consent(db, family_id, user_id):
+    db.add(
+        StatementImportPreference(
+            family_id=family_id,
+            enabled=True,
+            consent_version=CURRENT_CONSENT_VERSION,
+            consented_at=datetime.now(UTC),
+            consented_by=user_id,
+        )
+    )
+    db.commit()
 
 
 class TestConfirmStatementTransaction:
@@ -142,6 +158,7 @@ class TestConfirmStatementTransaction:
 
     def test_cost_tags_are_stored_verbatim(self, client, auth_headers, db):
         me = _me(client, auth_headers)
+        _grant_consent(db, me["family_id"], me["id"])
 
         _confirm(
             client,

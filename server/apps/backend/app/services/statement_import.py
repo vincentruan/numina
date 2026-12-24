@@ -20,6 +20,9 @@ from sqlalchemy.orm import Session
 
 from apps.backend.app.constants.statement_tags import (
     CURRENT_CONSENT_VERSION,
+    extract_cost_tag_labels,
+    map_full_to_short,
+    normalize_cost_tag_input,
     validate_cost_tags,
 )
 from apps.backend.app.models.draft_import import DraftImport
@@ -228,6 +231,9 @@ def _destroy_statement_file(path: str | Path | None) -> None:
 
 def _build_candidate(transaction: dict) -> dict:
     """One preview candidate, with the amount kept exact as a string."""
+    cost_tag, cost_tag_scores = normalize_cost_tag_input(
+        transaction.get("cost_tag"), transaction.get("cost_tag_scores")
+    )
     return {
         "target_model": TARGET_MODEL,
         "temp_id": f"tmp_{uuid.uuid4().hex[:8]}",
@@ -237,7 +243,8 @@ def _build_candidate(transaction: dict) -> dict:
         "amount": normalize_amount(transaction["amount"]),
         "counterparty": str(transaction["counterparty"]),
         "currency": str(transaction.get("currency") or "CNY"),
-        "cost_tag": validate_cost_tags(transaction.get("cost_tag")),
+        "cost_tag": cost_tag,
+        "cost_tag_scores": cost_tag_scores,
         "notes": transaction.get("notes"),
         "is_duplicate": False,
     }
@@ -277,7 +284,8 @@ def minimize_transaction_for_model(transaction: dict) -> dict:
     """Only the fields a classifier needs — nothing that identifies a person.
 
     Account numbers, statement filenames, full notes, and message metadata
-    stay out.
+    stay out. Cost-tag information is projected to the closed short-token
+    vocabulary; priority, confidence, and soft scores never enter the payload.
 
     This is the AE6/R8 boundary helper: the classification cascade that calls
     it lives in an adjacent workspace, so there is no production caller on
@@ -289,7 +297,9 @@ def minimize_transaction_for_model(transaction: dict) -> dict:
         "amount": transaction.get("amount"),
         "counterparty": transaction.get("counterparty"),
         "currency": transaction.get("currency"),
-        "cost_tag_hint": validate_cost_tags(transaction.get("cost_tag")),
+        "cost_tag_hint": map_full_to_short(
+            validate_cost_tags(extract_cost_tag_labels(transaction.get("cost_tag")))
+        ),
     }
 
 
@@ -513,6 +523,9 @@ def confirm_statement_items(
     """
     created_ids: list[int] = []
     results: list[dict] = []
+    # The cost-tag dimension is produced only for families that opted in and
+    # hold a current consent; otherwise it writes zero tags (R8, R10, AE7).
+    cost_tag_active = is_active(get_preference(db, family_id))
     for item in items:
         temp_id = item.get("temp_id", "")
         name = item.get("name")
@@ -523,6 +536,12 @@ def confirm_statement_items(
             continue
         try:
             fingerprint = candidate_fingerprint(item)
+            if cost_tag_active:
+                cost_tag, cost_tag_scores = normalize_cost_tag_input(
+                    item.get("cost_tag"), item.get("cost_tag_scores")
+                )
+            else:
+                cost_tag, cost_tag_scores = [], None
             values = {
                 "id": next_id(),
                 "family_id": family_id,
@@ -533,8 +552,11 @@ def confirm_statement_items(
                 "currency": item.get("currency") or "CNY",
                 "counterparty": normalize_counterparty(item.get("counterparty") or ""),
                 "fingerprint": fingerprint,
-                "cost_tag": json.dumps(
-                    validate_cost_tags(item.get("cost_tag")), ensure_ascii=False
+                "cost_tag": json.dumps(cost_tag, ensure_ascii=False),
+                "cost_tag_scores": (
+                    json.dumps(cost_tag_scores, ensure_ascii=False)
+                    if cost_tag_scores is not None
+                    else None
                 ),
             }
         except (KeyError, TypeError, ValueError):

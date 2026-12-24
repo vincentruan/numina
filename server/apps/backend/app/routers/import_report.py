@@ -19,7 +19,7 @@ import httpx
 import pdfplumber
 import pymupdf
 from fastapi import APIRouter, Depends, File, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 
@@ -340,6 +340,49 @@ def _resolve_category_id(category_hint: str, db: Session) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+def _validate_cost_tag_priority(value: object) -> object:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("cost tag priority must be an integer")
+    return value
+
+
+def _validate_cost_tag_confidence(value: object) -> object:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("cost tag confidence must be a number")
+    return value
+
+
+def _validate_cost_tag_scores(value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("cost_tag_scores must be an object")
+    for key, score in value.items():
+        if not isinstance(key, str):
+            raise ValueError("cost_tag_scores keys must be strings")
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            raise ValueError("cost tag confidence must be a number")
+    return value
+
+
+class CostTagItem(BaseModel):
+    """One selected cost tag: verbatim label + priority + confidence."""
+
+    tag: str
+    priority: int
+    confidence: float
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _check_priority(cls, value: object) -> object:
+        return _validate_cost_tag_priority(value)
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _check_confidence(cls, value: object) -> object:
+        return _validate_cost_tag_confidence(value)
+
+
 class ImportPreviewItem(BaseModel):
     temp_id: str
     name: str
@@ -371,8 +414,14 @@ class ImportPreviewItem(BaseModel):
     posting_date: str | None = None  # YYYY-MM-DD
     amount: str | None = None  # signed decimal string: positive in, negative out
     counterparty: str | None = None
-    cost_tag: list[str] = Field(default_factory=list)
+    cost_tag: list[CostTagItem | str] = Field(default_factory=list)
+    cost_tag_scores: dict[str, float] | None = None
     is_duplicate: bool = False
+
+    @field_validator("cost_tag_scores", mode="before")
+    @classmethod
+    def _check_cost_tag_scores(cls, value: object) -> object:
+        return _validate_cost_tag_scores(value)
 
 
 class ImportPreview(BaseModel):
@@ -410,7 +459,13 @@ class ConfirmItem(BaseModel):
     posting_date: str | None = None
     amount: Decimal | None = None
     counterparty: str | None = None
-    cost_tag: list[str] = Field(default_factory=list)
+    cost_tag: list[CostTagItem | str] = Field(default_factory=list)
+    cost_tag_scores: dict[str, float] | None = None
+
+    @field_validator("cost_tag_scores", mode="before")
+    @classmethod
+    def _check_cost_tag_scores(cls, value: object) -> object:
+        return _validate_cost_tag_scores(value)
 
 
 class ConfirmRequest(BaseModel):
