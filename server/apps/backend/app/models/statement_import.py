@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -79,3 +80,15 @@ class StatementIsolationReview(Base):
     __table_args__ = (
         Index("ix_statement_isolation_family_created", "family_id", "created_at"),
     )
+
+    # --- JSON helper (diagnostic is Text, not a native JSON column) ---
+
+    def get_diagnostic(self) -> dict | None:
+        """Parse the non-identifying balance delta blob, or None if unusable."""
+        if not self.diagnostic:
+            return None
+        try:
+            parsed = json.loads(self.diagnostic)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        return parsed if isinstance(parsed, dict) else None

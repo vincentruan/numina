@@ -1510,27 +1510,24 @@ def _execute_statement_import(db: Session, family_id: int, owner: User) -> int:
     The consent gate lives in the service, so a family that has not opted in
     or has revoked consent produces no draft at all.
     """
-    from apps.backend.app.services.statement_import import collect_and_stage
+    from apps.backend.app.services.statement_import import (
+        collect_and_stage,
+        commit_stage_result,
+    )
 
-    result = collect_and_stage(db, family_id, owner.id)
-    staged = bool(result.get("staged"))
-    # An unbalanced statement still writes an isolation review, and the
-    # review is flushed, not committed. Commit it too — otherwise the
-    # session closes and the row the balance gate produced is lost.
-    if staged or result.get("isolation_review_id"):
-        db.commit()
-    if not staged:
+    outcome = commit_stage_result(db, collect_and_stage(db, family_id, owner.id))
+    if not outcome.staged:
         logger.info(
             "[scheduled-task] statement-import skipped family=%s reason=%s",
             family_id,
-            result.get("reason"),
+            outcome.reason,
         )
         return 0
 
     logger.info(
         "[scheduled-task] statement-import staged family=%s draft=%s",
         family_id,
-        result.get("draft_id"),
+        outcome.draft_id,
     )
     return 1
 

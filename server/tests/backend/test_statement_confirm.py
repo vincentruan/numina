@@ -288,7 +288,7 @@ class TestConfirmRegressions:
         assert item["status"] == "error"
         assert item["error"] == "流水字段无效"
 
-    def test_all_duplicate_draft_stays_pending_with_no_rollback_target(
+    def test_all_duplicate_draft_commits_with_no_rollback_target(
         self, client, auth_headers, db
     ):
         me = _me(client, auth_headers)
@@ -308,5 +308,30 @@ class TestConfirmRegressions:
 
         assert _body(resp)["items"][0]["status"] == "duplicate"
         db.refresh(draft)
-        assert draft.status == "pending"
+        assert draft.status == "committed"
         assert draft.get_committed_record_ids() == []
+
+    def test_foreign_family_draft_id_is_not_linked_to_the_row(
+        self, client, auth_headers, second_user_headers, db
+    ):
+        """A draft_id from another family must not become draft_import_id."""
+        other = _me(client, second_user_headers)
+        foreign_draft = DraftImport(
+            family_id=other["family_id"],
+            user_id=other["id"],
+            source_filename="other.pdf",
+            source_format="statement",
+            status="pending",
+        )
+        db.add(foreign_draft)
+        db.commit()
+        db.refresh(foreign_draft)
+        me = _me(client, auth_headers)
+
+        resp = _confirm(client, auth_headers, [_item()], draft_id=foreign_draft.id)
+
+        assert _body(resp)["items"][0]["status"] == "created"
+        row = _rows(db, me["family_id"])[0]
+        assert row.draft_import_id is None
+        db.refresh(foreign_draft)
+        assert foreign_draft.status == "pending"

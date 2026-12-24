@@ -22,10 +22,12 @@ from apps.backend.app.services.statement_fixtures import (
 )
 from apps.backend.app.services.statement_import import (
     TARGET_MODEL,
-    build_model_payload,
+    StageOutcome,
     collect_and_stage,
+    commit_stage_result,
     get_preference,
     is_active,
+    minimize_transaction_for_model,
     stage_statement,
     validate_balance,
 )
@@ -93,35 +95,50 @@ class TestConsentGate:
 class TestBalanceGate:
     def test_reconciling_statement_passes(self):
         statement = golden_balanced_statement()
-        balanced, computed, deviation = validate_balance(
+        result = validate_balance(
             statement["opening_balance"],
             statement["transactions"],
             statement["closing_balance"],
         )
 
-        assert balanced is True
-        assert computed == Decimal("-128.40")
-        assert deviation == Decimal("0.00")
+        assert result.balanced is True
+        assert result.computed == Decimal("-128.40")
+        assert result.deviation == Decimal("0.00")
 
     def test_unreconciled_statement_fails_with_deviation(self):
         statement = golden_unbalanced_statement()
-        balanced, computed, deviation = validate_balance(
+        result = validate_balance(
             statement["opening_balance"],
             statement["transactions"],
             statement["closing_balance"],
         )
 
-        assert balanced is False
-        assert computed == Decimal("-128.40")
-        assert deviation == Decimal("-28.40")
+        assert result.balanced is False
+        assert result.computed == Decimal("-128.40")
+        assert result.deviation == Decimal("-28.40")
+
+    def test_sub_cent_deviations_are_exact(self):
+        """KTD3: exact Decimal comparison with no cent rounding or tolerance."""
+        result = validate_balance("0.001", [{"amount": "-0.001"}], "0.00")
+        assert result.balanced is True
+        assert result.deviation == Decimal("0.000")
+
+        # A real sub-cent mismatch must never slip through the balance gate.
+        result = validate_balance("0.001", [{"amount": "0.000"}], "0.00")
+        assert result.balanced is False
+        assert result.deviation == Decimal("0.001")
+
+        result = validate_balance("0.00", [{"amount": "-0.001"}], "0.00")
+        assert result.balanced is False
+        assert result.deviation == Decimal("-0.001")
 
     def test_income_and_expense_net_out(self):
-        balanced, _, _ = validate_balance(
+        result = validate_balance(
             "1000.00",
             [{"amount": "200.00"}, {"amount": "-50.00"}],
             "1150.00",
         )
-        assert balanced is True
+        assert result.balanced is True
 
 
 class TestStaging:
@@ -260,7 +277,7 @@ class TestDuplicateMarking:
 
 class TestModelPayload:
     def test_payload_is_minimal(self):
-        payload = build_model_payload(
+        payload = minimize_transaction_for_model(
             {
                 "bank": "招商银行",
                 "posting_date": "2026-11-03",
@@ -301,12 +318,10 @@ class TestBalanceGateInputRobustness:
         ["not-a-number", "NaN", "Infinity", "-Infinity", None],
     )
     def test_malformed_transaction_amount_is_not_reconciled(self, bad_amount):
-        balanced, computed, deviation = validate_balance(
-            "0.00", [{"amount": bad_amount}], "0.00"
-        )
-        assert balanced is False
-        assert computed is None
-        assert deviation is None
+        result = validate_balance("0.00", [{"amount": bad_amount}], "0.00")
+        assert result.balanced is False
+        assert result.computed is None
+        assert result.deviation is None
 
     def test_malformed_balance_goes_to_isolation(self, db):
         _preference(db)
@@ -329,3 +344,119 @@ class TestBalanceGateInputRobustness:
         assert result["staged"] is False
         assert _drafts(db) == []
         assert db.query(StatementIsolationReview).count() == 1
+
+    @pytest.mark.parametrize("huge", ["1e30", "1e50", "-1e50"])
+    def test_extreme_exponent_routes_to_isolation_not_crash(self, db, huge):
+        """Exponents beyond the decimal context must not raise InvalidOperation."""
+        result = validate_balance(huge, [{"amount": huge}], "0")
+        assert result.balanced is False
+        assert result.computed is None
+
+        _preference(db)
+        statement = golden_balanced_statement()
+        statement["opening_balance"] = huge
+        staged = stage_statement(db, FAMILY_ID, USER_ID, statement)
+        assert staged["staged"] is False
+        assert _drafts(db) == []
+
+
+class TestDestroyStatementFile:
+    """R13/R14: a collected statement file never outlives its run."""
+
+    def test_temp_file_is_removed_after_staging(self, db, tmp_path, monkeypatch):
+        _preference(db)
+        path = tmp_path / "statement.pdf"
+        path.write_bytes(b"statement body")
+        statement = golden_balanced_statement()
+        statement["local_path"] = str(path)
+        monkeypatch.setattr(
+            "apps.backend.app.services.statement_import.collect_statement",
+            lambda: statement,
+        )
+
+        result = collect_and_stage(db, FAMILY_ID, USER_ID)
+
+        assert result["staged"] is True
+        assert not path.exists()
+
+    def test_temp_file_is_removed_even_when_staging_fails(
+        self, db, tmp_path, monkeypatch
+    ):
+        _preference(db)
+        path = tmp_path / "statement.pdf"
+        path.write_bytes(b"statement body")
+        statement = golden_balanced_statement()
+        statement["local_path"] = str(path)
+        monkeypatch.setattr(
+            "apps.backend.app.services.statement_import.collect_statement",
+            lambda: statement,
+        )
+
+        # Fail after collection, inside staging: the balance gate is the
+        # first thing stage_statement runs.
+        def _explode(*_args, **_kwargs):
+            raise RuntimeError("staging failed")
+
+        monkeypatch.setattr(
+            "apps.backend.app.services.statement_import.validate_balance", _explode
+        )
+
+        with pytest.raises(RuntimeError):
+            collect_and_stage(db, FAMILY_ID, USER_ID)
+
+        assert not path.exists()
+
+    def test_failed_destroy_is_not_silently_ignored(self, db, tmp_path, monkeypatch):
+        _preference(db)
+        statement = golden_balanced_statement()
+        statement["local_path"] = str(tmp_path / "statement.pdf")
+        monkeypatch.setattr(
+            "apps.backend.app.services.statement_import.collect_statement",
+            lambda: statement,
+        )
+
+        def _refuse(self, missing_ok=False):
+            raise OSError("device busy")
+
+        monkeypatch.setattr(type(tmp_path / "x"), "unlink", _refuse)
+
+        with pytest.raises(OSError):
+            collect_and_stage(db, FAMILY_ID, USER_ID)
+
+
+class TestCommitStageResult:
+    """The scheduler hands back a session; staging must not lose its rows."""
+
+    def test_commits_a_staged_draft(self, db):
+        _preference(db)
+        result = collect_and_stage(db, FAMILY_ID, USER_ID)
+
+        outcome = commit_stage_result(db, result)
+
+        assert outcome.staged is True
+        assert outcome.reason == "balanced"
+        assert outcome.draft_id == result["draft_id"]
+
+    def test_commits_an_isolation_review(self, db):
+        _preference(db)
+        statement = golden_unbalanced_statement()
+        from unittest.mock import patch
+
+        with patch(
+            "apps.backend.app.services.statement_import.collect_statement",
+            return_value=statement,
+        ):
+            result = collect_and_stage(db, FAMILY_ID, USER_ID)
+
+        outcome = commit_stage_result(db, result)
+
+        assert outcome.staged is False
+        assert outcome.isolation_review_id is not None
+        assert outcome.has_persisted_row is True
+
+    def test_not_enabled_stage_reports_no_persisted_row(self, db):
+        result = collect_and_stage(db, FAMILY_ID, USER_ID)
+
+        outcome = StageOutcome.from_result(result)
+
+        assert outcome.has_persisted_row is False

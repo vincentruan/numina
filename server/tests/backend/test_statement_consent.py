@@ -73,7 +73,7 @@ class TestPreferenceEndpoints:
         assert data["enabled"] is True
         assert data["consent_version"] == CURRENT_CONSENT_VERSION
         assert data["consented_at"] is not None
-        assert data["consented_by"] == str(me["id"])
+        assert data["consented_by_id"] == str(me["id"])
         assert data["revoked_at"] is None
 
     def test_enable_with_wrong_version_is_rejected(self, client, auth_headers):
@@ -160,13 +160,15 @@ class TestPreferenceRegressions:
         )
 
         data = _body(resp)
-        assert isinstance(data["consented_by"], str)
-        assert data["consented_by"] == str(me["id"])
+        assert isinstance(data["consented_by_id"], str)
+        assert data["consented_by_id"] == str(me["id"])
         raw = _json.loads(resp.text)
         payload = raw.get("data", raw)
-        assert isinstance(payload["consented_by"], str)
+        assert isinstance(payload["consented_by_id"], str)
 
-    def test_stale_consent_version_returns_localized_detail(self, client, auth_headers):
+    def test_stale_consent_version_returns_localized_message(
+        self, client, auth_headers
+    ):
         resp = client.put(
             PREFERENCE,
             headers=auth_headers,
@@ -175,4 +177,13 @@ class TestPreferenceRegressions:
 
         assert resp.status_code == 422
         body = resp.json()
-        assert "隐私协议" in str(body.get("details") or "")
+        assert body["code"] == "STATEMENT_CONSENT_VERSION_INVALID"
+        assert "隐私协议" in body["message"]
+        en = client.put(
+            PREFERENCE,
+            headers={**auth_headers, "Accept-Language": "en-US"},
+            json={"enabled": True, "consent_version": "obsolete"},
+        )
+        assert en.status_code == 422
+        assert "privacy agreement" in en.json()["message"].lower()
+        assert "隐私" not in en.text

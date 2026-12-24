@@ -10,7 +10,6 @@
 import csv
 import hashlib
 import io
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -20,18 +19,14 @@ import httpx
 import pdfplumber
 import pymupdf
 from fastapi import APIRouter, Depends, File, UploadFile
-from pydantic import BaseModel
-from sqlalchemy import case, insert
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.exc import IntegrityError
+from pydantic import BaseModel, Field
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from apps.backend.app.auth.deps import require_adult, require_owner
 from apps.backend.app.config import settings
 from apps.backend.app.constants.statement_tags import (
     CURRENT_CONSENT_VERSION,
-    validate_cost_tags,
 )
 from apps.backend.app.database import get_db
 from apps.backend.app.errors import AppError, ErrorCode
@@ -47,15 +42,10 @@ from apps.backend.app.models.statement_transaction import StatementTransaction
 from apps.backend.app.models.user import User
 from apps.backend.app.schemas.base import SnowflakeBase, coerce_money_str
 from apps.backend.app.services.agent_client import AgentClient
-from apps.backend.app.services.statement_fingerprint import (
-    compute_fingerprint,
-    normalize_amount,
-    normalize_bank,
-    normalize_counterparty,
-    normalize_posting_date,
+from apps.backend.app.services.statement_import import (
+    confirm_statement_items,
+    get_preference,
 )
-from apps.backend.app.services.statement_import import get_preference
-from apps.backend.app.utils.snowflake import next_id
 from packages.core.logging import get_logger
 
 router = APIRouter(prefix="/import", tags=["import"])
@@ -381,7 +371,7 @@ class ImportPreviewItem(BaseModel):
     posting_date: str | None = None  # YYYY-MM-DD
     amount: str | None = None  # signed decimal string: positive in, negative out
     counterparty: str | None = None
-    cost_tag: list[str] = []
+    cost_tag: list[str] = Field(default_factory=list)
     is_duplicate: bool = False
 
 
@@ -420,7 +410,7 @@ class ConfirmItem(BaseModel):
     posting_date: str | None = None
     amount: Decimal | None = None
     counterparty: str | None = None
-    cost_tag: list[str] = []
+    cost_tag: list[str] = Field(default_factory=list)
 
 
 class ConfirmRequest(BaseModel):
@@ -431,7 +421,7 @@ class ConfirmRequest(BaseModel):
 class ConfirmResultItem(BaseModel):
     temp_id: str
     status: str  # "created" | "updated" | "skipped" | "duplicate" | "error"
-    id: str | None = None
+    id: int | None = None  # serialized to str by EnvelopeResponse
     name: str | None = None
     error: str | None = None
 
@@ -447,7 +437,7 @@ class StatementPreferenceResponse(SnowflakeBase):
     enabled: bool = False
     consent_version: str | None = None
     consented_at: str | None = None
-    consented_by: str | None = None
+    consented_by_id: int | None = None
     revoked_at: str | None = None
 
 
@@ -478,40 +468,6 @@ class HistoryItem(BaseModel):
     item_count: int
     created_at: str
     can_rollback: bool = False
-
-
-def _insert_statement_transaction(db: Session, values: dict) -> bool:
-    """Insert one ledger row, ignoring a duplicate fingerprint.
-
-    ``ON CONFLICT DO NOTHING`` keeps the database's
-    ``UNIQUE(family_id, fingerprint)`` as the source of truth while letting
-    the rest of the batch continue when a row already exists. A savepoint
-    would achieve the same thing but interacts badly with the nested
-    transaction the test harness holds open.
-
-    Returns True when the row was inserted.
-    """
-    conflict_columns = ["family_id", "fingerprint"]
-    if db.get_bind().dialect.name == "postgresql":
-        statement = (
-            pg_insert(StatementTransaction)
-            .values(**values)
-            .on_conflict_do_nothing(index_elements=conflict_columns)
-        )
-    elif db.get_bind().dialect.name == "sqlite":
-        statement = (
-            sqlite_insert(StatementTransaction)
-            .values(**values)
-            .on_conflict_do_nothing(index_elements=conflict_columns)
-        )
-    else:
-        statement = insert(StatementTransaction).values(**values)
-        try:
-            return db.execute(statement).rowcount == 1
-        except IntegrityError:
-            db.rollback()
-            return False
-    return db.execute(statement).rowcount == 1
 
 
 # ---------------------------------------------------------------------------
@@ -754,7 +710,7 @@ def confirm_import(
                 ConfirmResultItem(
                     temp_id=item.temp_id,
                     status="updated",
-                    id=str(asset.id),
+                    id=asset.id,
                     name=asset.name,
                 )
             )
@@ -828,7 +784,7 @@ def confirm_import(
                 ConfirmResultItem(
                     temp_id=item.temp_id,
                     status="created",
-                    id=str(new_asset.id),
+                    id=new_asset.id,
                     name=new_asset.name,
                 )
             )
@@ -872,7 +828,7 @@ def confirm_import(
                 ConfirmResultItem(
                     temp_id=item.temp_id,
                     status="created",
-                    id=str(new_liability.id),
+                    id=new_liability.id,
                     name=new_liability.name,
                 )
             )
@@ -887,93 +843,15 @@ def confirm_import(
             )
 
     # --- Statement transactions ---
-    # Dedup is owned by UNIQUE(family_id, fingerprint); _insert_statement_transaction
-    # uses ON CONFLICT DO NOTHING so a duplicate is reported and skipped
-    # without aborting the rest of the batch.
-    created_statement_ids: list[str] = []
+    # Resolve the draft up front, family-scoped: a draft_id belonging to
+    # another family must never be linked onto this family's ledger rows.
+    draft = None
     draft_id_int: int | None = None
     if req.draft_id:
         try:
             draft_id_int = int(req.draft_id)
         except ValueError:
             draft_id_int = None
-
-    for item in statement_items:
-        try:
-            if item.amount is None:
-                raise ValueError("流水缺少金额")
-            fingerprint = compute_fingerprint(
-                item.bank or "",
-                item.posting_date or "",
-                item.amount,
-                item.counterparty or "",
-            )
-        except ValueError:
-            stats["skipped"] += 1
-            result_items.append(
-                ConfirmResultItem(
-                    temp_id=item.temp_id,
-                    status="error",
-                    error="流水字段无效",
-                )
-            )
-            continue
-
-        row_id = next_id()
-        try:
-            inserted = _insert_statement_transaction(
-                db,
-                {
-                    "id": row_id,
-                    "family_id": current_user.family_id,
-                    "draft_import_id": draft_id_int,
-                    "bank": normalize_bank(item.bank or ""),
-                    "posting_date": normalize_posting_date(item.posting_date or ""),
-                    "amount": Decimal(normalize_amount(item.amount)),
-                    "currency": item.currency or "CNY",
-                    "counterparty": normalize_counterparty(item.counterparty or ""),
-                    "fingerprint": fingerprint,
-                    "cost_tag": json.dumps(
-                        validate_cost_tags(item.cost_tag), ensure_ascii=False
-                    ),
-                },
-            )
-        except (ValueError, TypeError):
-            stats["skipped"] += 1
-            result_items.append(
-                ConfirmResultItem(
-                    temp_id=item.temp_id,
-                    status="error",
-                    error="流水字段无效",
-                )
-            )
-            continue
-
-        if not inserted:
-            stats["skipped"] += 1
-            result_items.append(
-                ConfirmResultItem(
-                    temp_id=item.temp_id,
-                    status="duplicate",
-                    name=item.name,
-                )
-            )
-            continue
-
-        created_statement_ids.append(str(row_id))
-        stats["created"] += 1
-        result_items.append(
-            ConfirmResultItem(
-                temp_id=item.temp_id,
-                status="created",
-                id=str(row_id),
-                name=item.name,
-            )
-        )
-
-    db.commit()
-
-    # R22: update DraftImport status to "committed".
     if draft_id_int is not None:
         draft = (
             db.query(DraftImport)
@@ -983,14 +861,37 @@ def confirm_import(
             )
             .first()
         )
-        all_ids = created_asset_ids + created_liability_ids + created_statement_ids
-        # An all-duplicate confirmation creates nothing to commit and nothing
-        # to roll back; leave the draft pending instead of marking it
-        # committed with an empty record list.
-        if draft and all_ids:
-            draft.status = "committed"
-            draft.set_committed_record_ids(all_ids)
-            db.commit()
+        if draft is None:
+            draft_id_int = None
+
+    # Dedup is owned by UNIQUE(family_id, fingerprint); the service inserts
+    # each row in its own savepoint so a duplicate is reported and skipped
+    # without aborting the rest of the batch.
+    created_statement_ids, statement_results = confirm_statement_items(
+        db,
+        current_user.family_id,
+        draft_id_int,
+        [item.model_dump() for item in statement_items],
+    )
+    for result in statement_results:
+        if result["status"] == "created":
+            stats["created"] += 1
+        else:
+            stats["skipped"] += 1
+        result_items.append(ConfirmResultItem(**result))
+
+    db.commit()
+
+    # R22: update DraftImport status to "committed".
+    if draft is not None:
+        all_ids = (
+            created_asset_ids
+            + created_liability_ids
+            + [str(row_id) for row_id in created_statement_ids]
+        )
+        draft.status = "committed"
+        draft.set_committed_record_ids(all_ids)
+        db.commit()
 
     return ConfirmResponse(
         updated=stats["updated"],
@@ -1131,9 +1032,7 @@ def _preference_response(
         consented_at=preference.consented_at.isoformat()
         if preference.consented_at
         else None,
-        consented_by=str(preference.consented_by)
-        if preference.consented_by is not None
-        else None,
+        consented_by_id=preference.consented_by,
         revoked_at=preference.revoked_at.isoformat() if preference.revoked_at else None,
     )
 
@@ -1169,9 +1068,7 @@ def update_statement_preference(
     now = datetime.now(UTC)
     if payload.enabled:
         if payload.consent_version != CURRENT_CONSENT_VERSION:
-            raise AppError(
-                ErrorCode.VALIDATION_ERROR, "隐私协议版本已更新，请重新同意后再开启"
-            )
+            raise AppError(ErrorCode.STATEMENT_CONSENT_VERSION_INVALID)
         preference.enabled = True
         preference.consent_version = payload.consent_version
         preference.consented_at = now
@@ -1208,13 +1105,6 @@ def list_isolation_reviews(
 
     items: list[IsolationReviewItem] = []
     for review in reviews:
-        diagnostic: dict | None = None
-        if review.diagnostic:
-            try:
-                parsed = json.loads(review.diagnostic)
-                diagnostic = parsed if isinstance(parsed, dict) else None
-            except (json.JSONDecodeError, TypeError):
-                diagnostic = None
         items.append(
             IsolationReviewItem(
                 id=review.id,
@@ -1227,11 +1117,9 @@ def list_isolation_reviews(
                 opening_balance=coerce_money_str(review.opening_balance),
                 closing_balance=coerce_money_str(review.closing_balance),
                 computed_balance=coerce_money_str(review.computed_balance),
-                diagnostic=diagnostic,
+                diagnostic=review.get_diagnostic(),
                 status=review.status,
-                created_at=review.created_at.isoformat()
-                if review.created_at
-                else "",
+                created_at=review.created_at.isoformat() if review.created_at else "",
             )
         )
     return items

@@ -91,19 +91,26 @@ def normalize_posting_date(value: date | datetime | str) -> date:
     raise ValueError(f"unparseable posting_date: {value!r}")
 
 
+def parse_decimal(value: object) -> Decimal:
+    """Parse a finite Decimal from a money value, or raise ValueError."""
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("amount must be a finite decimal") from exc
+    if not amount.is_finite():
+        raise ValueError("amount must be a finite decimal")
+    return amount
+
+
 def normalize_amount(value: Decimal | int | float | str) -> str:
     """Exact decimal string, quantized to cents.
 
     Floats are routed through ``str`` so the binary representation never
     reaches the hash.
     """
-    try:
-        amount = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"unparseable amount: {value!r}") from exc
-    if not amount.is_finite():
-        raise ValueError("amount must be finite")
-    return format(amount.quantize(_AMOUNT_QUANTUM, rounding=ROUND_HALF_UP), "f")
+    return format(
+        parse_decimal(value).quantize(_AMOUNT_QUANTUM, rounding=ROUND_HALF_UP), "f"
+    )
 
 
 def compute_fingerprint(
@@ -112,7 +119,11 @@ def compute_fingerprint(
     amount: Decimal | int | float | str,
     counterparty: str,
 ) -> str:
-    """Stable SHA-256 identity for one transaction within a family."""
+    """Stable SHA-256 identity for one transaction within a family.
+
+    Accepts raw (possibly un-normalized) identity fields and normalizes each
+    one first, so callers never need to pre-normalize.
+    """
     payload = [
         normalize_bank(bank),
         normalize_posting_date(posting_date).isoformat(),

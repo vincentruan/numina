@@ -68,6 +68,3 @@ class StatementTransaction(Base):
         except (json.JSONDecodeError, TypeError):
             return []
         return values if isinstance(values, list) else []
-
-    def set_cost_tags(self, values: list[str]) -> None:
-        self.cost_tag = json.dumps(values, ensure_ascii=False)

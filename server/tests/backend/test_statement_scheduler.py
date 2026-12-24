@@ -1,6 +1,7 @@
 """Scheduling of the statement-import skill: allowlist, dispatch, consent gate."""
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import bcrypt
 import pytest
@@ -166,8 +167,6 @@ class TestStatementImportSchedulerRegressions:
     ):
         """A scheduled run that finds an unbalanced statement must persist the
         isolation review instead of rolling it back when the session closes."""
-        from unittest.mock import patch
-
         from apps.backend.app.models.statement_import import StatementIsolationReview
         from apps.backend.app.services.statement_fixtures import (
             golden_unbalanced_statement,
@@ -193,19 +192,73 @@ class TestStatementImportSchedulerRegressions:
         assert review.closing_balance is not None
         assert _family_drafts(db) == []
 
-    def test_repeated_scheduler_runs_do_not_duplicate_the_pending_draft(
+    def test_repeated_scheduler_runs_do_not_suppress_candidates(
         self, client, db, statement_task
     ):
-        """The same statement file must stage one pending draft, not one per run."""
-        _grant_consent(db)
+        """Each run stages candidates with fingerprint so duplicates can be flagged."""
+        from unittest.mock import patch as _patch
 
+        from apps.backend.app.services.statement_fixtures import (
+            golden_balanced_statement,
+        )
+
+        _grant_consent(db)
         first = client.post(
             EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
         )
+        with _patch(
+            "apps.backend.app.services.statement_import.collect_statement",
+            return_value=golden_balanced_statement(),
+        ):
+            second = client.post(
+                EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
+            )
+
+        assert _body(first)["triggered"] == 1
+        assert _body(second)["triggered"] == 1
+        drafts = _family_drafts(db)
+        assert len(drafts) == 2
+        first_fps = {i["fingerprint"] for i in drafts[0].get_parsed_items()}
+        second_fps = {i["fingerprint"] for i in drafts[1].get_parsed_items()}
+        assert first_fps == second_fps
+        assert all("fingerprint" in i for i in drafts[1].get_parsed_items())
+
+    def test_confirmed_transactions_flag_the_next_run_as_duplicate(
+        self, client, db, statement_task
+    ):
+        """AE3/F2: a re-collected statement flags candidates already in the ledger."""
+        _grant_consent(db)
+        first = client.post(
+            EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
+        )
+        assert _body(first)["triggered"] == 1
+        first_draft = _family_drafts(db)[0]
+
+        owner_token = _body(
+            client.post(
+                "/api/v1/auth/login",
+                json={"username": "stmt-owner", "password": "pass"},
+            )
+        )["access_token"]
+        confirm = client.post(
+            "/api/v1/import/confirm",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={
+                "draft_id": str(first_draft.id),
+                "items": first_draft.get_parsed_items(),
+            },
+        )
+        assert confirm.status_code == 200
+        assert _body(confirm)["created"] == 2
+
         second = client.post(
             EXECUTE, headers=_system_headers(), json={"task_id": statement_task.id}
         )
 
-        assert _body(first)["triggered"] == 1
-        assert _body(second)["triggered"] == 0
-        assert len(_family_drafts(db)) == 1
+        assert _body(second)["triggered"] == 1
+        drafts = _family_drafts(db)
+        assert len(drafts) == 2
+        second_items = next(
+            d.get_parsed_items() for d in drafts if d.id != first_draft.id
+        )
+        assert [item["is_duplicate"] for item in second_items] == [True, True]
