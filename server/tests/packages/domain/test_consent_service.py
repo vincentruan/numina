@@ -376,12 +376,16 @@ def test_revalidate_gate_denies_after_expiry_without_status_change(packages_db):
     assert lease.status == "active"
 
 
-def test_gate_denies_shredded_and_non_read_only_leases(packages_db):
+def test_gate_denies_shredded_and_undecryptable_leases(packages_db):
     lease = _grant(packages_db)
     lease.read_only_scope = False
     packages_db.flush()
     assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).reason == "not_read_only"
     lease.read_only_scope = True
+
+    lease.wrapped_token = lease.wrapped_token[:-4] + "AAAA"
+    packages_db.flush()
+    assert evaluate_gate(packages_db, FAMILY_ID, SCOPE).reason == "shredded"
 
     lease.wrapped_key_ciphertext = None
     packages_db.flush()

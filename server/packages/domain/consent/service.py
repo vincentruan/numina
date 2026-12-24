@@ -288,6 +288,11 @@ def _lease_denial_reason(lease: ConsentLease, moment: datetime) -> str | None:
         return "not_read_only"
     if lease.wrapped_key_ciphertext is None:
         return "shredded"
+    try:
+        wrapping_key = unprotect_wrapping_key(lease.wrapped_key_ciphertext)
+        _unwrap_token(lease.wrapped_token, wrapping_key)
+    except ConsentCryptoError:
+        return "shredded"
     return None
 
 

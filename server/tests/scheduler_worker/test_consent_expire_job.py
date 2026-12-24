@@ -22,6 +22,11 @@ from packages.domain.consent.agreement import (
     CURRENT_AGREEMENT_VERSION,
     current_agreement_hash,
 )
+from packages.domain.consent.crypto import (
+    generate_wrapping_key,
+    protect_wrapping_key,
+    wrap_token,
+)
 from packages.domain.consent.service import evaluate_gate
 
 FAMILY_ID = 9101
@@ -47,6 +52,7 @@ def db_session(monkeypatch):
 
 def _lease(db, *, expires_in_days: int, status: str = "active") -> ConsentLease:
     now = datetime.now(UTC)
+    wrapping_key = generate_wrapping_key()
     lease = ConsentLease(
         family_id=FAMILY_ID,
         user_id=9201,
@@ -55,8 +61,8 @@ def _lease(db, *, expires_in_days: int, status: str = "active") -> ConsentLease:
         scope_json='{"mailbox_source": ["gmail"], "data_categories": ["statements"]}',
         expires_at=now + timedelta(days=expires_in_days),
         status=status,
-        wrapped_key_ciphertext="wrapped-key",
-        wrapped_token="wrapped-token",
+        wrapped_key_ciphertext=protect_wrapping_key(wrapping_key),
+        wrapped_token=wrap_token("fixture-readonly-token", wrapping_key),
     )
     db.add(lease)
     db.commit()
@@ -109,7 +115,7 @@ def test_future_lease_is_left_active(db_session):
     db_session.expire_all()
     stored = db_session.get(ConsentLease, lease_id)
     assert stored.status == "active"
-    assert stored.wrapped_key_ciphertext == "wrapped-key"
+    assert stored.wrapped_key_ciphertext == lease.wrapped_key_ciphertext
     assert db_session.query(ConsentAuditEvent).filter_by(lease_id=lease.id).count() == 0
 
 
@@ -169,7 +175,7 @@ def test_one_failed_lease_does_not_block_other_shreds(db_session, monkeypatch):
         scope_json='{"mailbox_source": ["gmail"], "data_categories": ["statements"]}',
         expires_at=datetime.now(UTC) - timedelta(days=1),
         status="active",
-        wrapped_key_ciphertext="wrapped-key",
+        wrapped_key_ciphertext=protect_wrapping_key(generate_wrapping_key()),
         wrapped_token="wrapped-token",
     )
     db_session.add(second)

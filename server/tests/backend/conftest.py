@@ -65,12 +65,12 @@ from apps.backend.app.models.user import User
 from apps.backend.app.models.user_setting import UserSetting
 from apps.backend.app.seed.categories import seed_categories
 from packages.core.cache import init_cache, reset_cache
-from packages.db.models.notification_config import NotificationConfig
 from packages.db.models.consent_lease import (
     ConsentAuditEvent,
     ConsentLease,
     ConsentStatementRecord,
 )
+from packages.db.models.notification_config import NotificationConfig
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Session-scoped engine + table creation (create once, reuse across all tests)
