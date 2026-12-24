@@ -39,6 +39,9 @@ class ImportParseRequest(BaseModel):
     # 虚拟路径列表，agent 用 view_image 读取。纯文本解析时这两项为空（向后兼容）。
     thread_id: str | None = None
     image_paths: list[str] | None = None
+    # Zero-disk vision path: base64-encoded page images held in memory by the
+    # backend. OCR runs inline against the vision model (no sandbox file).
+    images_b64: list[str] | None = None
     # C1 直接写入流程：当传入 confirm_items（用户已确认的持仓条目）时，agent
     # 进入写入模式——调 import_assets_batch MCP 工具批量写库，而非解析文档。
     # backend /import/confirm-via-agent 转发用户确认后的条目到这里。
@@ -64,6 +67,115 @@ class _CapturingBridge:
 
     async def cleanup(self, run_id: str, delay: float = 0) -> None:
         pass
+
+
+_INLINE_OCR_PROMPT = (
+    "请逐字提取这张银行账单页面图片中的全部文字与表格内容，"
+    "按行输出纯文本（日期、金额、摘要、余额等）。不要添加解释。"
+)
+
+
+_MAX_INLINE_IMAGES = 10
+_MAX_INLINE_IMAGE_BYTES = 25 * 1024 * 1024
+_JPEG_MAGIC = b"\xff\xd8\xff"
+
+
+def _validate_inline_images(images_b64: list[str]) -> list[bytes]:
+    """Decode and bound in-memory page images; raise ValueError if invalid."""
+    import base64
+
+    if len(images_b64) > _MAX_INLINE_IMAGES:
+        raise ValueError("too many inline images")
+    decoded: list[bytes] = []
+    total = 0
+    for value in images_b64:
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except Exception as exc:
+            raise ValueError("inline image is not valid base64") from exc
+        if not raw.startswith(_JPEG_MAGIC):
+            raise ValueError("inline image is not a JPEG")
+        total += len(raw)
+        if total > _MAX_INLINE_IMAGE_BYTES:
+            raise ValueError("inline images exceed the size limit")
+        decoded.append(raw)
+    return decoded
+
+
+def _select_vision_provider(providers: list[dict]) -> dict | None:
+    """Pick the first non-open provider configured for vision."""
+    ordered = sorted(
+        providers,
+        key=lambda p: (p.get("display_order") or 0, str(p.get("config_id") or "")),
+    )
+    for provider in ordered:
+        if provider.get("circuit_state") == "open":
+            continue
+        if provider.get("ai_vision_model_id"):
+            return provider
+    return None
+
+
+async def _ocr_inline_images(images_b64: list[str], family_id: str) -> str:
+    """OCR in-memory page images with the family's vision model, no disk.
+
+    Returns the concatenated text, or an empty string when no provider/vision
+    call is available. Image bytes never leave memory on the agent side.
+    """
+    if not images_b64:
+        return ""
+    try:
+        _validate_inline_images(images_b64)
+    except ValueError as exc:
+        logger.warning(
+            "[parse_import] invalid inline images family=%s reason=%s",
+            family_id,
+            exc,
+        )
+        return ""
+    try:
+        from apps.agent.core.backend_client import BackendClient
+        from apps.agent.core.llm import get_llm_client
+
+        ai_config = await BackendClient(family_id=family_id).get_family_ai_config()
+        providers = ai_config.get("providers", [])
+        selected = _select_vision_provider(providers)
+        if selected is None:
+            logger.warning(
+                "[parse_import] inline OCR skipped: no vision provider family=%s",
+                family_id,
+            )
+            return ""
+        llm = get_llm_client(
+            provider=selected.get("ai_provider", ""),
+            api_key=selected.get("api_key", ""),
+            model_id=selected.get("ai_model_id", ""),
+            vision_model_id=selected.get("ai_vision_model_id"),
+            base_url=selected.get("ai_base_url"),
+            timeout=min(float(selected.get("timeout_seconds") or 60), 30.0),
+        )
+        parts: list[str] = []
+        for index, image_b64 in enumerate(images_b64):
+            try:
+                text = await llm.complete_vision(
+                    _INLINE_OCR_PROMPT, image_b64, max_tokens=4000
+                )
+            except Exception:
+                logger.warning(
+                    "[parse_import] inline OCR page failed family=%s page=%d",
+                    family_id,
+                    index + 1,
+                    exc_info=True,
+                )
+                continue
+            if text:
+                parts.append(text)
+        return "\n\n".join(parts)
+    except Exception:
+        logger.warning(
+            "[parse_import] inline OCR failed family=%s", family_id, exc_info=True
+        )
+        return ""
 
 
 @router.post("/parse")
@@ -114,6 +226,26 @@ async def parse_import(
     # C1 直接写入：有 confirm_items 时进入写入模式（调 import_assets_batch）。
     confirm_items = body.confirm_items
     user_content = body.text
+    if not confirm_items and body.images_b64:
+        # Zero-disk arm (a): OCR the in-memory page images inline instead of
+        # writing sandbox files for view_image. Bounded below the backend's
+        # 120s client timeout so a hung vision call cannot orphan work.
+        try:
+            async with asyncio.timeout(
+                max(5.0, settings.IMPORT_PARSE_TIMEOUT_SECONDS / 2)
+            ):
+                ocr_text = await _ocr_inline_images(body.images_b64, family_id)
+        except TimeoutError:
+            logger.warning("[parse_import] inline OCR timed out family=%s", family_id)
+            ocr_text = ""
+        if ocr_text:
+            user_content = f"{body.text}\n\n{ocr_text}".strip()
+        else:
+            logger.warning(
+                "[parse_import] inline OCR produced no text family=%s pages=%d",
+                family_id,
+                len(body.images_b64),
+            )
     if confirm_items:
         import json as _json
 
@@ -124,7 +256,7 @@ async def parse_import(
             f"write_result JSON。不要解析文档、不要 view_image。\n\n"
             f"待写入条目：\n{items_json}"
         )
-    elif image_paths:
+    elif image_paths and not body.images_b64:
         paths_list = "\n".join(f"  - {p}" for p in image_paths)
         user_content = (
             f"{body.text}\n\n"
@@ -185,35 +317,74 @@ async def parse_import(
         # (the ``for`` loop below finds no result event).
         logger.warning(
             "[parse_import] agent run timed out after %.1fs family=%s run=%s",
-            settings.IMPORT_PARSE_TIMEOUT_SECONDS, family_id, run_id,
+            settings.IMPORT_PARSE_TIMEOUT_SECONDS,
+            family_id,
+            run_id,
         )
         record.abort_event.set()
     except Exception as exc:
         logger.warning(
             "[parse_import] agent run failed family=%s err=%s: %s",
-            family_id, type(exc).__name__, exc, exc_info=True,
+            family_id,
+            type(exc).__name__,
+            exc,
+            exc_info=True,
         )
         return dict(_EMPTY_RESULT)
     finally:
-        # Mirror worker.run_agent (worker.py:369-370): this endpoint sets the
-        # family sandbox ContextVar directly (bypassing run_agent), so it must
-        # also reset it on every exit path. The ContextVars are coroutine-scoped
-        # and would leak family_id/caller into a reused coroutine (shared worker
-        # task / executor thread), resolving sandbox paths to the wrong tenant.
-        reset_family_sandbox_context()
+        try:
+            # Zero-disk: server-generated single-use threads are never resumed,
+            # so purge their checkpoint (user message / OCR text must not stay
+            # in the shared checkpointer DB). A caller-supplied chat thread id
+            # is left alone so we cannot delete someone's conversation state.
+            single_use_thread = body.thread_id is None or thread_id.startswith(
+                "importparse-thread-"
+            )
+            if single_use_thread:
+                try:
+                    from apps.agent.routers.threads import get_checkpointer
+
+                    checkpointer = get_checkpointer()
+                    if hasattr(checkpointer, "adelete_thread"):
+                        await checkpointer.adelete_thread(thread_id)
+                except Exception:
+                    logger.warning(
+                        "[parse_import] checkpoint purge failed thread=%s",
+                        thread_id,
+                        exc_info=True,
+                    )
+        finally:
+            # Mirror worker.run_agent (worker.py:369-370): this endpoint sets the
+            # family sandbox ContextVar directly (bypassing run_agent), so it must
+            # also reset it on every exit path. The ContextVars are coroutine-scoped
+            # and would leak family_id/caller into a reused coroutine (shared worker
+            # task / executor thread), resolving sandbox paths to the wrong tenant.
+            reset_family_sandbox_context()
 
     # Harvest the import-parse.result custom event (worker emits at most one).
     for event, data in bridge.published:
-        if event == "custom" and isinstance(data, dict) and data.get("type") == "import-parse.result":
+        if (
+            event == "custom"
+            and isinstance(data, dict)
+            and data.get("type") == "import-parse.result"
+        ):
             payload = data.get("payload")
             if isinstance(payload, dict):
                 return payload
-        if event == "custom" and isinstance(data, dict) and data.get("type") == "report.step2_json":
+        if (
+            event == "custom"
+            and isinstance(data, dict)
+            and data.get("type") == "report.step2_json"
+        ):
             # parse_report_json may be reused; treat the payload as the result.
             payload = data.get("payload")
             if isinstance(payload, dict):
                 return payload
 
     # No result event (LLM produced no parseable JSON) — return empty result.
-    logger.info("[parse_import] no import-parse.result event family=%s run=%s", family_id, run_id)
+    logger.info(
+        "[parse_import] no import-parse.result event family=%s run=%s",
+        family_id,
+        run_id,
+    )
     return dict(_EMPTY_RESULT)

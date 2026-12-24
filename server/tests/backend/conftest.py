@@ -71,6 +71,7 @@ from packages.db.models.consent_lease import (
     ConsentStatementRecord,
 )
 from packages.db.models.notification_config import NotificationConfig
+from packages.db.models.statement_hash_ledger import StatementHashLedger
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Session-scoped engine + table creation (create once, reuse across all tests)

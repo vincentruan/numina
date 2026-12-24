@@ -84,6 +84,7 @@ from packages.db.models.reminder import Reminder
 from packages.db.models.reminder_notification import ReminderNotification
 from packages.db.models.revoked_token import RevokedToken
 from packages.db.models.security_audit_log import SecurityAuditLog
+from packages.db.models.statement_hash_ledger import StatementHashLedger
 from packages.db.models.user import User
 
 config = context.config
