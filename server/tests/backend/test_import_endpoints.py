@@ -74,12 +74,10 @@ class TestParseEndpoint:
         assert draft.file_hash is not None
         assert len(draft.get_parsed_items()) == len(data["items"])
 
-    @patch("apps.backend.app.routers.import_report._save_image_to_sandbox")
     @patch("apps.backend.app.routers.import_report._call_agent_parse")
-    def test_parse_image(self, mock_agent, mock_save, client, auth_headers, db):
+    def test_parse_image(self, mock_agent, client, auth_headers, db):
         """POST /parse with PNG image creates draft and returns items."""
         mock_agent.return_value = _mock_agent_parse()
-        mock_save.return_value = "/mnt/user-data/uploads/upload.png"
 
         png_header = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
         resp = client.post(
@@ -88,6 +86,7 @@ class TestParseEndpoint:
             headers=auth_headers,
         )
         assert resp.status_code == 200
+        assert mock_agent.call_args.kwargs["images_b64"]
         data = _unwrap(resp.json())
         assert data["draft_id"] is not None
         assert any(i["target_model"] == "asset" for i in data["items"])

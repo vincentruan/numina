@@ -168,6 +168,7 @@
   "STATEMENT_CONSENT_VERSION_INVALID": "The privacy agreement has been updated; please consent again before enabling",
   "STATEMENT_ISOLATION_NOT_FOUND": "Isolation review not found",
   "STATEMENT_ISOLATION_ALREADY_CLOSED": "This isolation review has already been closed",
+  "STATEMENT_BALANCE_UNBALANCED": "Statement balances do not reconcile; import refused",
   "CONSENT_REQUIRED": "No consent lease has been granted for email bill import",
   "CONSENT_AGREEMENT_MISMATCH": "The privacy agreement changed; re-read and accept the current version",
   "CONSENT_SCOPE_INVALID": "The consent lease scope is invalid",
