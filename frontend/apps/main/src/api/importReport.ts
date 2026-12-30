@@ -135,6 +135,80 @@ export async function getIsolationReviews(): Promise<IsolationReviewItem[]> {
   return resp.data
 }
 
+export async function getPendingStatementDraft(): Promise<ImportPreview> {
+  const resp = await http.get<ImportPreview>('/import/drafts/pending')
+  return resp.data
+}
+
+export async function revalidateIsolationReview(
+  id: string
+): Promise<{ revalidated: boolean; reason?: string; draft_id?: string }> {
+  const resp = await http.post(`/import/isolation/${id}/revalidate`)
+  return resp.data
+}
+
+export interface ConsentAgreement {
+  version: string
+  text: string
+  text_hash: string
+}
+
+export interface ConsentLease {
+  id: string
+  agreement_version: string
+  agreement_text_hash: string
+  scope: Record<string, string[]>
+  expires_at: string
+  status: string
+  read_only_scope: boolean
+  revoked_at: string | null
+  created_at: string | null
+}
+
+export interface ConsentStatus {
+  agreement: ConsentAgreement
+  active: boolean
+  lease: ConsentLease | null
+}
+
+export async function getConsentStatus(): Promise<ConsentStatus> {
+  const resp = await http.get<ConsentStatus>('/consent')
+  return resp.data
+}
+
+export async function grantConsent(payload: {
+  agreed: boolean
+  agreement_version: string
+  agreement_text_hash: string
+  scope: Record<string, string[]>
+  read_only_oauth_token: string
+  read_only_scope: boolean
+}): Promise<ConsentLease> {
+  const resp = await http.post<ConsentLease>('/consent/grant', payload)
+  return resp.data
+}
+
+export async function revokeConsent(): Promise<ConsentLease> {
+  const resp = await http.post<ConsentLease>('/consent/revoke')
+  return resp.data
+}
+
+export async function collectStatementsNow(): Promise<{
+  staged: boolean
+  reason: string
+}> {
+  const resp = await http.post('/consent/collect')
+  return resp.data
+}
+
+export const COST_TAG_LABELS = [
+  '生存成本：体面活着的底线',
+  '投资成本：未来能变现的种子',
+  '浪费成本：为情绪买单',
+] as const
+
+export type CostTagLabel = (typeof COST_TAG_LABELS)[number]
+
 export async function dismissIsolationReview(id: string): Promise<IsolationReviewItem> {
   const resp = await http.patch<IsolationReviewItem>(`/import/isolation/${id}`, { status: 'dismissed' })
   return resp.data

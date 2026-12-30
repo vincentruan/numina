@@ -137,6 +137,46 @@
       <span class="warning-text">{{ t('importReport.warningAmountMissing') }}</span>
     </div>
 
+    <!-- Statement transaction fields + orthogonal cost tags -->
+    <template v-if="item.target_model === 'statement_transaction'">
+      <van-field
+        :model-value="item.bank ?? ''"
+        :label="t('importReport.statementBank')"
+        @update:model-value="(v: string) => emit('update', item.temp_id, { bank: v })"
+      />
+      <van-field
+        :model-value="item.posting_date ?? ''"
+        :label="t('importReport.statementPostingDate')"
+        type="date"
+        @update:model-value="(v: string) => emit('update', item.temp_id, { posting_date: v })"
+      />
+      <van-field
+        :model-value="item.amount ?? ''"
+        :label="t('importReport.statementAmount')"
+        inputmode="decimal"
+        @update:model-value="(v: string) => emit('update', item.temp_id, { amount: v })"
+      />
+      <div class="cost-tag-section">
+        <div class="cost-tag-label">{{ t('importReport.costTags') }}</div>
+        <div class="cost-tag-options">
+          <van-checkbox
+            v-for="label in COST_TAG_LABELS"
+            :key="label"
+            :model-value="selectedCostTags.includes(label)"
+            @update:model-value="(checked: boolean) => toggleCostTag(label, checked)"
+          >
+            {{ label }}
+          </van-checkbox>
+        </div>
+        <div v-if="item.cost_tag_scores" class="cost-tag-scores">
+          <span v-for="(score, label) in item.cost_tag_scores" :key="label">
+            {{ label }}: {{ Math.round(score * 100) }}%
+          </span>
+        </div>
+      </div>
+      <van-tag v-if="item.is_duplicate" type="warning">{{ t('importReport.duplicateRow') }}</van-tag>
+    </template>
+
     <!-- Model picker popup -->
     <van-popup v-model:show="showModelPicker" position="bottom" round destroy-on-close>
       <van-picker
@@ -160,7 +200,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ImportPreviewItem } from '@/api/importReport'
+import { COST_TAG_LABELS, type CostTagLabel, type ImportPreviewItem } from '@/api/importReport'
 
 const props = defineProps<{ item: ImportPreviewItem }>()
 const emit = defineEmits<{
@@ -203,13 +243,45 @@ const confidenceLabel = computed(() => {
   return t('importReport.confidenceLow')
 })
 
+const selectedCostTags = computed<CostTagLabel[]>(() =>
+  props.item.cost_tag
+    .map((entry) => (typeof entry === 'string' ? entry : entry.tag))
+    .filter((tag): tag is CostTagLabel => (COST_TAG_LABELS as readonly string[]).includes(tag))
+)
+
+function toggleCostTag(label: CostTagLabel, checked: boolean) {
+  const next = checked
+    ? [...selectedCostTags.value, label]
+    : selectedCostTags.value.filter((tag) => tag !== label)
+  const canonical = COST_TAG_LABELS.filter((tag) => next.includes(tag))
+  const scores = props.item.cost_tag_scores ?? Object.fromEntries(
+    COST_TAG_LABELS.map((tag) => [tag, 0])
+  )
+  emit('update', props.item.temp_id, {
+    cost_tag: canonical.map((tag, index) => ({
+      tag,
+      priority: index + 1,
+      confidence: scores[tag] ?? 0,
+    })),
+    cost_tag_scores: {
+      ...scores,
+      [label]: checked ? Math.max(scores[label] ?? 0, 0.8) : 0,
+    },
+  })
+}
+
 const modelLabel = computed(() =>
-  props.item.target_model === 'asset' ? t('importReport.asset') : t('importReport.liability')
+  props.item.target_model === 'asset'
+    ? t('importReport.asset')
+    : props.item.target_model === 'liability'
+      ? t('importReport.liability')
+      : t('importReport.statement')
 )
 
 const modelColumns = computed(() => [
   { text: t('importReport.asset'), value: 'asset' },
   { text: t('importReport.liability'), value: 'liability' },
+  { text: t('importReport.statement'), value: 'statement_transaction' },
 ])
 
 const assetTypeColumns = computed(() => [
@@ -218,7 +290,7 @@ const assetTypeColumns = computed(() => [
 ])
 
 function onModelConfirm({ selectedValues }: { selectedValues: string[] }) {
-  const newModel = selectedValues[0] as 'asset' | 'liability'
+  const newModel = selectedValues[0] as 'asset' | 'liability' | 'statement_transaction'
   if (newModel === props.item.target_model) {
     showModelPicker.value = false
     return
@@ -230,7 +302,11 @@ function onModelConfirm({ selectedValues }: { selectedValues: string[] }) {
     matched_asset_id: null,
     matched_asset_name: null,
   }
-  if (newModel === 'asset') {
+  if (newModel === 'statement_transaction') {
+    updates.cost_tag = []
+    updates.cost_tag_scores = null
+    updates.is_duplicate = false
+  } else if (newModel === 'asset') {
     updates.original_amount = null
     updates.remaining_amount = null
     updates.monthly_payment = null
@@ -289,5 +365,31 @@ function onAssetTypeConfirm({ selectedValues }: { selectedValues: string[] }) {
 }
 .warning-text {
   color: var(--van-warning-color, #ff976a);
+}
+</style>
+
+<style scoped>
+.cost-tag-section {
+  padding: 10px 0;
+  border-top: 1px solid var(--van-border-color, #ebedf0);
+}
+.cost-tag-label {
+  font-size: 13px;
+  color: var(--van-text-color-2, #646566);
+  margin-bottom: 8px;
+}
+.cost-tag-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.cost-tag-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--van-text-color-2, #646566);
 }
 </style>

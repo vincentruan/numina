@@ -2,6 +2,57 @@
   <div class="import-report-page">
     <PageHeader :title="t('importReport.pageTitle')" />
 
+    <!-- Email statement import consent + mailbox onboarding -->
+    <div class="consent-section">
+      <div class="consent-head">
+        <span>{{ t('importReport.emailImportTitle') }}</span>
+        <van-tag :type="consentStatus?.active ? 'success' : 'default'">
+          {{ consentStatus?.active ? t('importReport.consentActive') : t('importReport.consentInactive') }}
+        </van-tag>
+      </div>
+      <template v-if="consentStatus?.active && consentStatus.lease">
+        <p class="consent-meta">
+          {{ t('importReport.consentLeaseMeta', { version: consentStatus.lease.agreement_version, expires: consentStatus.lease.expires_at.slice(0, 10) }) }}
+        </p>
+        <div class="consent-actions">
+          <van-button size="small" type="primary" :loading="collecting" @click="handleCollectNow">
+            {{ t('importReport.collectNow') }}
+          </van-button>
+          <van-button size="small" plain type="danger" @click="showRevokeConfirm = true">
+            {{ t('importReport.revokeConsent') }}
+          </van-button>
+        </div>
+      </template>
+      <template v-else>
+        <div v-if="showAgreement" class="agreement-box">
+          <p>{{ consentStatus?.agreement.text }}</p>
+          <van-field
+            v-model="mailboxUsername"
+            :label="t('importReport.mailboxAccount')"
+            :placeholder="t('importReport.mailboxAccountPlaceholder')"
+          />
+          <van-field
+            v-model="oauthToken"
+            :label="t('importReport.oauthToken')"
+            :placeholder="t('importReport.oauthTokenPlaceholder')"
+            type="password"
+          />
+          <van-checkbox v-model="agreedToTerms">{{ t('importReport.agreeAgreement') }}</van-checkbox>
+          <div class="consent-actions">
+            <van-button size="small" type="primary" :loading="granting" @click="handleGrantConsent">
+              {{ t('importReport.grantConsent') }}
+            </van-button>
+            <van-button size="small" plain @click="showAgreement = false">
+              {{ t('importReport.cancel') }}
+            </van-button>
+          </div>
+        </div>
+        <van-button v-else size="small" plain type="primary" @click="showAgreement = true">
+          {{ t('importReport.enableEmailImport') }}
+        </van-button>
+      </template>
+    </div>
+
     <!-- Balance-gate isolation reviews: pinned at the top, open ones only -->
     <div v-if="isolationLoading || isolationError || openIsolationReviews.length > 0" class="isolation-section">
       <div class="section-header">
@@ -21,6 +72,11 @@
               {{ t('importReport.isolationDismiss') }}
             </van-button>
           </div>
+          <div class="isolation-actions">
+            <van-button size="mini" plain type="primary" @click="handleRevalidateIsolation(r)">
+              {{ t('importReport.isolationRevalidate') }}
+            </van-button>
+          </div>
           <p v-if="r.bank || r.statement_date || r.currency" class="isolation-meta">
             {{ [r.bank, r.statement_date, r.currency].filter(Boolean).join(' · ') }}
           </p>
@@ -31,6 +87,18 @@
           <p class="isolation-reason">{{ isolationReasonText(r) }}</p>
           <p class="isolation-help">{{ t('importReport.isolationNotImportedHint') }}</p>
         </div>
+      </van-cell-group>
+    </div>
+
+    <!-- Pending statement draft from scheduled collection -->
+    <div v-if="pendingStatementDraft && pendingStatementDraft.items.length > 0 && step === 'upload'" class="pending-draft-section">
+      <van-cell-group inset>
+        <van-cell
+          :title="t('importReport.pendingStatementTitle', { count: pendingStatementDraft.items.length })"
+          :label="t('importReport.pendingStatementHint')"
+          is-link
+          @click="loadPendingDraft"
+        />
       </van-cell-group>
     </div>
 
@@ -141,6 +209,36 @@
           />
         </div>
 
+        <!-- Statement transaction section -->
+        <div v-if="statementItems.length > 0" class="model-section">
+          <div class="section-header">
+            <van-icon name="list" />
+            <span>{{ t('importReport.statementSection', { count: statementItems.length }) }}</span>
+          </div>
+          <PreviewItem
+            v-for="item in sortedStatementItems"
+            :key="item.temp_id"
+            :item="item"
+            @update="updateItem"
+            @delete="deleteItem"
+          />
+        </div>
+
+        <!-- Statement transaction section -->
+        <div v-if="statementItems.length > 0" class="model-section">
+          <div class="section-header">
+            <van-icon name="list" />
+            <span>{{ t('importReport.statementSection', { count: statementItems.length }) }}</span>
+          </div>
+          <PreviewItem
+            v-for="item in sortedStatementItems"
+            :key="item.temp_id"
+            :item="item"
+            @update="updateItem"
+            @delete="deleteItem"
+          />
+        </div>
+
         <!-- Action bar -->
         <div class="action-bar">
           <van-button plain @click="step = 'upload'">{{ t('importReport.reupload') }}</van-button>
@@ -217,6 +315,12 @@ import {
   rollbackImport,
   getIsolationReviews,
   dismissIsolationReview,
+  getPendingStatementDraft,
+  revalidateIsolationReview,
+  getConsentStatus,
+  grantConsent,
+  revokeConsent,
+  collectStatementsNow,
 } from '@/api/importReport'
 import { parseApiDate } from '@/utils/format'
 import type {
@@ -225,6 +329,7 @@ import type {
   ConfirmResponse,
   HistoryItem,
   IsolationReviewItem,
+  ConsentStatus,
 } from '@/api/importReport'
 
 defineOptions({ name: 'ImportReportPage' })
@@ -245,6 +350,17 @@ const historyItems = ref<HistoryItem[]>([])
 const historyLoading = ref(false)
 const showHistoryDetail = ref(false)
 const selectedHistory = ref<HistoryItem | null>(null)
+
+// Email statement consent & mailbox onboarding.
+const consentStatus = ref<ConsentStatus | null>(null)
+const showAgreement = ref(false)
+const agreedToTerms = ref(false)
+const mailboxUsername = ref('')
+const oauthToken = ref('')
+const granting = ref(false)
+const collecting = ref(false)
+const showRevokeConfirm = ref(false)
+const pendingStatementDraft = ref<ImportPreview | null>(null)
 
 // Balance-gate isolation reviews (R5/R6): pinned at page top, open ones only.
 const isolationReviews = ref<IsolationReviewItem[]>([])
@@ -371,6 +487,10 @@ const acceptTypes = 'application/pdf,image/png,image/jpeg,.xlsx,.xls,.csv'
 
 const assetItems = computed(() => editableItems.value.filter((i) => i.target_model === 'asset'))
 const liabilityItems = computed(() => editableItems.value.filter((i) => i.target_model === 'liability'))
+const statementItems = computed(() => editableItems.value.filter((i) => i.target_model === 'statement_transaction'))
+const sortedStatementItems = computed(() =>
+  [...statementItems.value].sort((a, b) => (a.confidence ?? 0) - (b.confidence ?? 0))
+)
 
 // R10: sort low-confidence items to top of each section.
 // Unknown confidence (null) defaults to 0 so it surfaces for review.
@@ -435,10 +555,102 @@ function handlePaste(e: ClipboardEvent) {
   }
 }
 
+async function loadConsentStatus() {
+  try {
+    consentStatus.value = await getConsentStatus()
+  } catch {
+    consentStatus.value = null
+  }
+}
+
+async function loadPendingDraft() {
+  try {
+    pendingStatementDraft.value = await getPendingStatementDraft()
+  } catch {
+    pendingStatementDraft.value = null
+  }
+}
+
+async function handleGrantConsent() {
+  const status = consentStatus.value
+  if (!status || !agreedToTerms.value || !mailboxUsername.value.trim() || !oauthToken.value.trim()) {
+    showFailToast(t('importReport.consentFormIncomplete'))
+    return
+  }
+  granting.value = true
+  try {
+    await grantConsent({
+      agreed: true,
+      agreement_version: status.agreement.version,
+      agreement_text_hash: status.agreement.text_hash,
+      scope: {
+        mailbox_source: [mailboxUsername.value.trim()],
+        data_categories: ['statements'],
+      },
+      read_only_oauth_token: oauthToken.value.trim(),
+      read_only_scope: true,
+    })
+    showSuccessToast(t('importReport.consentGranted'))
+    showAgreement.value = false
+    oauthToken.value = ''
+    await loadConsentStatus()
+  } catch {
+    showFailToast(t('importReport.consentFailed'))
+  } finally {
+    granting.value = false
+  }
+}
+
+async function handleRevokeConsent() {
+  try {
+    await revokeConsent()
+    showSuccessToast(t('importReport.consentRevoked'))
+    showRevokeConfirm.value = false
+    await loadConsentStatus()
+  } catch {
+    showFailToast(t('importReport.consentFailed'))
+  }
+}
+
+async function handleCollectNow() {
+  collecting.value = true
+  try {
+    const outcome = await collectStatementsNow()
+    if (outcome.staged) {
+      showSuccessToast(t('importReport.collectSuccess'))
+      await loadPendingDraft()
+    } else {
+      showToast(t('importReport.collectNothing', { reason: outcome.reason }))
+    }
+    await loadIsolationReviews()
+  } catch {
+    showFailToast(t('importReport.collectFailed'))
+  } finally {
+    collecting.value = false
+  }
+}
+
+async function handleRevalidateIsolation(review: IsolationReviewItem) {
+  try {
+    const outcome = await revalidateIsolationReview(review.id)
+    if (outcome.revalidated) {
+      showSuccessToast(t('importReport.isolationRevalidated'))
+      await loadPendingDraft()
+    } else {
+      showToast(t('importReport.isolationStillUnbalanced'))
+    }
+    await loadIsolationReviews()
+  } catch {
+    showFailToast(t('importReport.isolationRevalidateFailed'))
+  }
+}
+
 onMounted(() => {
   document.addEventListener('paste', handlePaste)
   loadHistory()
   loadIsolationReviews()
+  loadConsentStatus()
+  loadPendingDraft()
 })
 onUnmounted(() => {
   document.removeEventListener('paste', handlePaste)
@@ -660,3 +872,45 @@ async function handleConfirm() {
   margin-top: 8px;
 }
 </style>
+
+.consent-section {
+  padding: 12px 16px 0;
+}
+.consent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+}
+.consent-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 8px 0;
+}
+.consent-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.agreement-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--card-bg);
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.agreement-box p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.pending-draft-section {
+  padding: 12px 16px 0;
+}
+.isolation-actions {
+  display: flex;
+  gap: 6px;
+}
