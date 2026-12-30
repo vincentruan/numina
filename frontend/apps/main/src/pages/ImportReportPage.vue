@@ -18,7 +18,7 @@
           <van-button size="small" type="primary" :loading="collecting" @click="handleCollectNow">
             {{ t('importReport.collectNow') }}
           </van-button>
-          <van-button size="small" plain type="danger" @click="showRevokeConfirm = true">
+          <van-button size="small" plain type="danger" @click="handleRevokeConsent">
             {{ t('importReport.revokeConsent') }}
           </van-button>
         </div>
@@ -344,7 +344,6 @@ const mailboxUsername = ref('')
 const oauthToken = ref('')
 const granting = ref(false)
 const collecting = ref(false)
-const showRevokeConfirm = ref(false)
 const pendingStatementDraft = ref<ImportPreview | null>(null)
 
 // Balance-gate isolation reviews (R5/R6): pinned at page top, open ones only.
@@ -597,7 +596,6 @@ async function handleRevokeConsent() {
   try {
     await revokeConsent()
     showSuccessToast(t('importReport.consentRevoked'))
-    showRevokeConfirm.value = false
     await loadConsentStatus()
   } catch {
     showFailToast(t('importReport.consentFailed'))
