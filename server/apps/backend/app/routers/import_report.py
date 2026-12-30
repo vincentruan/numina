@@ -25,7 +25,6 @@ from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from apps.backend.app.auth.deps import require_adult, require_owner
-from apps.backend.app.config import settings
 from apps.backend.app.constants.statement_tags import (
     CURRENT_CONSENT_VERSION,
     normalize_cost_tag_input,
@@ -51,6 +50,7 @@ from apps.backend.app.services.agent_client import AgentClient
 from apps.backend.app.services.statement_import import (
     confirm_statement_items,
     get_preference,
+    revalidate_isolation_draft,
 )
 from apps.backend.app.services.statement_limits import (
     MAX_EXCEL_BYTES,
@@ -153,39 +153,6 @@ def _validate_magic_bytes(data: bytes, fmt: str) -> None:
         raise AppError(ErrorCode.IMPORT_PDF_UNREADABLE)
 
 
-def _save_image_to_sandbox(
-    data: bytes, family_id: str, thread_id: str, filename: str = "upload.png"
-) -> str:
-    """Save uploaded image to family-scoped sandbox for agent view_image.
-
-    Returns the virtual path for agent's view_image tool.
-    """
-    data_root = (
-        Path(settings.DATA_ROOT).expanduser()
-        if hasattr(settings, "DATA_ROOT")
-        else Path.home() / ".numina" / "data"
-    )
-    uploads_dir = (
-        data_root
-        / "workspaces"
-        / "users"
-        / str(family_id)
-        / "threads"
-        / thread_id
-        / "user-data"
-        / "uploads"
-    )
-    uploads_dir.mkdir(parents=True, exist_ok=True)
-
-    # Determine extension from content — whitelist to prevent unexpected file types.
-    ext = Path(filename).suffix.lower()
-    if ext not in {".png", ".jpg", ".jpeg"}:
-        ext = ".png"
-    save_path = uploads_dir / f"upload{ext}"
-    save_path.write_bytes(data)
-    return f"/mnt/user-data/uploads/upload{ext}"
-
-
 def _extract_excel_to_text(data: bytes, fmt: str) -> str:
     """Extract rows from Excel/CSV and serialize to structured text.
 
@@ -250,53 +217,27 @@ def _is_image_based_pdf(data: bytes, text: str) -> bool:
     return True
 
 
-def _render_pdf_pages_to_sandbox(
-    data: bytes, family_id: str, thread_id: str
-) -> list[str]:
-    """渲染 PDF 每页为 PNG，落 family-scoped 沙箱 uploads 目录。"""
-    data_root = (
-        Path(settings.DATA_ROOT).expanduser()
-        if hasattr(settings, "DATA_ROOT")
-        else Path.home() / ".numina" / "data"
-    )
-    uploads_dir = (
-        data_root
-        / "workspaces"
-        / "users"
-        / str(family_id)
-        / "threads"
-        / thread_id
-        / "user-data"
-        / "uploads"
-    )
-    uploads_dir.mkdir(parents=True, exist_ok=True)
+def _render_pdf_pages_to_base64(data: bytes) -> list[str]:
+    """Render the first ``_MAX_RENDERED_PAGES`` PDF pages to in-memory base64 JPEGs."""
+    import base64
 
-    virtual_paths: list[str] = []
+    pages: list[str] = []
     try:
         with pymupdf.open(stream=data, filetype="pdf") as doc:
             page_count = min(doc.page_count, _MAX_RENDERED_PAGES)
             if doc.page_count > _MAX_RENDERED_PAGES:
                 logger.warning(
-                    "[parse] PDF has %d pages, rendering only first %d family=%s",
+                    "[parse] PDF has %d pages, rendering only first %d",
                     doc.page_count,
                     _MAX_RENDERED_PAGES,
-                    family_id,
                 )
             for i in range(page_count):
-                page = doc[i]
-                pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
-                filename = f"page_{i + 1}.png"
-                pix.save(str(uploads_dir / filename))
-                virtual_paths.append(f"/mnt/user-data/uploads/{filename}")
+                pix = doc[i].get_pixmap(matrix=pymupdf.Matrix(2, 2))
+                pages.append(base64.b64encode(pix.tobytes("jpeg")).decode("ascii"))
     except Exception as e:
-        logger.error(
-            "[parse] PDF page render failed family=%s err=%s",
-            family_id,
-            e,
-            exc_info=True,
-        )
+        logger.error("[parse] PDF page render failed err=%s", e, exc_info=True)
         return []
-    return virtual_paths
+    return pages
 
 
 async def _call_agent_parse(
@@ -304,6 +245,7 @@ async def _call_agent_parse(
     family_id: str,
     thread_id: str | None = None,
     image_paths: list[str] | None = None,
+    images_b64: list[str] | None = None,
 ) -> dict:
     """调用 Agent 微服务解析文本/图片，返回原始 dict。"""
     agent_client = AgentClient(family_id, timeout=120.0)
@@ -312,6 +254,8 @@ async def _call_agent_parse(
         payload["thread_id"] = thread_id
     if image_paths:
         payload["image_paths"] = image_paths
+    if images_b64:
+        payload["images_b64"] = images_b64
     resp = await agent_client.post("/import/parse", json=payload)
     resp.raise_for_status()
     return resp.json()  # type: ignore[no-any-return]
@@ -473,6 +417,8 @@ class ConfirmItem(_CostTagPayload):
 class ConfirmRequest(BaseModel):
     items: list[ConfirmItem]
     draft_id: str | None = None  # Link back to draft_imports record
+    opening_balance: str | None = None
+    closing_balance: str | None = None
 
 
 class ConfirmResultItem(BaseModel):
@@ -567,26 +513,25 @@ async def parse_file(
     _validate_magic_bytes(raw, fmt)
     file_hash = _compute_file_hash(raw)
 
-    # Pre-generate thread_id for sandbox path.
-    thread_id = f"importparse-thread-{uuid.uuid4().hex[:12]}"
+    # Rendered pages / image bytes are held in memory only and sent inline to
+    # the agent — never persisted to the family sandbox.
     text = ""
-    image_paths: list[str] = []
+    images_b64: list[str] = []
+    import base64
 
     # --- Format-specific extraction (KTD2: conditional dispatch) ---
     if fmt == "image":
-        # Image: save to sandbox, agent reads via view_image.
-        vpath = _save_image_to_sandbox(raw, family_id, thread_id, filename)
-        image_paths = [vpath]
+        images_b64 = [base64.b64encode(raw).decode("ascii")]
 
     elif fmt == "pdf":
         # PDF: reuse existing extraction pipeline.
         text = _extract_pdf_text(raw)
         if _is_image_based_pdf(raw, text):
-            image_paths = _render_pdf_pages_to_sandbox(raw, family_id, thread_id)
-            if not image_paths:
+            images_b64 = _render_pdf_pages_to_base64(raw)
+            if not images_b64:
                 raise AppError(ErrorCode.IMPORT_PDF_UNREADABLE)
             text = text or ""
-        if not text and not image_paths:
+        if not text and not images_b64:
             raise AppError(ErrorCode.IMPORT_PDF_UNREADABLE)
 
     elif fmt in ("excel", "csv"):
@@ -600,8 +545,7 @@ async def parse_file(
         agent_result = await _call_agent_parse(
             text,
             family_id,
-            thread_id=thread_id if image_paths else None,
-            image_paths=image_paths or None,
+            images_b64=images_b64 or None,
         )
     except httpx.TimeoutException as e:
         raise AppError(ErrorCode.IMPORT_AGENT_TIMEOUT) from e
@@ -742,6 +686,20 @@ def confirm_import(
     statement_items = [
         i for i in req.items if i.target_model == "statement_transaction"
     ]
+    # Manual statement confirmation must satisfy the same balance invariant as
+    # the automated staging path: opening + credit - debit == closing.
+    from apps.backend.app.services.statement_import import validate_balance
+
+    if statement_items and req.closing_balance is not None:
+        opening = req.opening_balance
+        closing = req.closing_balance
+        balance = validate_balance(
+            opening,
+            [{"amount": i.amount} for i in statement_items if i.amount is not None],
+            closing,
+        )
+        if not balance.balanced:
+            raise AppError(ErrorCode.STATEMENT_BALANCE_UNBALANCED)
     # Only asset updates are supported (liability matching is not implemented in /parse).
     updates = [
         i
@@ -1230,6 +1188,41 @@ def list_isolation_reviews(
     return [_isolation_item(review) for review in reviews]
 
 
+@router.post("/isolation/{review_id}/revalidate", response_model=dict)
+def revalidate_isolation_review(
+    review_id: str,
+    current_user: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    """Re-collect the isolated statement and stage it if the balance now reconciles."""
+    from apps.backend.app.services.statement_import import commit_stage_result
+
+    try:
+        review_id_int = int(review_id)
+    except ValueError:
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_NOT_FOUND) from None
+    review = (
+        db.query(StatementIsolationReview)
+        .filter(
+            StatementIsolationReview.id == review_id_int,
+            StatementIsolationReview.family_id == current_user.family_id,
+            StatementIsolationReview.status == "open",
+        )
+        .first()
+    )
+    if review is None:
+        raise AppError(ErrorCode.STATEMENT_ISOLATION_NOT_FOUND)
+
+    result = revalidate_isolation_draft(
+        db, current_user.family_id, current_user.id, review
+    )
+    if result.get("revalidated"):
+        commit_stage_result(db, result)
+        review.status = "dismissed"
+        db.commit()
+    return result
+
+
 @router.patch("/isolation/{review_id}", response_model=IsolationReviewItem)
 def dismiss_isolation_review(
     review_id: str,
@@ -1277,6 +1270,38 @@ def dismiss_isolation_review(
     db.commit()
     db.refresh(review)
     return _isolation_item(review)
+
+
+@router.get("/drafts/pending", response_model=ImportPreview)
+def get_pending_draft_preview(
+    current_user: User = Depends(require_adult),
+    db: Session = Depends(get_db),
+):
+    """Return the family's most recent pending statement draft for review."""
+    draft = (
+        db.query(DraftImport)
+        .filter(
+            DraftImport.family_id == current_user.family_id,
+            DraftImport.status == "pending",
+            DraftImport.source_format == "statement",
+        )
+        .order_by(DraftImport.created_at.desc(), DraftImport.id.desc())
+        .first()
+    )
+    if draft is None:
+        return ImportPreview(source="statement", report_date=None, items=[])
+    items = [
+        ImportPreviewItem.model_validate(item)
+        for item in draft.get_parsed_items()
+        if isinstance(item, dict)
+    ]
+    return ImportPreview(
+        source=draft.source_format,
+        report_date=None,
+        items=items,
+        message=None,
+        draft_id=str(draft.id),
+    )
 
 
 @router.get("/drafts/{draft_id}", response_model=ImportPreview)

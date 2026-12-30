@@ -15,6 +15,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
+from apps.backend.app.services.declarative_config_crypto import (
+    config_password_resolver,
+)
+
 
 @runtime_checkable
 class PasswordResolver(Protocol):
@@ -35,3 +39,8 @@ class StaticPasswordResolver:
 
     def resolve(self, store: str, key: str) -> str | None:
         return self._secrets.get((store, key))
+
+
+def default_password_resolver() -> PasswordResolver:
+    """Resolve declared references from the encrypted config store."""
+    return config_password_resolver

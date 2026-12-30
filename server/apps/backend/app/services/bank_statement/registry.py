@@ -240,5 +240,29 @@ def load_registry(config_dir: str | Path) -> list[BankAdapterConfig]:
 
 
 def default_registry_dir() -> Path:
-    """Directory holding the bundled synthetic adapter declarations."""
+    """Directory holding the bundled adapter declarations."""
     return Path(__file__).parent / "adapters"
+
+
+def load_custom_registry() -> list[BankAdapterConfig]:
+    """Load family-provided bank declarations from ``DATA_ROOT/bank_adapters``.
+
+    Deployments add real bank declarations as YAML plus golden fixtures without
+    changing parser code; declarations that collide with bundled bank IDs are
+    rejected rather than silently shadowing a fixture-backed adapter.
+    """
+    from packages.core.settings import settings
+
+    root = Path(settings.DATA_ROOT).expanduser() if settings.DATA_ROOT else Path.home() / ".numina" / "data"
+    custom_dir = root / "bank_adapters"
+    if not custom_dir.is_dir():
+        return []
+    bundled = {config.bank_id for config in load_registry(default_registry_dir())}
+    configs = load_registry(custom_dir)
+    for config in configs:
+        if config.bank_id in bundled:
+            raise AdapterConfigError(
+                f"custom bank_id {config.bank_id!r} collides with a bundled declaration",
+                bank_id=config.bank_id,
+            )
+    return configs

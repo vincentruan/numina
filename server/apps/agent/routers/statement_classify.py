@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from apps.agent.core.backend_client import BackendClient
 from apps.agent.services.statement_classify import classify_with_family_llm
 from packages.core.logging import get_logger
-from packages.core.statement_labels import MODEL_SHORT_LABELS
+from packages.core.statement_labels import MODEL_SHORT_LABELS, normalize_result_labels
 from packages.security.service_auth.agent_token_verify import verify_service_token
 
 router = APIRouter(prefix="/statement", tags=["statement"])
@@ -105,9 +105,21 @@ class StatementClassifyRequest(BaseModel):
     )
 
 
-class ClassificationResult(BaseModel):
-    label: Literal["生存", "投资", "浪费", "未知"]
+class LabelConfidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: Literal["生存", "投资", "浪费"]
     confidence: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+
+class ClassificationResult(BaseModel):
+    """One row's classification: 0–3 orthogonal short labels plus confidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    labels: list[LabelConfidence] = Field(default_factory=list, max_length=3)
+    label: Literal["生存", "投资", "浪费", "未知"] | None = None
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0, allow_inf_nan=False)
 
 
 class StatementClassifyResponse(BaseModel):
@@ -130,6 +142,19 @@ async def classify_statement_payload(
     payload = body.model_dump()
     client = BackendClient(family_id=_token_family)
     results = await classify_with_family_llm(payload, client)
-    return StatementClassifyResponse(
-        results=[ClassificationResult.model_validate(item) for item in results]
-    )
+    normalized: list[ClassificationResult] = []
+    for item in results:
+        entries = normalize_result_labels(item)
+        if entries is None:
+            normalized.append(ClassificationResult())
+            continue
+        labels = [LabelConfidence(label=e["tag"], confidence=e["confidence"]) for e in entries]
+        top = labels[0] if labels else None
+        label = item.get("label") if isinstance(item, dict) else None
+        if label not in ("生存", "投资", "浪费"):
+            label = top.label if top else None
+        confidence = top.confidence if top else 0.0
+        normalized.append(
+            ClassificationResult(labels=labels, label=label, confidence=confidence)
+        )
+    return StatementClassifyResponse(results=normalized)

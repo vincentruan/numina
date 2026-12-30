@@ -159,7 +159,7 @@ class TestStatementClassify:
                 "/statement/classify", json=VALID_PAYLOAD, headers=HEADERS
             )
         assert resp.status_code == 200
-        assert resp.json()["results"] == [{"label": "投资", "confidence": 0.82}]
+        assert resp.json()["results"] == [{"label": "投资", "confidence": 0.82, "labels": [{"label": "投资", "confidence": 0.82}]}]
         assert create_llm.call_args.kwargs["max_tokens"] == 192
         sent = llm.ainvoke.await_args.args[0]
         assert json.dumps(VALID_PAYLOAD, ensure_ascii=False) in sent[1].content
@@ -229,7 +229,7 @@ class TestStatementClassify:
                 "/statement/classify", json=VALID_PAYLOAD, headers=HEADERS
             )
         assert resp.status_code == 200
-        assert resp.json()["results"] == [{"label": "生存", "confidence": 0.9}]
+        assert resp.json()["results"] == [{"label": "生存", "confidence": 0.9, "labels": [{"label": "生存", "confidence": 0.9}]}]
 
     @pytest.mark.parametrize(
         "content",
@@ -301,7 +301,7 @@ class TestStatementClassify:
                 "/statement/classify", json=VALID_PAYLOAD, headers=HEADERS
             )
         assert resp.status_code == 200
-        assert resp.json()["results"] == [{"label": "投资", "confidence": 0.82}]
+        assert resp.json()["results"] == [{"label": "投资", "confidence": 0.82, "labels": [{"label": "投资", "confidence": 0.82}]}]
         backend.report_half_open_result.assert_awaited_once_with("42", True)
         backend.reset_circuit_success.assert_not_awaited()
 

@@ -126,6 +126,12 @@ class Settings(BaseSettings):
     # Stable key for family-scoped merchant tokens in privacy-minimal model
     # payloads. Must be independent of SECRET_KEY; rotating it changes tokens.
     STATEMENT_MERCHANT_TOKEN_KEY: str = ""
+    # Fernet-encrypted JSON mapping of PDF open passwords keyed by name,
+    # referenced by declarative bank adapter ``password_reference``.
+    STATEMENT_PDF_PASSWORDS: str = ""
+    # Read-only IMAP/OAuth endpoint for the active consent lease's token.
+    STATEMENT_IMAP_HOST: str = ""
+    STATEMENT_IMAP_PORT: int = 993
     # Default consent-lease duration; explicit renewals are required (no silent extension).
     CONSENT_LEASE_DEFAULT_DAYS: int = 180
     AGENT_BASE_URL: str = "http://agent:8001"

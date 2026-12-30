@@ -5,6 +5,12 @@ const apiMocks = vi.hoisted(() => ({
   getImportHistory: vi.fn(),
   getIsolationReviews: vi.fn(),
   dismissIsolationReview: vi.fn(),
+  getPendingStatementDraft: vi.fn(),
+  revalidateIsolationReview: vi.fn(),
+  getConsentStatus: vi.fn(),
+  grantConsent: vi.fn(),
+  revokeConsent: vi.fn(),
+  collectStatementsNow: vi.fn(),
 }))
 
 const vantMocks = vi.hoisted(() => ({
@@ -37,6 +43,12 @@ vi.mock('@/api/importReport', () => ({
   getImportHistory: apiMocks.getImportHistory,
   getIsolationReviews: apiMocks.getIsolationReviews,
   dismissIsolationReview: apiMocks.dismissIsolationReview,
+  getPendingStatementDraft: apiMocks.getPendingStatementDraft,
+  revalidateIsolationReview: apiMocks.revalidateIsolationReview,
+  getConsentStatus: apiMocks.getConsentStatus,
+  grantConsent: apiMocks.grantConsent,
+  revokeConsent: apiMocks.revokeConsent,
+  collectStatementsNow: apiMocks.collectStatementsNow,
 }))
 
 import ImportReportPage from '../ImportReportPage.vue'

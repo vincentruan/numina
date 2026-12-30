@@ -71,6 +71,9 @@ AI_ENCRYPTION_KEY={ai_encryption_key}
 STORAGE_ENCRYPTION_KEY={storage_encryption_key}
 CONSENT_KEK={consent_kek}
 STATEMENT_MERCHANT_TOKEN_KEY={merchant_token_key}
+STATEMENT_IMAP_HOST=
+STATEMENT_IMAP_PORT=993
+STATEMENT_PDF_PASSWORDS=
 
 # 初始化邀请码 (逗号分隔，首次部署后可通过 make setup-invitation-codes 生成更多)
 INIT_INVITATION_CODES=

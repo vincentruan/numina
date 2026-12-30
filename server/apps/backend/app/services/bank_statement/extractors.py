@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import io
 import zipfile
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 
 import openpyxl
@@ -58,14 +59,15 @@ def rows_from_xlsx(data: bytes) -> list[list[str]]:
         workbook.close()
 
 
-def rows_from_pdf(data: bytes) -> list[list[str]]:
+def rows_from_pdf(data: bytes, password: str | None = None) -> list[list[str]]:
     """Read the first table found in a text-based PDF into rows of strings.
 
-    A PDF with no extractable table is a scanned image, which the declared
-    pipeline cannot parse without an OCR engine.
+    An encrypted PDF is only opened when ``password`` was resolved from the
+    encrypted config store; the secret is never logged or echoed in an error.
+    A PDF with no extractable table is a scanned image, which needs OCR.
     """
     try:
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
+        with pdfplumber.open(io.BytesIO(data), password=password) as pdf:
             for page in pdf.pages:
                 for table in page.extract_tables() or []:
                     if table:
@@ -77,6 +79,21 @@ def rows_from_pdf(data: bytes) -> list[list[str]]:
     raise AdapterExecutionError(
         "no extractable table in PDF (scanned statement requires an OCR engine)"
     )
+
+
+def rows_from_pdf_vision(
+    data: bytes, ocr_client: Callable[[bytes], list[list[str]]] | None = None
+) -> list[list[str]]:
+    """Extract rows from a scanned PDF via the injected OCR/vision engine."""
+    if ocr_client is None:
+        raise AdapterExecutionError("no OCR engine is available")
+    try:
+        rows = ocr_client(data)
+    except Exception as exc:
+        raise AdapterExecutionError("OCR extraction failed") from exc
+    if not rows:
+        raise AdapterExecutionError("OCR produced no statement rows")
+    return [[_cell(cell) for cell in row] for row in rows]
 
 
 def unpack_zip(

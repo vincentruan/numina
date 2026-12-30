@@ -82,18 +82,13 @@ def test_parse_returns_200_with_guidance_when_agent_finds_nothing(client, auth_h
 
 
 def test_parse_image_based_pdf_passes_thread_id_and_image_paths(client, auth_headers):
-    """C 方案（vision）：图片型 PDF → 渲染页图 → 传 thread_id + image_paths 给 agent。
-
-    验证 backend 把 vision 路径所需的契约传给 agent：thread_id（让 agent 用
-    同一沙箱，PNG 已落 uploads/）+ image_paths（容器虚拟路径列表）。
-    """
+    """图片型 PDF 的渲染页仅在内存中以 base64 传给 agent，不落沙箱。"""
     mock_agent_resp = {"source": "", "report_date": None, "items": []}
     captured: dict = {}
 
-    async def _capture_call(text, family_id, thread_id=None, image_paths=None):
+    async def _capture_call(text, family_id, images_b64=None):
         captured["text"] = text
-        captured["thread_id"] = thread_id
-        captured["image_paths"] = image_paths
+        captured["images_b64"] = images_b64
         return mock_agent_resp
 
     with patch(
@@ -106,8 +101,8 @@ def test_parse_image_based_pdf_passes_thread_id_and_image_paths(client, auth_hea
         "apps.backend.app.routers.import_report._is_image_based_pdf",
         return_value=True,
     ), patch(
-        "apps.backend.app.routers.import_report._render_pdf_pages_to_sandbox",
-        return_value=["/mnt/user-data/uploads/page_1.png", "/mnt/user-data/uploads/page_2.png"],
+        "apps.backend.app.routers.import_report._render_pdf_pages_to_base64",
+        return_value=["page1-base64", "page2-base64"],
     ):
         resp = client.post(
             "/api/v1/import/parse-pdf",
@@ -115,23 +110,16 @@ def test_parse_image_based_pdf_passes_thread_id_and_image_paths(client, auth_hea
             headers=auth_headers,
         )
     assert resp.status_code == 200  # R7a: agent 返空 items → 200 + message
-    # thread_id + image_paths 必须传给 agent
-    assert captured["thread_id"] is not None
-    assert captured["thread_id"].startswith("importparse-thread-")
-    assert captured["image_paths"] == [
-        "/mnt/user-data/uploads/page_1.png",
-        "/mnt/user-data/uploads/page_2.png",
-    ]
+    assert captured["images_b64"] == ["page1-base64", "page2-base64"]
 
 
 def test_parse_text_pdf_does_not_pass_image_paths(client, auth_headers):
-    """C 方案：文本型 PDF 走纯文本路径，不传 thread_id/image_paths（向后兼容）。"""
+    """文本型 PDF 走纯文本路径，不传 vision 载荷（向后兼容）。"""
     mock_agent_resp = {"source": "", "report_date": None, "items": []}
     captured: dict = {}
 
-    async def _capture_call(text, family_id, thread_id=None, image_paths=None):
-        captured["thread_id"] = thread_id
-        captured["image_paths"] = image_paths
+    async def _capture_call(text, family_id, images_b64=None):
+        captured["images_b64"] = images_b64
         return mock_agent_resp
 
     with patch(
@@ -151,8 +139,7 @@ def test_parse_text_pdf_does_not_pass_image_paths(client, auth_headers):
         )
     assert resp.status_code == 200  # R7a: agent 返空 items → 200 + message
     # 纯文本路径不传 vision 契约
-    assert captured["thread_id"] is None
-    assert captured["image_paths"] is None
+    assert captured["images_b64"] is None
 
 
 # ---------------------------------------------------------------------------
