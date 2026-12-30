@@ -97,7 +97,7 @@
           :title="t('importReport.pendingStatementTitle', { count: pendingStatementDraft.items.length })"
           :label="t('importReport.pendingStatementHint')"
           is-link
-          @click="loadPendingDraft"
+          @click="loadPendingDraft(true)"
         />
       </van-cell-group>
     </div>
@@ -202,21 +202,6 @@
           </div>
           <PreviewItem
             v-for="item in sortedLiabilityItems"
-            :key="item.temp_id"
-            :item="item"
-            @update="updateItem"
-            @delete="deleteItem"
-          />
-        </div>
-
-        <!-- Statement transaction section -->
-        <div v-if="statementItems.length > 0" class="model-section">
-          <div class="section-header">
-            <van-icon name="list" />
-            <span>{{ t('importReport.statementSection', { count: statementItems.length }) }}</span>
-          </div>
-          <PreviewItem
-            v-for="item in sortedStatementItems"
             :key="item.temp_id"
             :item="item"
             @update="updateItem"
@@ -563,9 +548,16 @@ async function loadConsentStatus() {
   }
 }
 
-async function loadPendingDraft() {
+async function loadPendingDraft(openPreview = false) {
   try {
-    pendingStatementDraft.value = await getPendingStatementDraft()
+    const draft = await getPendingStatementDraft()
+    pendingStatementDraft.value = draft
+    if (openPreview && draft.items.length > 0) {
+      preview.value = draft
+      draftId.value = draft.draft_id
+      editableItems.value = draft.items.map((i) => ({ ...i }))
+      step.value = 'preview'
+    }
   } catch {
     pendingStatementDraft.value = null
   }
