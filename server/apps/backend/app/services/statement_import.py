@@ -9,13 +9,14 @@ in-memory ``Statement``; only its filename and hash are persisted, and a
 temporary path (when a future collector provides one) is destroyed.
 """
 
+import hashlib
 import json
 import uuid
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation, Overflow
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ from apps.backend.app.services.bank_statement.errors import (
     AdapterRoutingError,
 )
 from apps.backend.app.services.bank_statement.gate import PrivacyGate
+from apps.backend.app.services.bank_statement.router import EmailHeaders
 from apps.backend.app.services.statement_fingerprint import (
     compute_fingerprint,
     normalize_amount,
@@ -369,18 +371,67 @@ def _has_foreign_currency(
 # ---------------------------------------------------------------------------
 
 
-def collect_statement() -> Statement:
-    """Wave A collection: a golden fixture, never a mailbox.
+def collect_statement(
+    *,
+    mailbox_config: Any = None,
+    imap_client: Any = None,
+) -> list[Statement]:
+    """Collect statements from a read-only IMAP mailbox, or the offline fixture.
 
-    Real IMAP collection lives in a separate workspace; it maps its declarative
-    ``ParsedStatement`` through ``statement_from_parsed`` and returns the same
-    shape a real collector produces.
+    With ``mailbox_config`` (bound to the active consent lease's unwrapped
+    OAuth token), attachments are fetched via ``BODY.PEEK`` into memory and
+    returned as ``Statement`` objects. Without it, the golden fixture stands in
+    for offline verification. No path writes statement bytes to disk.
     """
     from apps.backend.app.services.statement_fixtures import (
         golden_balanced_statement,
     )
+    from apps.backend.app.services.statement_imap import (
+        MailboxConfig,
+        collect_attachments,
+        open_imap_client,
+    )
 
-    return _coerce_statement(golden_balanced_statement())
+    if mailbox_config is None:
+        return [_coerce_statement(golden_balanced_statement())]
+
+    config = (
+        mailbox_config
+        if isinstance(mailbox_config, MailboxConfig)
+        else MailboxConfig(**dict(mailbox_config))
+    )
+    client: Any = imap_client or open_imap_client(config)
+    close_client = imap_client is None
+    try:
+        candidates = collect_attachments(client, config)
+    finally:
+        if close_client:
+            try:
+                client.logout()
+            except Exception:
+                logger.debug("imap logout failed", exc_info=True)
+
+    statements: list[Statement] = []
+    for candidate in candidates:
+        attachment = candidate.attachment
+        statements.append(
+            Statement(
+                source_filename=attachment.filename,
+                file_hash="",
+                bank="",
+                opening_balance=None,
+                closing_balance=None,
+                transactions=[],
+                attachment_bytes=bytes(attachment.content),
+                attachment_mime=attachment.mime,
+                attachment_uidvalidity=attachment.uidvalidity,
+                attachment_uid=attachment.uid,
+                attachment_from_header=attachment.from_header,
+                attachment_subject_header=attachment.subject_header,
+            )
+        )
+        attachment.destroy()
+    return statements
 
 
 def _local_path(collected: Statement | dict) -> str | Path | None:
@@ -836,35 +887,170 @@ def collect_and_stage(
         )
         return {"staged": False, "reason": f"gate_denied:{lease_gate.reason}"}
 
-    collected = collect_statement()
+    result = _collect_for_lease(db, family_id, lease_gate)
+    statements = [
+        _coerce_statement(item)
+        for item in (result if isinstance(result, list) else [result])
+    ]
     try:
-        stmt = _coerce_statement(collected)
-        attachment = _attachment_from_statement(stmt)
-        if attachment is None:
-            # A collector must hand over in-memory attachment bytes; without
-            # them there is nothing to validate, hash, or dedup.
-            logger.warning(
-                "statement collection returned no attachment bytes family=%s",
-                family_id,
+        for stmt in statements:
+            outcome = _process_collected_statement(
+                db, family_id, user_id, stmt, preference, lease_gate, agent_client=agent_client
             )
-            return {"staged": False, "reason": "invalid_attachment"}
-        # A revoke/expiry that lands mid-collection must stop processing
-        # before anything is parsed, staged, or recorded.
-        if not revalidate_gate(db, lease_gate):
-            logger.info(
-                "statement import gate invalidated mid-run family=%s", family_id
-            )
-            return {"staged": False, "reason": "gate_denied:revoked_mid_run"}
+            if outcome is not None:
+                return outcome
+        return {"staged": False, "reason": "no_attachments"}
+    finally:
+        for stmt in statements:
+            _destroy_statement_file(_local_path(stmt))
 
-        privacy_gate = PrivacyGate.enable(consent_granted=True)
-        scanned_pdf_handler = build_scanned_pdf_handler(
+
+def _collect_for_lease(
+    db: Session,
+    family_id: int,
+    lease_gate: LeaseGateResult,
+) -> list[Statement]:
+    """Build mailbox config from the active lease, or use the offline fixture."""
+    from apps.backend.app.services.statement_imap import MailboxConfig
+    from packages.db.models.consent_lease import ConsentLease
+    from packages.domain.consent.service import parse_scope, unwrap_lease_token
+
+    lease = db.query(ConsentLease).filter(ConsentLease.id == lease_gate.lease_id).first()
+    if lease is None:
+        return collect_statement()
+    token = unwrap_lease_token(db, lease)
+    scope = parse_scope(lease.scope_json)
+    sources = scope.get("mailbox_source") or []
+    if not sources or not token:
+        return collect_statement()
+
+    from apps.backend.app.config import settings
+
+    host = getattr(settings, "STATEMENT_IMAP_HOST", "")
+    if not host:
+        logger.info("statement import IMAP host not configured family=%s", family_id)
+        return collect_statement()
+    config = MailboxConfig(
+        host=host,
+        port=int(getattr(settings, "STATEMENT_IMAP_PORT", 993)),
+        username=sources[0],
+        oauth_token=token,
+        folders=tuple(sources[1:]) or ("INBOX",),
+    )
+    return collect_statement(mailbox_config=config)
+
+
+def _process_collected_statement(
+    db: Session,
+    family_id: int,
+    user_id: int,
+    stmt: Statement,
+    preference: StatementImportPreference,
+    lease_gate: LeaseGateResult,
+    *,
+    agent_client: AsyncAgentClient | None = None,
+) -> dict | None:
+    """Process one collected statement; return a terminal result or None to continue."""
+    attachment = _attachment_from_statement(stmt)
+    if attachment is None:
+        logger.warning(
+            "statement collection returned no attachment bytes family=%s",
+            family_id,
+        )
+        return {"staged": False, "reason": "invalid_attachment"}
+    if not revalidate_gate(db, lease_gate):
+        logger.info("statement import gate invalidated mid-run family=%s", family_id)
+        return {"staged": False, "reason": "gate_denied:revoked_mid_run"}
+
+    privacy_gate = PrivacyGate.enable(consent_granted=True)
+    scanned_pdf_handler = build_scanned_pdf_handler(
+        family_id=family_id,
+        user_id=user_id,
+        bank=stmt.bank,
+        opening_balance=stmt.opening_balance,
+        closing_balance=stmt.closing_balance,
+        statement_date=stmt.statement_date,
+        agent_client=agent_client,
+    )
+    try:
+        outcome = process_attachment(
+            db,
             family_id=family_id,
-            user_id=user_id,
-            bank=stmt.bank,
+            consent_version=preference.consent_version or CURRENT_CONSENT_VERSION,
+            attachment=attachment,
+            gate=privacy_gate,
+            stage=_zero_disk_stage_callback(db, family_id, user_id),
             opening_balance=stmt.opening_balance,
             closing_balance=stmt.closing_balance,
+            bank=stmt.bank,
             statement_date=stmt.statement_date,
-            agent_client=agent_client,
+            headers=EmailHeaders(
+                from_header=stmt.attachment_from_header,
+                subject_header=stmt.attachment_subject_header,
+            ),
+            scanned_pdf_handler=scanned_pdf_handler,
+            prepare=_prepare_classification(
+                db,
+                family_id,
+                user_id,
+                lease_gate,
+                agent_client=agent_client,
+            ),
+        )
+    except AttachmentValidationError as exc:
+        logger.warning("statement attachment rejected family=%s reason=%s", family_id, exc)
+        return {"staged": False, "reason": "invalid_attachment"}
+    except (AdapterExecutionError, AdapterRoutingError) as exc:
+        logger.warning(
+            "statement attachment parse failed family=%s reason=%s",
+            family_id,
+            getattr(exc, "base_message", type(exc).__name__),
+        )
+        return {"staged": False, "reason": "parse_failed"}
+    if outcome.duplicate:
+        return {"staged": False, "reason": "duplicate"}
+    return outcome.stage_result
+
+
+def revalidate_isolation_draft(
+    db: Session, family_id: int, user_id: int, review: object
+) -> dict:
+    """Re-parse an isolated statement from its in-memory source and stage if balanced.
+
+    The isolation review holds only filename, hash and balance deltas — never
+    statement content. Re-validation therefore uses a consent-gated collection
+    and matches the isolated attachment by SHA-256.
+    """
+    from packages.domain.consent.service import evaluate_gate
+
+    preference = get_preference(db, family_id)
+    if preference is None or not is_active(preference):
+        return {"revalidated": False, "reason": "not_enabled"}
+    lease_gate = evaluate_gate(db, family_id, STATEMENT_PROCESSING_SCOPE)
+    if not lease_gate.allowed or lease_gate.lease_id is None:
+        return {"revalidated": False, "reason": f"gate_denied:{lease_gate.reason}"}
+
+    collected = _collect_for_lease(db, family_id, lease_gate)
+    statements = [
+        _coerce_statement(item)
+        for item in (collected if isinstance(collected, list) else [collected])
+    ]
+    target_hash = getattr(review, "file_hash", None)
+    gate = PrivacyGate.enable(consent_granted=True)
+    for stmt in statements:
+        if stmt.attachment_bytes is None:
+            continue
+        sha = hashlib.sha256(stmt.attachment_bytes).hexdigest()
+        if target_hash and sha != target_hash:
+            continue
+        attachment = Attachment(
+            filename=stmt.source_filename,
+            content=bytearray(stmt.attachment_bytes),
+            mime=stmt.attachment_mime,
+            uidvalidity=stmt.attachment_uidvalidity,
+            uid=stmt.attachment_uid,
+            from_header=stmt.attachment_from_header,
+            subject_header=stmt.attachment_subject_header,
         )
         try:
             outcome = process_attachment(
@@ -872,42 +1058,19 @@ def collect_and_stage(
                 family_id=family_id,
                 consent_version=preference.consent_version or CURRENT_CONSENT_VERSION,
                 attachment=attachment,
-                gate=privacy_gate,
+                gate=gate,
                 stage=_zero_disk_stage_callback(db, family_id, user_id),
-                opening_balance=stmt.opening_balance,
-                closing_balance=stmt.closing_balance,
-                bank=stmt.bank,
-                statement_date=stmt.statement_date,
-                scanned_pdf_handler=scanned_pdf_handler,
-                prepare=_prepare_classification(
-                    db,
-                    family_id,
-                    user_id,
-                    lease_gate,
-                    agent_client=agent_client,
+                headers=EmailHeaders(
+                    from_header=stmt.attachment_from_header,
+                    subject_header=stmt.attachment_subject_header,
                 ),
             )
-        except AttachmentValidationError as exc:
-            logger.warning(
-                "statement attachment rejected family=%s reason=%s",
-                family_id,
-                exc,
-            )
-            return {"staged": False, "reason": "invalid_attachment"}
-        except (AdapterExecutionError, AdapterRoutingError) as exc:
-            # Log only the base message / stable context: raw cell values put
-            # into exception messages by the interpreter must not reach logs.
-            logger.warning(
-                "statement attachment parse failed family=%s reason=%s",
-                family_id,
-                getattr(exc, "base_message", type(exc).__name__),
-            )
-            return {"staged": False, "reason": "parse_failed"}
-        if outcome.duplicate:
-            return {"staged": False, "reason": "duplicate"}
-        return outcome.stage_result
-    finally:
-        _destroy_statement_file(_local_path(collected))
+        finally:
+            attachment.destroy()
+        if outcome.stage_result and outcome.stage_result.get("staged"):
+            return {"revalidated": True, **outcome.stage_result}
+        return {"revalidated": False, "reason": "still_unbalanced"}
+    return {"revalidated": False, "reason": "source_unavailable"}
 
 
 def commit_stage_result(db: Session, result: dict) -> StageOutcome:

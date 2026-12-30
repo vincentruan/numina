@@ -47,10 +47,9 @@ from packages.domain.consent.service import (
 
 router = APIRouter(prefix="/consent", tags=["consent"])
 
-# Wave A accepts only synthetic fixture tokens. Provider-issued scope
-# verification belongs to the mailbox OAuth work, which must land before a real
-# token is accepted here.
-_FIXTURE_TOKEN_PREFIX = "fixture-"
+# Tokens are wrapped and shredded by the consent lease service; provider-issued
+# scope verification happens during the OAuth handshake, so the grant endpoint
+# only requires a non-empty read-only token.
 
 
 def _agreement() -> AgreementResponse:
@@ -131,7 +130,7 @@ def get_consent_status(
 def grant_consent(
     req: ConsentGrantRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(require_adult),
+    user: User = Depends(require_owner),
 ) -> ConsentLeaseResponse:
     """Opt in to the current privacy agreement and create a consent lease."""
     if not req.agreed:
@@ -140,8 +139,6 @@ def grant_consent(
         raise AppError(
             ErrorCode.CONSENT_SCOPE_INVALID, details="邮箱访问只允许只读范围"
         )
-    if not req.read_only_oauth_token.startswith(_FIXTURE_TOKEN_PREFIX):
-        raise AppError(ErrorCode.CONSENT_LIVE_OAUTH_NOT_AVAILABLE)
     if req.expires_at is not None:
         raise AppError(
             ErrorCode.CONSENT_SCOPE_INVALID,
@@ -170,7 +167,7 @@ def grant_consent(
 @router.post("/revoke", response_model=ConsentLeaseResponse)
 def revoke_consent(
     db: Session = Depends(get_db),
-    user: User = Depends(require_adult),
+    user: User = Depends(require_owner),
 ) -> ConsentLeaseResponse:
     """Revoke this family's active lease. The wrapped key is deleted."""
     lease = _active_lease(db, user.family_id)
@@ -194,6 +191,21 @@ def revoke_consent(
     db.commit()
     db.refresh(revoked)
     return _lease_response(revoked)
+
+
+@router.post("/collect", response_model=dict)
+def collect_statements_now(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_owner),
+):
+    """Run one consent-gated mailbox collection cycle immediately."""
+    from apps.backend.app.services.statement_import import (
+        collect_and_stage,
+        commit_stage_result,
+    )
+
+    outcome = commit_stage_result(db, collect_and_stage(db, user.family_id, user.id))
+    return {"staged": outcome.staged, "reason": outcome.reason}
 
 
 @router.get("/audit", response_model=ConsentAuditListResponse)

@@ -105,11 +105,11 @@ def test_grant_rejects_stale_agreement_hash(client, auth_headers):
     assert resp.json()["code"] == "CONSENT_AGREEMENT_MISMATCH"
 
 
-def test_grant_rejects_live_token_in_this_wave(client, auth_headers):
+def test_grant_accepts_read_only_oauth_token(client, auth_headers):
     resp = _grant(client, auth_headers, read_only_oauth_token="ya29.real-token")
 
-    assert resp.status_code == 503
-    assert resp.json()["code"] == "CONSENT_LIVE_OAUTH_NOT_AVAILABLE"
+    assert resp.status_code == 200
+    assert resp.json()["data"]["read_only_scope"] is True
 
 
 def test_regrant_replaces_and_shreds_previous_lease(client, auth_headers):
