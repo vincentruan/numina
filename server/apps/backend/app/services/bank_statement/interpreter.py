@@ -27,11 +27,12 @@ from .extractors import (
     parse_amount,
     rows_from_csv,
     rows_from_pdf,
+    rows_from_pdf_vision,
     rows_from_xlsx,
     unpack_zip,
 )
 from .gate import PrivacyGate
-from .password_resolver import PasswordResolver
+from .password_resolver import PasswordResolver, default_password_resolver
 from .registry import BankAdapterConfig, ContentFormat
 from .router import MagicSignal, sniff_magic
 from .taxonomy import SIGNAL_TO_FORMAT
@@ -93,10 +94,25 @@ _ROW_EXTRACTORS: dict[ContentFormat, Callable[[bytes], list[list[str]]]] = {
     "pdf_table": rows_from_pdf,
 }
 
+# Optional OCR engine injected for declarations with ``ocr.enabled``.
+_OCR_ENGINE: Callable[[bytes], list[list[str]]] | None = None
+
+
+def set_ocr_engine(engine: Callable[[bytes], list[list[str]]] | None) -> None:
+    """Register an OCR/vision engine for scanned statement declarations."""
+    global _OCR_ENGINE
+    _OCR_ENGINE = engine
+
 
 def _rows_for_format(
-    data: bytes, adapter: BankAdapterConfig, fmt: ContentFormat
+    data: bytes,
+    adapter: BankAdapterConfig,
+    fmt: ContentFormat,
+    *,
+    password_resolver: PasswordResolver | None = None,
 ) -> list[list[str]]:
+    if fmt == "pdf_table" and adapter.ocr.enabled:
+        return rows_from_pdf_vision(data, _OCR_ENGINE)
     extractor = _ROW_EXTRACTORS.get(fmt)
     if extractor is None:
         raise AdapterExecutionError(
@@ -104,6 +120,17 @@ def _rows_for_format(
             bank_id=adapter.bank_id,
             config_field="content_formats",
         )
+    if fmt == "pdf_table" and adapter.password_reference is not None:
+        resolver = password_resolver or default_password_resolver()
+        ref = adapter.password_reference
+        password = resolver.resolve(ref.store, ref.key)
+        if password is None:
+            raise AdapterExecutionError(
+                "declaration references an open password that the resolver does not hold",
+                bank_id=adapter.bank_id,
+                config_field="password_reference",
+            )
+        return rows_from_pdf(data, password)
     return extractor(data)
 
 
@@ -248,8 +275,9 @@ def _check_password_reference(
     The resolved secret is discarded immediately; only its presence is checked.
     Its value is never logged, returned, or placed in an exception message.
     """
-    if resolver is None or adapter.password_reference is None:
+    if adapter.password_reference is None:
         return
+    resolver = resolver or default_password_resolver()
     ref = adapter.password_reference
     if resolver.resolve(ref.store, ref.key) is None:
         raise AdapterExecutionError(
@@ -259,19 +287,11 @@ def _check_password_reference(
         )
 
 
-def _check_declared_engines(adapter: BankAdapterConfig) -> None:
-    """Fail loudly when a declaration needs an engine this build cannot run.
-
-    Decryption and OCR arrive with the deferred secure-store and OCR work. A
-    declaration that depends on them must not quietly produce partial results.
-    """
-    if adapter.password_reference is not None:
-        raise AdapterExecutionError(
-            "declaration requires an open password, but no decryption engine is available",
-            bank_id=adapter.bank_id,
-            config_field="password_reference",
-        )
-    if adapter.ocr.enabled:
+def _check_declared_engines(
+    adapter: BankAdapterConfig, password_resolver: PasswordResolver | None
+) -> None:
+    """Validate declared engine requirements before parsing."""
+    if adapter.ocr.enabled and _OCR_ENGINE is None:
         raise AdapterExecutionError(
             "declaration requires OCR, but no OCR engine is available",
             bank_id=adapter.bank_id,
@@ -322,13 +342,19 @@ def interpret(
             config_field="content_formats",
         )
 
-    _check_password_reference(adapter, password_resolver)
-    _check_declared_engines(adapter)
-
     signal = sniff_magic(data)
+    _check_password_reference(adapter, password_resolver)
+    _check_declared_engines(adapter, password_resolver)
+    if adapter.password_reference is not None and signal is not MagicSignal.PDF:
+        raise AdapterExecutionError(
+            "declaration requires an open password, but no decryption engine is available",
+            bank_id=adapter.bank_id,
+            config_field="password_reference",
+        )
+
     try:
         transactions, balance = _transactions_for_signal(
-            data, adapter, signal, depth=0
+            data, adapter, signal, depth=0, password_resolver=password_resolver
         )
     except (AdapterExecutionError, AdapterRoutingError) as exc:
         exc.bind_context(bank_id=adapter.bank_id)
@@ -346,7 +372,12 @@ def interpret(
 
 
 def _transactions_for_signal(
-    data: bytes, adapter: BankAdapterConfig, signal: MagicSignal, depth: int
+    data: bytes,
+    adapter: BankAdapterConfig,
+    signal: MagicSignal,
+    depth: int,
+    *,
+    password_resolver: PasswordResolver | None = None,
 ) -> tuple[tuple[ParsedTransaction, ...], StatementBalance | None]:
     """Parse ``data`` into transactions and optional balance summary."""
     if signal is MagicSignal.ZIP:
@@ -389,7 +420,8 @@ def _transactions_for_signal(
                 exc.bind_context(bank_id=adapter.bank_id)
                 raise
             member, member_balance = _transactions_for_signal(
-                payload, adapter, member_signal, depth + 1
+                payload, adapter, member_signal, depth + 1,
+                password_resolver=password_resolver,
             )
             transactions.extend(member)
             member_balances.append(member_balance)
@@ -406,7 +438,9 @@ def _transactions_for_signal(
             config_field="content_formats",
         )
     try:
-        rows = _rows_for_format(data, adapter, fmt)
+        rows = _rows_for_format(
+            data, adapter, fmt, password_resolver=password_resolver
+        )
     except AdapterExecutionError as exc:
         exc.bind_context(config_field="content_formats")
         raise

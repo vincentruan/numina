@@ -32,9 +32,13 @@ from apps.backend.app.services.bank_statement.interpreter import (
     ParsedStatement,
     interpret,
 )
+from apps.backend.app.services.bank_statement.password_resolver import (
+    default_password_resolver,
+)
 from apps.backend.app.services.bank_statement.registry import (
     BankAdapterConfig,
     default_registry_dir,
+    load_custom_registry,
     load_registry,
 )
 from apps.backend.app.services.bank_statement.router import (
@@ -228,9 +232,14 @@ def parse_attachment_bytes(
     headers: EmailHeaders | None = None,
 ) -> tuple[ParsedStatement, BankAdapterConfig]:
     """Route the bytes to a declarative adapter and parse them in memory."""
-    configs = load_registry(default_registry_dir())
+    configs = load_registry(default_registry_dir()) + load_custom_registry()
     adapter = route_adapter(content, headers or EmailHeaders(), configs)
-    parsed = interpret(content, adapter, gate=gate)
+    parsed = interpret(
+        content,
+        adapter,
+        gate=gate,
+        password_resolver=default_password_resolver(),
+    )
     return parsed, adapter
 
 
