@@ -9,13 +9,12 @@ outputs, and unconfigured LLMs all leave those transactions unclassified
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Callable
 from typing import Any
 
 from apps.backend.app.constants.statement_tags import (
     COST_TAGS,
-    MODEL_SHORT_LABELS,
+    SHORT_TO_FULL,
     build_cost_tag_items,
 )
 from apps.backend.app.services.bank_statement.gate import PrivacyGate
@@ -30,6 +29,7 @@ from apps.backend.app.services.bank_statement.rule_classifier import (
     rule_classifier,
 )
 from packages.core.logging import get_logger
+from packages.core.statement_labels import normalize_result_labels
 from packages.domain.consent.audit import append_consent_audit
 
 logger = get_logger(__name__)
@@ -51,27 +51,25 @@ def _tag_from_prediction(
 
 def _parse_model_results(
     response: dict[str, Any] | None, count: int
-) -> list[RulePrediction] | None:
+) -> list[list[dict[str, Any]]] | None:
+    """Parse orthogonal multi-label results; ``None`` rejects the whole batch."""
     if not isinstance(response, dict):
         return None
     results = response.get("results")
     if not isinstance(results, list) or len(results) != count:
         return None
-    predictions: list[RulePrediction] = []
+    parsed: list[list[dict[str, Any]]] = []
     for entry in results:
-        if not isinstance(entry, dict):
+        labels = normalize_result_labels(entry)
+        if labels is None:
             return None
-        token = entry.get("label")
-        confidence = entry.get("confidence")
-        if not isinstance(token, str) or token not in MODEL_SHORT_LABELS:
+        if labels:
+            parsed.append(labels)
+        elif entry.get("label") == "未知":
+            parsed.append([])
+        else:
             return None
-        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
-            return None
-        value = float(confidence)
-        if not math.isfinite(value) or value < 0.0 or value > 1.0:
-            return None
-        predictions.append(RulePrediction(token, value))
-    return predictions
+    return parsed
 
 
 def _record_block(
@@ -174,9 +172,14 @@ def classify_transactions(
     if predictions is None:
         return outcomes
 
-    for index, prediction in zip(low_indices, predictions, strict=True):
-        if prediction.token != "未知":
-            outcomes[index] = _tag_from_prediction(prediction)
+    for index, labels in zip(low_indices, predictions, strict=True):
+        if labels:
+            scores = {tag: 0.0 for tag in COST_TAGS}
+            for item in labels:
+                full = SHORT_TO_FULL.get(item["tag"])
+                if full is not None:
+                    scores[full] = item["confidence"]
+            outcomes[index] = (build_cost_tag_items(labels), scores)
     return outcomes
 
 
