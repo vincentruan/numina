@@ -59,6 +59,7 @@ from apps.backend.app.services.statement_limits import (
     MIN_CHARS_PER_PAGE_FOR_VISION,
 )
 from packages.core.logging import get_logger
+from packages.db.models.statement_hash_ledger import StatementHashLedger
 
 router = APIRouter(prefix="/import", tags=["import"])
 logger = get_logger(__name__)
@@ -1424,6 +1425,14 @@ def rollback_import(
         if statement:
             db.delete(statement)
             archived_count += 1
+
+    # Statement drafts are linked to a zero-disk hash ledger row; a rollback
+    # must release that hash so the same statement can be re-collected.
+    if draft.source_format == "statement" and draft.file_hash:
+        db.query(StatementHashLedger).filter(
+            StatementHashLedger.family_id == current_user.family_id,
+            StatementHashLedger.file_hash_sha256 == draft.file_hash,
+        ).delete(synchronize_session=False)
 
     # Update draft status.
     draft.status = "rolled_back"

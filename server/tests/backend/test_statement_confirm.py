@@ -187,15 +187,31 @@ class TestConfirmStatementTransaction:
 
 class TestRollbackStatementTransaction:
     def test_rollback_hard_deletes_the_ledger_row(self, client, auth_headers, db):
+        from packages.db.models.statement_hash_ledger import StatementHashLedger
+
         me = _me(client, auth_headers)
+        file_hash = "a" * 64
         draft = DraftImport(
             family_id=me["family_id"],
             user_id=me["id"],
             source_filename="stmt.pdf",
             source_format="statement",
+            file_hash=file_hash,
             status="pending",
         )
         db.add(draft)
+        db.flush()
+        db.add(
+            StatementHashLedger(
+                family_id=me["family_id"],
+                source_filename="stmt.pdf",
+                file_hash_sha256=file_hash,
+                mime="text/csv",
+                imap_uidvalidity=1,
+                imap_uid=1001,
+                consent_version="v1",
+            )
+        )
         db.commit()
         db.refresh(draft)
         _confirm(client, auth_headers, [_item()], draft_id=draft.id)
@@ -205,6 +221,12 @@ class TestRollbackStatementTransaction:
         assert resp.status_code == 200
         assert _body(resp)["archived_count"] == 1
         assert _rows(db, me["family_id"]) == []
+        assert (
+            db.query(StatementHashLedger)
+            .filter_by(family_id=me["family_id"], file_hash_sha256=file_hash)
+            .count()
+            == 0
+        )
 
     def test_rolled_back_transaction_can_be_reimported(self, client, auth_headers, db):
         me = _me(client, auth_headers)
